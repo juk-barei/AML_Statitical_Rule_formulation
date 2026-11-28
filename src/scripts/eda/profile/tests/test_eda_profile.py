@@ -16,6 +16,14 @@ from src.scripts.eda.profile.io import (
     validate_compare_compatibility,
 )
 from src.scripts.eda.profile.main import run_stage_plots
+from src.scripts.eda.profile.overview import (
+    export_profile_plot,
+    list_overview_plot_ids,
+    plot_side_by_side_overview,
+    resolve_overview_output_dir,
+    run_side_by_side_overview,
+)
+from src.scripts.eda.profile.plots_cohort_frame import plot_cross_schema_overlap
 from src.scripts.eda.profile.plots_compare import plot_raw_vs_transformed_shift
 from src.scripts.eda.profile.style import COHORT_COLORS, COHORT_ORDER, format_compact
 
@@ -474,6 +482,139 @@ class TestEdaProfile(unittest.TestCase):
             cmp_manifest = run_stage_plots("compare", profile_base_dir=prof, output_base_dir=out, verbose=False)
             self.assertEqual(len(cmp_manifest["generated"]), 1)
             self.assertTrue((out / "compare" / "12_raw_vs_transformed_shift.png").exists())
+
+    def test_plot_06_uses_dynamic_shared_hash_denominator(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prof = Path(tmp) / "profile"
+            _write_synthetic_stage(
+                prof / "raw",
+                snapshot_at="phase1_raw_illicit_20261123T043155Z",
+                include_mirror_tables=True,
+            )
+            bundle = load_profile_bundle("raw", profile_base_dir=prof)
+            fig, _, summary = plot_cross_schema_overlap(bundle, verbose=False)
+            try:
+                footer_texts = [text.get_text() for text in fig.texts]
+                self.assertTrue(
+                    any("tx discordance denominator = 100 shared hashes" in txt for txt in footer_texts),
+                    f"Expected dynamic denominator '100 shared hashes' in {footer_texts}",
+                )
+                self.assertFalse(any("154,288" in txt for txt in footer_texts))
+                self.assertFalse(summary.empty)
+            finally:
+                plt.close(fig)
+
+    def test_side_by_side_overview_single_plot_export_and_batch_runner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prof = root / "profile"
+            out = root / "eda_out"
+            _write_synthetic_stage(
+                prof / "raw",
+                snapshot_at="phase1_raw_illicit_20261123T043155Z+phase1_raw_licit_20261123T043744Z",
+                include_mirror_tables=True,
+                scale_factor=1.0,
+            )
+            # Omit mirror-only db_overview on transformed to exercise graceful skip in batch overview
+            _write_synthetic_stage(
+                prof / "transformed",
+                snapshot_at="phase1_transformed_transform_20261127T224625Z",
+                include_mirror_tables=False,
+                scale_factor=0.85,
+            )
+
+            self.assertEqual(len(list_overview_plot_ids()), 11)
+            self.assertEqual(
+                resolve_overview_output_dir(out),
+                out / "compare" / "overview",
+            )
+
+            # Single-plot JupyterLab call with automatic export=True using numeric selector
+            fig, axes, summary = plot_side_by_side_overview(
+                "05",
+                profile_base_dir=prof,
+                output_base_dir=out,
+                export=True,
+                panel_dpi=72,
+                verbose=False,
+            )
+            try:
+                self.assertIsInstance(fig, Figure)
+                self.assertEqual(len(axes), 2)
+                self.assertEqual(set(summary["profile_stage"].unique()), {"raw", "transformed"})
+                expected_png = out / "compare" / "overview" / "05_cohort_composition_nflow_side_by_side.png"
+                expected_csv = expected_png.with_suffix(".csv")
+                self.assertTrue(expected_png.exists())
+                self.assertTrue(expected_csv.exists())
+            finally:
+                plt.close(fig)
+
+            # Batch runner writes manifest + skips plots missing in one stage
+            manifest = run_side_by_side_overview(
+                groups=("schema", "cohort"),
+                profile_base_dir=prof,
+                output_base_dir=out,
+                panel_dpi=72,
+                verbose=False,
+            )
+            self.assertEqual(manifest["stage"], "compare_overview")
+            skipped_figs = {item["figure"] for item in manifest["skipped"]}
+            generated_figs = {item["figure"] for item in manifest["generated"]}
+            self.assertIn("01_table_overview_coverage_side_by_side.png", skipped_figs)
+            self.assertIn("05_cohort_composition_nflow_side_by_side.png", generated_figs)
+            self.assertTrue((out / "compare" / "overview" / "manifest.json").exists())
+
+    def test_side_by_side_overview_refuses_mixed_phases_and_wraps_export_helper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prof = root / "profile"
+            out = root / "eda_out"
+            _write_synthetic_stage(prof / "raw", snapshot_at="phase1_raw_illicit_20261123T043155Z")
+            _write_synthetic_stage(prof / "transformed", snapshot_at="phase2_transformed_unified_20261201T000000Z")
+            raw_b = load_profile_bundle("raw", profile_base_dir=prof)
+            tr_b = load_profile_bundle("transformed", profile_base_dir=prof)
+
+            with self.assertRaises(ValueError):
+                plot_side_by_side_overview("08", raw_b, tr_b, panel_dpi=72, verbose=False)
+
+            fig, _, summary = plot_side_by_side_overview(
+                "08_feature_eligibility_nflow",
+                raw_b,
+                tr_b,
+                allow_cross_snapshot=True,
+                panel_dpi=72,
+                verbose=False,
+            )
+            self.assertIsInstance(fig, Figure)
+            self.assertEqual(set(summary["profile_stage"].unique()), {"raw", "transformed"})
+            plt.close(fig)
+
+            # export_profile_plot wraps an existing stage plot function with export toggle
+            fig_inline, _, _ = export_profile_plot(
+                plot_cross_schema_overlap,
+                raw_b,
+                export=False,
+                stage="raw",
+                filename="06_custom_check",
+                output_base_dir=out,
+                verbose=False,
+            )
+            self.assertFalse((out / "raw" / "06_custom_check.png").exists())
+            plt.close(fig_inline)
+
+            fig_exported, _, _ = export_profile_plot(
+                plot_cross_schema_overlap,
+                raw_b,
+                export=True,
+                stage="raw",
+                filename="06_custom_check",
+                output_base_dir=out,
+                close=True,
+                verbose=False,
+            )
+            self.assertIsInstance(fig_exported, Figure)
+            self.assertTrue((out / "raw" / "06_custom_check.png").exists())
+            self.assertTrue((out / "raw" / "06_custom_check.csv").exists())
 
 
 if __name__ == "__main__":

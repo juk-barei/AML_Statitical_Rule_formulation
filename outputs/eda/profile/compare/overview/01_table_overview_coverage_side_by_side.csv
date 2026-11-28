@@ -1,0 +1,17 @@
+profile_stage,schema,table,rows,source_rows,coverage_status,is_partial,snapshot_at
+raw,illicit,transactions,15017691,15017691,complete,False,2026-11-23T03:10:00Z
+raw,illicit,wallet_hops,6965210,6965210,complete,False,2026-11-23T03:10:00Z
+raw,illicit,accounts,4870000,4870000,complete,False,2026-11-23T03:10:00Z
+raw,illicit,pipeline_crawl_state,3891889,3891887,stale,True,2026-11-23T03:10:00Z
+raw,illicit,blacklisted_wallets,17046,17046,complete,False,2026-11-23T03:10:00Z
+raw,licit,transactions,11326298,11326298,complete,False,2026-11-23T03:10:00Z
+raw,licit,accounts,6614681,6614681,complete,False,2026-11-23T03:10:00Z
+raw,licit,wallet_hops,80756,80756,complete,False,2026-11-23T03:10:00Z
+raw,licit,pipeline_crawl_state,74337,74337,complete,False,2026-11-23T03:10:00Z
+raw,licit,seed_wallets,721,721,complete,False,2026-11-23T03:10:00Z
+raw,licit,blacklisted_wallets,0,0,complete,False,2026-11-23T03:10:00Z
+transformed,transform,clean_transactions,26189701,26189701,complete,False,phase1_transformed_transform_20261127T224625Z
+transformed,transform,cohort_wallet,9876867,9876867,complete,False,phase1_transformed_transform_20261127T224625Z
+transformed,transform,wallet_features,9876867,9876867,complete,False,phase1_transformed_transform_20261127T224625Z
+transformed,transform,clean_wallet_hops,6965210,6965210,complete,False,phase1_transformed_transform_20261127T224625Z
+transformed,transform,clean_tx_conflicts,3194,3194,complete,False,phase1_transformed_transform_20261127T224625Z

@@ -1,5 +1,5 @@
 # Stage-Aware EDA Profile Plotting Mechanism
-<!-- Last updated: 2026-11-28 | Edit count: 2 -->
+<!-- Last updated: 2026-11-28 | Edit count: 3 -->
 
 Explains how `src/scripts/eda/profile/` renders reproducible profiling figures
 across `raw`, `transformed`, and `compare` stages without reading raw mirror
@@ -23,9 +23,10 @@ its sole read-only input.
 outputs/etl/transform/profile/
   ├── raw/*.csv          ──┐
   └── transformed/*.csv  ──┴─▶ ProfileBundle (io.py)
-                                 ├─▶ --stage raw         ─▶ outputs/eda/profile/raw/{01..11}.{png,csv} + manifest.json
-                                 ├─▶ --stage transformed ─▶ outputs/eda/profile/transformed/{01..11}.{png,csv} + manifest.json
-                                 └─▶ --stage compare     ─▶ outputs/eda/profile/compare/12_*.{png,csv} + manifest.json
+                                 ├─▶ --stage raw              ─▶ outputs/eda/profile/raw/{01..11}.{png,csv} + manifest.json
+                                 ├─▶ --stage transformed      ─▶ outputs/eda/profile/transformed/{01..11}.{png,csv} + manifest.json
+                                 ├─▶ --stage compare          ─▶ outputs/eda/profile/compare/12_*.{png,csv} + manifest.json
+                                 └─▶ profile.overview         ─▶ outputs/eda/profile/compare/overview/{01..11}_*_side_by_side.{png,csv} + manifest.json
 ```
 
 ### Schema routing & graceful degradation on `transformed`
@@ -66,8 +67,31 @@ plot_*(bundle, *, out_path: Path | None = None, verbose: bool = True) -> tuple[F
 - **Headless CLI** (`python -m src.scripts.eda.profile.main --stage raw`): saves
   each figure PNG alongside its exact supporting CSV (`05_cohort_composition_nflow.png`
   + `.csv`) and closes the figure to keep RSS flat.
-- **Notebooks** (`src/notebooks/`): call the same function with `out_path=None`
-  to display inline alongside prose without duplicating plotting code.
+- **Notebooks** (`src/notebooks/`): call any `plot_*` function directly (or wrap
+  it with `export_profile_plot(..., export=EXPORT_PLOTS)`) to display inline in
+  JupyterLab **and** optionally export paired `.png` + `.csv` artifacts to the
+  canonical `outputs/eda/profile/<stage>/` directory without duplicating plotting
+  code.
+
+### Side-by-side `Raw | Transformed` overview (`overview.py`)
+
+Plot 12 (`plots_compare.py`) summarizes deltas across features, but reviewers
+often need to inspect the **same** diagnostic plot (e.g., Plot 05 cohort n-flow
+or Plot 08 eligibility heatmap) for `raw` and `transformed` side by side without
+flipping between folders.
+
+`overview.py` reuses `STAGE_PLOT_SPECS` as its single source of truth:
+1. Validates snapshot-family parity via `validate_compare_compatibility()` and
+   checks `_can_run_plot()` on both bundles.
+2. Invokes the existing `plot_*` function on `raw_bundle` and `transformed_bundle`,
+   rasterizes each figure into an in-memory PNG buffer (`BytesIO` at `panel_dpi`),
+   and immediately closes both source figures inside a `try/finally` block so
+   batch runs keep RSS bounded and never duplicate subplot/colorbar layout code.
+3. Mounts both rendered panels into a `1 × 2` comparison figure, stamps combined
+   provenance (`raw` + `transformed` snapshots), concatenates both summary
+   DataFrames with a leading `profile_stage` column, and supports both inline JupyterLab
+   rendering and paired PNG+CSV export (`export=True` or CLI
+   `python -m src.scripts.eda.profile.overview`).
 
 ## Limits
 
@@ -76,11 +100,16 @@ plot_*(bundle, *, out_path: Path | None = None, verbose: bool = True) -> tuple[F
   `src/scripts/eda/{univariate,bivariate}/`, not `eda/profile/`.
 - `local_illicit_db_overview.csv` carries `TABLESAMPLE` estimates for null cell
   counts on large tables; Plot 02 therefore relies exclusively on exact Parquet
-  column scans (`local_{illicit,licit}_columns.csv`).
+  column scans (`local_{illicit,licit,transform}_columns.csv`).
+- Side-by-side overview panels are rasterized at `panel_dpi` (default `160`) to
+  preserve multi-panel layouts and colorbars without re-implementing every plot's
+  axes geometry; vector editing of individual panels still uses the stage outputs
+  in `raw/` and `transformed/`.
 
 ## Verification
 
 ```bash
 python -m unittest src.scripts.eda.profile.tests.test_eda_profile
 python -m src.scripts.eda.profile.main --stage raw
+python -m src.scripts.eda.profile.overview
 ```

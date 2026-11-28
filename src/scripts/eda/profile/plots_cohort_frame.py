@@ -228,12 +228,16 @@ def plot_cross_schema_overlap(
         ax.legend(loc="lower right", fontsize=8.0)
         summary_parts.append(ov.assign(panel="wallet_overlap"))
 
+    shared_tx_count: int | None = None
     if has_clean:
         ax = axes_arr[idx]
         cdf = bundle.get("pretransform_cleaning").copy()
         ov_tx = cdf[cdf["section"] == "cross_schema_tx_overlap"].copy()
         ov_tx["count"] = pd.to_numeric(ov_tx["count"], errors="coerce").fillna(0)
         ov_tx["share"] = pd.to_numeric(ov_tx["share"], errors="coerce").fillna(0.0)
+        overlap_hash_rows = ov_tx.loc[ov_tx["category"] == "overlap_tx_hash", "count"]
+        if not overlap_hash_rows.empty:
+            shared_tx_count = int(round(float(overlap_hash_rows.iloc[0])))
         diffs = ov_tx[ov_tx["category"].isin(["overlap_tx_hash", "diff_amount", "diff_ts", "diff_to", "diff_from", "diff_token"])].copy()
         diffs = diffs.sort_values("count", ascending=True)
         y = np.arange(len(diffs))
@@ -271,6 +275,15 @@ def plot_cross_schema_overlap(
         )
         summary_parts.append(diffs.assign(panel="tx_overlap"))
 
+    denom_parts: list[str] = []
+    if has_ov:
+        denom_parts.append("Wallet overlap exact")
+    if shared_tx_count is not None:
+        denom_parts.append(f"tx discordance denominator = {shared_tx_count:,} shared hashes")
+    elif has_clean:
+        denom_parts.append("tx overlap exact")
+    denominator_text = "; ".join(denom_parts) if denom_parts else "Cross-schema overlap exact"
+
     snap, is_partial = bundle.snapshot_for("group_overlap", "pretransform_cleaning")
     stamp_figure(
         fig,
@@ -278,7 +291,7 @@ def plot_cross_schema_overlap(
         subtitle="Demonstrates why blacklist-wins priority and deterministic L1 tx_hash deduplication are mandatory.",
         stage=bundle.stage,
         snapshot_at=snap,
-        denominator_text="Wallet overlap exact; tx discordance denominator = 154,288 shared hashes",
+        denominator_text=denominator_text,
         is_partial=is_partial,
         top=0.86,
         bottom=0.14,
