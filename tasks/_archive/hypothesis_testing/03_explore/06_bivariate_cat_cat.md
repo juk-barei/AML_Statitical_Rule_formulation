@@ -1,11 +1,11 @@
 # Categorical with categorical
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** `01_eda_restructure_lecture02.md`
 - **Blocks:** Step 8
 - **Owner:** worker
 - **Output:** crosstabs and bars
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

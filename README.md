@@ -60,9 +60,10 @@ Run everything from the repo root (`data_analysis`).
 
    Ingestion and export rules are in [`src/scripts/etl/README.md`](src/scripts/etl/README.md).
 
-5. Open `src/notebooks/1.1_ILLICIT_EDA.ipynb`. It is read-only against the local
-   mirror and writes to `outputs/eda/`; the licit series has its own notebook,
-   `src/notebooks/1.2_LICIT_EDA.ipynb`.
+5. Open `src/notebooks/1_EDA.ipynb` (install JupyterLab via `uv sync --extra notebooks`).
+   It queries the frozen transformed Parquet snapshot (`phase1_transformed_transform_20261127T224625Z`)
+   read-only via DuckDB through `src/scripts/eda/{profile,univariate,bivariate,multivariate,additional}/`
+   and exports paired PNG+CSV artifacts under `outputs/eda/` when `EXPORT_PLOTS = True`.
 
 ## Repository layout
 

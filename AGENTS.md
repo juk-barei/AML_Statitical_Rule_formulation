@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-11-28 | Edit count: 6 -->
+<!-- Last updated: 2026-11-29 | Edit count: 7 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -103,7 +103,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 ## Workflow and outputs
 
 - EDA follows the Lecture 02 structure: data types/chart map → univariate numerical → univariate categorical → numerical–numerical → numerical–categorical → categorical–categorical → multivariate.
-- Keep the three-group comparison inside the numerical–categorical section (side-by-side boxplots, overlaid densities, mean ± SD).
+- Keep the four-arm comparison (`illicit`, `suspicious`, `licit`, `unlabeled`) inside the numerical–categorical section (side-by-side boxplots, overlaid densities, mean ± SD) with `min_hop_level` nested strictly inside `suspicious`.
 - `src/scripts/` holds reusable analysis code; `src/notebooks/` holds official analysis code. Scripts must be reproducible and print the numbers they support; notebooks import them.
 - Notebooks are read-only against the mirror.
 - Every new rule, transform, or feature ships with a test: a pure-rule test, a SQL fixture test, and an n-flow assertion where applicable. A transform without those is not `done`.
@@ -167,8 +167,6 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Run post-transform profiling & raw-vs-transformed audit (`profile_stage --stage transformed`, `compare_stages`, `eda/profile/main --stage transformed|compare`) over frozen snapshot `phase1_transformed_transform_20261127T224625Z`.
-- Execute Lecture 02 Hypothesis EDA (`src/scripts/eda/{univariate,bivariate,multivariate}/`, `1.1_ILLICIT_EDA.ipynb`, `1.2_LICIT_EDA.ipynb`) via DuckDB over the frozen transformed Parquet snapshot.
 - Execute `H0_L`/`Ha_L` (clean `illicit` vs. `licit`) assumption checks, omnibus/post-hoc tests, and rule verdicts for `H2`, `H4`, `H6`.
 - Load managed PostgreSQL `wallet_serving` table (`load/main.py --target serving`) and archive/drop the local `transform` schema when audits finish.
 ## Terminology

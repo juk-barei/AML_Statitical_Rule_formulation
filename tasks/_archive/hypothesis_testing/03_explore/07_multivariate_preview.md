@@ -1,11 +1,11 @@
 # Multivariate preview
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** `05_bivariate_num_cat.md`
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** preview note
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

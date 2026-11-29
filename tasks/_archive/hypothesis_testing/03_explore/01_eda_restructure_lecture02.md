@@ -1,12 +1,12 @@
 # EDA restructure to Lecture 02
 <!-- Last updated: 2026-11-28 | Edit count: 2 -->
 
-- **Status:** todo (unblocked — frozen `phase1_transformed_transform_20261127T224625Z` Parquet ready via DuckDB)
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** `02`–`06`
 - **Owner:** worker
 - **Output:** notebook structure + reusable `src/scripts/eda/` modules
-- **Updated:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Objective
 

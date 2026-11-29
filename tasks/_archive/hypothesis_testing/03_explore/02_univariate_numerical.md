@@ -1,11 +1,11 @@
 # Univariate numerical
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** `01_eda_restructure_lecture02.md`
 - **Blocks:** `05_bivariate_num_cat.md`
 - **Owner:** worker
 - **Output:** plots in notebook
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

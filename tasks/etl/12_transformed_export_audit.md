@@ -1,12 +1,12 @@
 # Transformed Export & Raw-vs-Transformed Audit
-<!-- Created: 2026-11-27 | Last updated: 2026-11-28 | Edit count: 2 -->
+<!-- Created: 2026-11-27 | Last updated: 2026-11-29 | Edit count: 3 -->
 
-- **Status:** in_progress (Parquet snapshot `phase1_transformed_transform_20261127T224625Z` exported & verified; run offline DuckDB stage profile + diff + EDA plots)
+- **Status:** done (Parquet snapshot `phase1_transformed_transform_20261127T224625Z`, post-transform DuckDB profile, `raw_vs_transformed_diff.csv`, Plots 01–12, and side-by-side overview Plots 01–11 complete)
 - **Blocked by:** `09_l1_clean.md` (done), `10_l2_cohort.md` (done), `11_l3_features.md` (done)
-- **Blocks:** `04_web_serving.md` (web app); downstream `H2`/`H4`/`H6` & teammate `H1`/`H3`/`H5` analysis already unblocked on frozen Parquet
+- **Blocks:** `04_web_serving.md` (web app); downstream `H2`/`H4`/`H6` & teammate `H1`/`H3`/`H5` analysis unblocked on frozen Parquet
 - **Owner:** user manual execution + agent proposal
-- **Output:** `outputs/etl/load/phase1_transformed_transform_20261127T224625Z/` (done), `outputs/etl/transform/profile/transformed/` (pending CLI run), `raw_vs_transformed_diff.csv` (pending CLI run)
-- **Updated:** 2026-11-28
+- **Output:** `outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `outputs/etl/transform/profile/transformed/` (`raw_vs_transformed_diff.csv`), `outputs/eda/profile/{transformed,compare,compare/overview}/`
+- **Updated:** 2026-11-29
 
 ## Files
 
