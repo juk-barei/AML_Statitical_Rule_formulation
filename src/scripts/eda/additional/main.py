@@ -1,0 +1,86 @@
+"""CLI entry point for additional EDA threshold sweeps, sensitivities, and n-flow."""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import matplotlib.pyplot as plt
+
+from src.scripts.eda._shared.export import (
+    resolve_eda_section_output_dir,
+    write_section_manifest,
+)
+from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
+from src.scripts.eda.additional.plots_sensitivities import (
+    plot_activity_band_stratification,
+    plot_artifact_and_dust_sensitivities,
+    plot_phase1_nflow_reconciliation,
+)
+from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
+
+
+def run_additional_eda(
+    *,
+    snapshot_dir: Path | None = None,
+    output_base_dir: Path | None = None,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Run all additional EDA sensitivity, sweep, and n-flow plots and write manifest."""
+    snapshot = load_transformed_snapshot(snapshot_dir)
+    out_dir = resolve_eda_section_output_dir("additional", base_dir=output_base_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    jobs = (
+        ("01_rule_threshold_sweeps.png", plot_rule_threshold_sweeps),
+        ("02_artifact_and_dust_sensitivities.png", plot_artifact_and_dust_sensitivities),
+        ("03_activity_band_stratification.png", plot_activity_band_stratification),
+        ("04_phase1_nflow_reconciliation.png", plot_phase1_nflow_reconciliation),
+    )
+    generated: list[dict[str, Any]] = []
+    for filename, plot_fn in jobs:
+        out_path = out_dir / filename
+        fig, _, summary = plot_fn(snapshot, out_path=out_path, verbose=verbose)
+        plt.close(fig)
+        generated.append(
+            {
+                "figure": out_path.name,
+                "table": out_path.with_suffix(".csv").name,
+                "summary_rows": int(len(summary)),
+            }
+        )
+
+    manifest_path = write_section_manifest(
+        "additional",
+        out_dir,
+        snapshot_id=snapshot.snapshot_id,
+        stage=snapshot.stage,
+        is_partial=snapshot.is_partial,
+        generated=generated,
+    )
+    if verbose:
+        print(f"[eda.additional] generated={len(generated)} manifest={manifest_path}")
+    return {"generated": generated, "manifest_path": str(manifest_path), "snapshot_id": snapshot.snapshot_id}
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--snapshot-dir", type=Path, default=None)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--quiet", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    run_additional_eda(
+        snapshot_dir=args.snapshot_dir,
+        output_base_dir=args.output_dir,
+        verbose=not args.quiet,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
