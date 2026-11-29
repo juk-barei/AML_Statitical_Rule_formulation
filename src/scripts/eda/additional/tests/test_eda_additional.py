@@ -12,7 +12,12 @@ import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 from src.scripts.eda.additional.main import run_additional_eda
-from src.scripts.eda.additional.metrics import compute_unified_phase1_nflow
+from src.scripts.eda.additional.metrics import (
+    compute_h2_simpson_paradox_metrics,
+    compute_h3_rolling_window_metrics,
+    compute_h6_sessionization_metrics,
+    compute_unified_phase1_nflow,
+)
 
 
 def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
@@ -23,6 +28,8 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
     wallet_rows: list[dict[str, object]] = []
     tx_rows: list[dict[str, object]] = []
     tx_idx = 0
+    base_ts = pd.Timestamp("2023-09-26 12:00:00+00:00")
+
     for cohort, n_wallets in (("illicit", 16), ("suspicious", 24), ("licit", 32), ("unlabeled", 12)):
         for i in range(n_wallets):
             addr = f"T{cohort[:3].upper()}{i:05d}"
@@ -34,11 +41,15 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                     "wallet_address": addr,
                     "wallet_class": cohort,
                     "total_tx_count": total_tx,
+                    "log1p_total_tx_count": math.log1p(total_tx),
                     "tx_lifetime_days": lifetime,
                     "log1p_tx_lifetime_days": None if lifetime is None else math.log1p(lifetime),
                     "burst_ratio_usdt": 0.8 if i % 3 == 0 else 0.3,
                     "elig_h2_ge5": total_tx >= 5,
                     "elig_h2_any": True,
+                    "elig_h3": True,
+                    "out_degree_usdt": 8 if cohort == "illicit" else 5,
+                    "amount_cv_usdt": 0.02 if cohort == "illicit" else 0.85,
                     "elig_h4": True,
                     "jaccard_index": jaccard,
                     "h4_pass": 1.0 if jaccard >= 0.50 else 0.0,
@@ -54,23 +65,78 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                 }
             )
             funder = f"TFUND{i:04d}"
+            # TRX funding transaction
             tx_rows.append(
                 {
                     "tx_hash": f"0x{tx_idx:06x}",
                     "from_address": funder,
                     "to_address": addr,
                     "token_symbol": "TRX",
+                    "amount": 100.0,
+                    "block_timestamp": base_ts + pd.Timedelta(seconds=30 * i),
                     "is_valid_for_features": True,
                     "is_1sun_dust": bool(i % 2 == 1),
                 }
             )
             tx_idx += 1
+            # Multiple USDT transactions to simulate bursts and sessions
+            for k in range(5):
+                tx_rows.append(
+                    {
+                        "tx_hash": f"0x{tx_idx:06x}",
+                        "from_address": addr,
+                        "to_address": funder if (i + k) % 3 == 0 else f"TREC{i:04d}_{k}",
+                        "token_symbol": "USDT",
+                        "amount": 20.0 if cohort == "illicit" else float(10 * (k + 1)),
+                        "block_timestamp": base_ts + pd.Timedelta(seconds=120 * k + 3600 * (i % 3)),
+                        "is_valid_for_features": True,
+                        "is_1sun_dust": False,
+                    }
+                )
+                tx_idx += 1
+
+    # Include dedicated named addresses for timeline plot robustness
+    for name, cohort, amt in (
+        ("TQj7KsZtKUajkAL4F9B5ussRgJb45NCQZ5", "illicit", 20.0),
+        ("TJyAeRmWTLNcn3PSZdqib7EYzKy6mfW2vG", "licit", 150.0),
+    ):
+        wallet_rows.append(
+            {
+                "wallet_address": name,
+                "wallet_class": cohort,
+                "total_tx_count": 15,
+                "log1p_total_tx_count": math.log1p(15),
+                "tx_lifetime_days": 10.0,
+                "log1p_tx_lifetime_days": math.log1p(10.0),
+                "burst_ratio_usdt": 0.85,
+                "elig_h2_ge5": True,
+                "elig_h2_any": True,
+                "elig_h3": True,
+                "out_degree_usdt": 10,
+                "amount_cv_usdt": 0.01 if cohort == "illicit" else 0.9,
+                "elig_h4": True,
+                "jaccard_index": 0.5,
+                "h4_pass": 1.0,
+                "cv_delta_t_all": 0.14 if cohort == "illicit" else 1.8,
+                "log1p_cv_delta_t_all": math.log1p(0.14 if cohort == "illicit" else 1.8),
+                "elig_h6_all": True,
+                "elig_h6_out": True,
+                "trx_volume": 50.0,
+                "trx_volume_excl_4444": 50.0,
+                "trx_tx_count": 3,
+                "trx_tx_count_excl_4444": 3,
+                "trx_tx_count_nodust": 1,
+            }
+        )
+        for step in range(8):
             tx_rows.append(
                 {
                     "tx_hash": f"0x{tx_idx:06x}",
-                    "from_address": addr,
-                    "to_address": funder if i % 3 == 0 else f"TREC{i:04d}",
+                    "from_address": name,
+                    "to_address": f"TMULE_{name[:4]}_{step}",
                     "token_symbol": "USDT",
+                    "amount": amt if cohort == "illicit" else float(amt + step * 25),
+                    "block_timestamp": base_ts + pd.Timedelta(minutes=5 * step),
                     "is_valid_for_features": True,
                     "is_1sun_dust": False,
                 }
@@ -122,15 +188,28 @@ class TestEdaAdditional(unittest.TestCase):
             snapshot = load_transformed_snapshot(snap_dir)
 
             nflow = compute_unified_phase1_nflow(snapshot)
-            self.assertEqual(int(nflow[nflow["gate_id"] == "01_universe"]["n_eligible"].sum()), 84)
+            self.assertEqual(int(nflow[nflow["gate_id"] == "01_universe"]["n_eligible"].sum()), 86)
             self.assertTrue(((nflow["n_eligible"] + nflow["n_dropped"]) == nflow["n_universe"]).all())
+
+            # Verify metrics compute cleanly
+            strat_df, scatter_df = compute_h2_simpson_paradox_metrics(snapshot)
+            self.assertGreater(len(strat_df), 0)
+            self.assertGreater(len(scatter_df), 0)
+
+            gap_df, sens_df, cv_scatter_df = compute_h6_sessionization_metrics(snapshot)
+            self.assertGreater(len(gap_df), 0)
+            self.assertGreater(len(sens_df), 0)
+
+            deg_df, motif_df, time_df = compute_h3_rolling_window_metrics(snapshot)
+            self.assertGreater(len(deg_df), 0)
+            self.assertGreater(len(motif_df), 0)
 
             result = run_additional_eda(
                 snapshot_dir=snap_dir,
                 output_base_dir=out_base,
                 verbose=False,
             )
-            self.assertEqual(len(result["generated"]), 4)
+            self.assertEqual(len(result["generated"]), 7)
             for item in result["generated"]:
                 self.assertTrue((out_base / "additional" / item["figure"]).exists())
                 self.assertTrue((out_base / "additional" / item["table"]).exists())

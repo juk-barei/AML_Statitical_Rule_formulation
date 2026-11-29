@@ -13,6 +13,11 @@ from src.scripts.eda._shared.export import (
     write_section_manifest,
 )
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
+from src.scripts.eda.additional.plots_critics import (
+    plot_h2_simpson_paradox,
+    plot_h3_rolling_windowing,
+    plot_h6_sessionization,
+)
 from src.scripts.eda.additional.plots_sensitivities import (
     plot_activity_band_stratification,
     plot_artifact_and_dust_sensitivities,
@@ -27,7 +32,7 @@ def run_additional_eda(
     output_base_dir: Path | None = None,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Run all additional EDA sensitivity, sweep, and n-flow plots and write manifest."""
+    """Run all additional EDA sensitivity, sweep, n-flow, and critic update plots and write manifest."""
     snapshot = load_transformed_snapshot(snapshot_dir)
     out_dir = resolve_eda_section_output_dir("additional", base_dir=output_base_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -37,6 +42,9 @@ def run_additional_eda(
         ("02_artifact_and_dust_sensitivities.png", plot_artifact_and_dust_sensitivities),
         ("03_activity_band_stratification.png", plot_activity_band_stratification),
         ("04_phase1_nflow_reconciliation.png", plot_phase1_nflow_reconciliation),
+        ("05_h2_simpson_paradox.png", plot_h2_simpson_paradox),
+        ("06_h6_sessionization.png", plot_h6_sessionization),
+        ("07_h3_rolling_windowing.png", plot_h3_rolling_windowing),
     )
     generated: list[dict[str, Any]] = []
     for filename, plot_fn in jobs:

@@ -12,7 +12,7 @@ Canonical reference for `src/notebooks/1_EDA.ipynb` and `src/scripts/eda/` over 
 | `2. Univariate` | `univariate/` | Steps 2–3: Univariate numerical & categorical | `outputs/eda/univariate/` |
 | `3. Bivariate` | `bivariate/` | Steps 4–6: Num–Num, 4-arm & nested-hop Num–Cat, Cat–Cat | `outputs/eda/bivariate/` |
 | `4. Multivariate` | `multivariate/` | Step 7: Exploratory multivariate preview (no PCA/clustering) | `outputs/eda/multivariate/` |
-| `5. Additional` | `additional/` | Threshold sweeps, TRX `4444`/dust & H4 no-dust sensitivities, activity bands, n-flow | `outputs/eda/additional/` |
+| `5. Additional` | `additional/` | Threshold sweeps, TRX `4444`/dust & H4 sensitivities, activity bands, n-flow, and 3 critic updates (H2 Simpson's paradox, H6 sessionization, H3 rolling windowing) | `outputs/eda/additional/` |
 
 ## 2. Variable Taxonomy & Chart Map (Phase-1 Active Scope: H2, H4, H6)
 
