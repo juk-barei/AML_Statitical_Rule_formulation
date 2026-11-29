@@ -1,11 +1,11 @@
 # Limitations
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** publication
 - **Owner:** subagent
 - **Output:** limitations section
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

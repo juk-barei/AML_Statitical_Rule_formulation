@@ -1,11 +1,11 @@
 # Phase-2 handoff
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** phase 2
 - **Owner:** subagent
 - **Output:** weight/threshold plan
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

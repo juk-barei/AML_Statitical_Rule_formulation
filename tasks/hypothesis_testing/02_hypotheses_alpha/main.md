@@ -1,10 +1,10 @@
 # Step 2 — H0, Ha, alpha
 <!-- Last updated: 2026-11-28 | Edit count: 2 -->
 
-- **Status:** in_progress (unblocked on clean licit frame `phase1_transformed_transform_20261127T224625Z`)
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** [Step 3](../03_explore/main.md)
-- **Updated:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Objective
 
@@ -50,4 +50,4 @@ Done tasks are archived under `tasks/_archive/`; their links point there.
 | [`02_secondary_hypotheses.md`](../../_archive/hypothesis_testing/02_hypotheses_alpha/02_secondary_hypotheses.md) | done | `01_primary_hypotheses.md` | H0/Ha text |
 | [`03_alpha_multiplicity.md`](../../_archive/hypothesis_testing/02_hypotheses_alpha/03_alpha_multiplicity.md) | done | — | alpha/Holm policy |
 | [`04_licit_substitution_policy.md`](../../_archive/hypothesis_testing/02_hypotheses_alpha/04_licit_substitution_policy.md) | done | — | naming rule |
-| `05_licit_hypotheses.md` | todo | — | `H0_L`/`Ha_L` sign-off in `docs/context/test_plan.md` |
+| [`../../_archive/hypothesis_testing/02_hypotheses_alpha/05_licit_hypotheses.md`](../../_archive/hypothesis_testing/02_hypotheses_alpha/05_licit_hypotheses.md) | done | — | `H0_L`/`Ha_L` sign-off in `docs/context/test_plan.md` |

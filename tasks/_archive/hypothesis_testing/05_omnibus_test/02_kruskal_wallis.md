@@ -1,11 +1,11 @@
 # Kruskal–Wallis sensitivity
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 4
 - **Blocks:** Step 6
 - **Owner:** subagent
 - **Output:** KW result
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

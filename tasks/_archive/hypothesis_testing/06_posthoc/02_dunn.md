@@ -1,11 +1,11 @@
 # Dunn post-hoc
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 5 KW
 - **Blocks:** Step 7
 - **Owner:** subagent
 - **Output:** pairwise table
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

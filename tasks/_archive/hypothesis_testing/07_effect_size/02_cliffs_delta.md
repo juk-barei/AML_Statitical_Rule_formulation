@@ -1,11 +1,11 @@
 # Cliff’s delta
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 6
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** pairwise effects
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

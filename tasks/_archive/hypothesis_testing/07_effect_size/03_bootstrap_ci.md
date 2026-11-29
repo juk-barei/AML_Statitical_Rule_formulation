@@ -1,11 +1,11 @@
 # Bootstrap confidence intervals
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 5
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** bootstrap CIs
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

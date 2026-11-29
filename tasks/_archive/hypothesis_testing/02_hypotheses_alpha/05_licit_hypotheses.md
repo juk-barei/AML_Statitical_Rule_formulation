@@ -1,12 +1,12 @@
 # Licit-frame hypotheses
 <!-- Last updated: 2026-11-28 | Edit count: 2 -->
 
-- **Status:** todo (unblocked — clean `licit` arm `5,180,495` wallets frozen in `phase1_transformed_transform_20261127T224625Z`)
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** `H0_L` execution
 - **Owner:** subagent
 - **Output:** reviewed `docs/context/test_plan.md` (`H0_L`/`Ha_L` sign-off)
-- **Updated:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Objective
 

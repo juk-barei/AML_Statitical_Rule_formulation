@@ -1,11 +1,11 @@
 # Games–Howell post-hoc
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 5 Welch
 - **Blocks:** Step 7
 - **Owner:** subagent
 - **Output:** pairwise table
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

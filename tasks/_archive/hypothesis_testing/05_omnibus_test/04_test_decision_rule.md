@@ -1,11 +1,11 @@
 # Test decision rule
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** Step 5
 - **Owner:** subagent
 - **Output:** decision rule
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

@@ -1,9 +1,9 @@
 # Step 5 — F-test, Welch, or Kruskal–Wallis
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** [Step 4](../04_assumptions/main.md)
 - **Blocks:** [Step 6](../06_posthoc/main.md), [Step 7](../07_effect_size/main.md)
-- **Updated:** 2026-11-22
+- **Updated:** 2026-11-29
 
 ## Objective
 
@@ -46,8 +46,8 @@ Run the pre-specified omnibus test for the primary response, plus sensitivity te
 
 | File | Status | Blocked by | Output |
 | --- | --- | --- | --- |
-| `01_welch_anova.md` | blocked | Step 4 | Welch result |
-| `02_kruskal_wallis.md` | blocked | Step 4 | KW result |
-| `03_cluster_permutation.md` | blocked | Step 4 independence verdict | permutation result |
-| `04_test_decision_rule.md` | todo | — | decision rule |
-| `05_test_path_gate.md` | todo | `04_transform_decision.md` | declared path per response |
+| [`../../_archive/hypothesis_testing/05_omnibus_test/01_welch_anova.md`](../../_archive/hypothesis_testing/05_omnibus_test/01_welch_anova.md) | done | Step 4 | Welch result |
+| [`../../_archive/hypothesis_testing/05_omnibus_test/02_kruskal_wallis.md`](../../_archive/hypothesis_testing/05_omnibus_test/02_kruskal_wallis.md) | done | Step 4 | KW result |
+| [`../../_archive/hypothesis_testing/05_omnibus_test/03_cluster_permutation.md`](../../_archive/hypothesis_testing/05_omnibus_test/03_cluster_permutation.md) | done | Step 4 independence verdict | permutation result |
+| [`../../_archive/hypothesis_testing/05_omnibus_test/04_test_decision_rule.md`](../../_archive/hypothesis_testing/05_omnibus_test/04_test_decision_rule.md) | done | — | decision rule |
+| [`../../_archive/hypothesis_testing/05_omnibus_test/05_test_path_gate.md`](../../_archive/hypothesis_testing/05_omnibus_test/05_test_path_gate.md) | done | `04_transform_decision.md` | declared path per response |
