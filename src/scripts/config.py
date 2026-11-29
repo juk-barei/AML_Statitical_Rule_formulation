@@ -1,44 +1,38 @@
-"""Put all the configuration in here"""
+"""Project-wide stdlib-only paths and cross-area domain constants.
+
+Keep this module free of heavy third-party imports (no matplotlib, pandas, or
+duckdb) so headless ETL, EDA, hypothesis testing, and statistical learning
+scripts can import paths and canonical contract constants without startup tax.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 
-# == File ==
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "datasets"
-OUTPUT = ROOT / "outputs"
-ETL_OUTPUT_DIR = OUTPUT / "etl"
-EDA_OUTPUT_DIR = OUTPUT / "eda"
-HYPOTHESIS_TESTING_OUTPUT_DIR = OUTPUT / "hypothesis_testing"
-STATISTICAL_LEARNING_OUTPUT_DIR = OUTPUT / "statistical_learning"
-PROFILING_OUTPUT_DIR = ETL_OUTPUT_DIR / "transform" / "profile"
+# Canonical repository and output directories (mirrors AGENTS.md layout)
+ROOT: Path = Path(__file__).resolve().parents[2]
+OUTPUT: Path = ROOT / "outputs"
+ETL_OUTPUT_DIR: Path = OUTPUT / "etl"
+LOAD_EXPORT_DIR: Path = ETL_OUTPUT_DIR / "load"
+PROFILING_OUTPUT_DIR: Path = ETL_OUTPUT_DIR / "transform" / "profile"
+EDA_OUTPUT_DIR: Path = OUTPUT / "eda"
+HYPOTHESIS_TESTING_OUTPUT_DIR: Path = OUTPUT / "hypothesis_testing"
+STATISTICAL_LEARNING_OUTPUT_DIR: Path = OUTPUT / "statistical_learning"
 
+# Canonical cohort, hop-nesting, and Phase-1 rule threshold constants
+COHORT_ORDER: tuple[str, ...] = ("illicit", "suspicious", "licit", "unlabeled")
+HOP_LEVELS: tuple[int, ...] = (1, 2, 3, 4, 5)
+RULE_THRESHOLDS: Mapping[str, float] = MappingProxyType(
+    {
+        "h2_lifetime_days": 7.0,
+        "h2_burst_ratio_usdt": 0.75,
+        "h4_jaccard_index": 0.50,
+        "h6_cv_delta_t": 0.15,
+    }
+)
 
-def print_path(name: str, path: Path) -> None:
-    print(f"Path of {name} is {path}")
-# DEFAULT VALUE
-DEFAULT_FILE_EXTENSION = "*.csv"
-DEFAULT_DEBUG_MODE = 0
-DEFAULT_OUTPUT_REPORT_EXTENSION = ".md"
-
-# === TEXT ===
-BOLD_RED_START = '\033[1;31m'
-BOLD_END =  '\033[0m'
-
-def bold_text(text:str) -> str:
-    return BOLD_RED_START+text+BOLD_END
-
-ARG_HELP_F_MESSAGE = f"""
-{bold_text("INFO")}: index of dataframe to access  from the dataframe list. Default shows only the first element df.
-{bold_text("USAGE:")} Use one index to access one dataframe or input many indices separated by comma(,) for many element.
-{bold_text("VALUE: ")}
-    - all: \t all elements of the dataframe list.
-    - 0: first dataframe to retrieve
-    - 1, 2, 4: acccess the dataframe in the coreesponding index.
-{bold_text("NOTE: ")} You can't enter keywoard {bold_text("all")} as a part of index chaining. Ex: 1, all, 4. """
-
-def main():
-    print_path("ROOT", ROOT)
-    print_path("SRC", SRC)
-    print_path("OUTPUT", OUTPUT)
-
-if __name__ == "__main__":
-    main()
+# Data hygiene and memory-safety bounds shared across analytical layers
+BANNED_ANALYSIS_COLUMNS: frozenset[str] = frozenset({"fee_trx", "hex_address"})
+DEFAULT_WALLET_SAMPLE_ROWS: int = 50_000
+MAX_WALLET_SAMPLE_ROWS: int = 100_000

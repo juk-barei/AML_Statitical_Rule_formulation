@@ -1,5 +1,5 @@
 # `eda/profile` — stage-aware profile visualization
-<!-- Last updated: 2026-11-28 | Edit count: 2 -->
+<!-- Last updated: 2026-11-28 | Edit count: 3 -->
 
 Generates diagnostic figures and companion summary tables for data profiling across
 `raw`, `transformed`, and `compare` (`raw → transformed`) stages.
@@ -22,6 +22,13 @@ python -m src.scripts.eda.profile.main --stage raw --groups schema,cohort
 
 # Raw vs. transformed shift audit (Plot 12; refuses mixed snapshot phases)
 python -m src.scripts.eda.profile.main --stage compare
+
+# Side-by-side Raw | Transformed overview for matching plot types (Plots 01–11)
+python -m src.scripts.eda.profile.overview
+
+# Subset of side-by-side overview plots (by number, stem, or group)
+python -m src.scripts.eda.profile.overview --plots 05,08,09
+python -m src.scripts.eda.profile.overview --groups cohort,features
 ```
 
 ## Outputs
@@ -31,10 +38,13 @@ Every run writes paired `.png` + `.csv` artifacts plus a `manifest.json` under:
 - `outputs/eda/profile/raw/`
 - `outputs/eda/profile/transformed/`
 - `outputs/eda/profile/compare/`
+- `outputs/eda/profile/compare/overview/` (side-by-side `Raw | Transformed` pairs)
 
 Every figure stamps `stage`, `snapshot_at`, exact denominator, and `is_partial` in
-its footer. Notebooks in `src/notebooks/` import any `plot_*` function directly to
-display the same figure inline without duplicating plotting code.
+its footer. Notebooks in `src/notebooks/` import any `plot_*` function or
+`plot_side_by_side_overview` / `export_profile_plot` directly to render inline in
+JupyterLab and optionally export paired `.png` + `.csv` artifacts (`export=True`)
+without duplicating plotting code.
 
 ## Modules
 
@@ -46,7 +56,8 @@ display the same figure inline without duplicating plotting code.
 | `plots_cohort_frame.py` | Plots 05–07: cohort composition & n-flow, cross-schema overlap, hop nesting & seed clusters |
 | `plots_features.py` | Plots 08–11: H1–H6 eligibility heatmap, zero/tail/skew diagnostics, quantile ranges, histograms |
 | `plots_compare.py` | Plot 12: raw vs. transformed eligibility, median shift, and cleaning reduction |
-| `main.py` | CLI runner and manifest writer |
+| `overview.py` | Side-by-side `Raw \| Transformed` comparison for matching Plots 01–11 + JupyterLab export helper |
+| `main.py` | CLI runner and manifest writer for `raw`, `transformed`, and `compare` (Plot 12) |
 
 ## Design notes
 
