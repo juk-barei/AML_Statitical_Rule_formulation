@@ -3,7 +3,7 @@
   "stage": "transformed",
   "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
   "is_partial": true,
-  "generated_at_utc": "2026-11-29T03:07:19Z",
+  "generated_at_utc": "2026-11-29T17:07:54Z",
   "generated": [
     {
       "figure": "01_rule_threshold_sweeps.png",
@@ -24,6 +24,21 @@
       "figure": "04_phase1_nflow_reconciliation.png",
       "table": "04_phase1_nflow_reconciliation.csv",
       "summary_rows": 28
+    },
+    {
+      "figure": "05_h2_simpson_paradox.png",
+      "table": "05_h2_simpson_paradox.csv",
+      "summary_rows": 20
+    },
+    {
+      "figure": "06_h6_sessionization.png",
+      "table": "06_h6_sessionization.csv",
+      "summary_rows": 12
+    },
+    {
+      "figure": "07_h3_rolling_windowing.png",
+      "table": "07_h3_rolling_windowing.csv",
+      "summary_rows": 2
     }
   ],
   "skipped": []
