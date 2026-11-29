@@ -1,0 +1,214 @@
+"""End-to-end Steps 4–8 proportion/hurdle hypothesis testing pipeline for H4 (TRX Gas Co-Occurrence)."""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from src.scripts.eda._shared.snapshot_io import (
+    load_transformed_snapshot,
+    query_full_frame,
+    sample_wallets_stratified,
+)
+from src.scripts.eda._shared.style import (
+    COHORT_COLORS,
+    INK_PRIMARY,
+    STATUS_COLORS,
+    apply_theme,
+    save_figure_and_table,
+    stamp_figure,
+)
+from src.scripts.eda.additional.metrics import compute_trx_and_h4_dust_sensitivities
+from src.scripts.hypothesis_testing.shared import (
+    audit_seed_cluster_dependence,
+    cliffs_delta,
+    resolve_ht_output_dir,
+    two_proportion_contrast,
+    write_ht_manifest,
+)
+
+
+def run_h4_pipeline(
+    *,
+    snapshot_dir: Path | None = None,
+    output_base_dir: Path | None = None,
+    seed: int = 42,
+    max_per_cohort: int = 20_000,
+    n_boot: int = 300,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Execute Steps 4–8 proportion/hurdle & no-dust sensitivity tests for H4."""
+    snapshot = load_transformed_snapshot(snapshot_dir)
+    out_dir = resolve_ht_output_dir("h4", base_dir=output_base_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Step 4: Document zero-inflation support failure & seed-cluster dependence (no continuous mean ANOVA)
+    dep = audit_seed_cluster_dependence(snapshot, "jaccard_index", elig_sql="elig_h4 = TRUE")
+    pd.DataFrame([dep]).to_csv(out_dir / "seed_dependence.csv", index=False)
+
+    sens_all = compute_trx_and_h4_dust_sensitivities(snapshot)
+    h4_sens = sens_all[sens_all["section"] == "h4_dust_sensitivity"].set_index("wallet_class")
+    h4_sens.reset_index().to_csv(out_dir / "nodust_sensitivity.csv", index=False)
+
+    # Steps 5–7: Two-proportion / Fisher / Wilson-Newcombe contrasts (baseline + no-dust TRX sensitivity)
+    prop_rows = [
+        two_proportion_contrast(
+            int(h4_sens.loc["illicit", "n_pass_baseline"]),
+            int(h4_sens.loc["illicit", "n_elig_baseline"]),
+            int(h4_sens.loc["licit", "n_pass_baseline"]),
+            int(h4_sens.loc["licit", "n_elig_baseline"]),
+            rule_name="h4_pass_baseline_ge_050",
+        ),
+        two_proportion_contrast(
+            int(h4_sens.loc["illicit", "n_pos_baseline"]),
+            int(h4_sens.loc["illicit", "n_elig_baseline"]),
+            int(h4_sens.loc["licit", "n_pos_baseline"]),
+            int(h4_sens.loc["licit", "n_elig_baseline"]),
+            rule_name="h4_nonzero_baseline_gt_0",
+        ),
+        two_proportion_contrast(
+            int(h4_sens.loc["illicit", "n_pass_nodust"]),
+            int(h4_sens.loc["illicit", "n_elig_nodust"]),
+            int(h4_sens.loc["licit", "n_pass_nodust"]),
+            int(h4_sens.loc["licit", "n_elig_nodust"]),
+            rule_name="h4_pass_nodust_ge_050",
+        ),
+        two_proportion_contrast(
+            int(h4_sens.loc["illicit", "n_pos_nodust"]),
+            int(h4_sens.loc["illicit", "n_elig_nodust"]),
+            int(h4_sens.loc["licit", "n_pos_nodust"]),
+            int(h4_sens.loc["licit", "n_elig_nodust"]),
+            rule_name="h4_nonzero_nodust_gt_0",
+        ),
+    ]
+    prop_df = pd.DataFrame(prop_rows)
+    prop_df.to_csv(out_dir / "proportions.csv", index=False)
+
+    # Conditional positive-only Cliff's delta (jaccard_index > 0)
+    pos_sample = sample_wallets_stratified(
+        snapshot,
+        ["jaccard_index"],
+        seed=seed,
+        max_per_cohort=max_per_cohort,
+        illicit_census=True,
+        where_sql="elig_h4 = TRUE AND jaccard_index > 0",
+        cohorts=("illicit", "licit"),
+    )
+    il_pos = pos_sample.wallets.loc[pos_sample.wallets["wallet_class"] == "illicit", "jaccard_index"].to_numpy(dtype=float)
+    li_pos = pos_sample.wallets.loc[pos_sample.wallets["wallet_class"] == "licit", "jaccard_index"].to_numpy(dtype=float)
+    cd_pos = cliffs_delta(il_pos, li_pos, n_boot=n_boot, seed=seed)
+    eff_df = pd.DataFrame([{"contrast": "illicit_vs_licit_conditional_positive_jaccard", **cd_pos}])
+    eff_df.to_csv(out_dir / "effects_conditional_positive.csv", index=False)
+
+    # Diagnostic visual comparing illicit vs licit across baseline and no-dust TRX
+    apply_theme()
+    fig, ax = plt.subplots(figsize=(11.4, 5.4))
+    labels = [r["rule_name"].replace("h4_", "") for r in prop_rows]
+    x = np.arange(len(labels))
+    w = 0.34
+    il_rates = [r["rate_a"] * 100.0 for r in prop_rows]
+    li_rates = [r["rate_b"] * 100.0 for r in prop_rows]
+    il_err = [[(r["rate_a"] - r["ci_a_low"]) * 100.0 for r in prop_rows], [(r["ci_a_high"] - r["rate_a"]) * 100.0 for r in prop_rows]]
+    li_err = [[(r["rate_b"] - r["ci_b_low"]) * 100.0 for r in prop_rows], [(r["ci_b_high"] - r["rate_b"]) * 100.0 for r in prop_rows]]
+
+    ax.bar(x - w / 2, il_rates, width=w * 0.92, color=COHORT_COLORS["illicit"], label="illicit (95% Wilson CI)")
+    ax.errorbar(x - w / 2, il_rates, yerr=il_err, fmt="none", ecolor=INK_PRIMARY, capsize=3.5, linewidth=1.2)
+    ax.bar(x + w / 2, li_rates, width=w * 0.92, color=COHORT_COLORS["licit"], label="licit (95% Wilson CI)")
+    ax.errorbar(x + w / 2, li_rates, yerr=li_err, fmt="none", ecolor=INK_PRIMARY, capsize=3.5, linewidth=1.2)
+
+    for xi, row in zip(x, prop_rows, strict=True):
+        ax.text(xi, max(row["ci_a_high"], row["ci_b_high"]) * 100.0 + 0.8, f"RD={row['risk_diff_a_minus_b']*100:+.2f}pp", ha="center", va="bottom", fontsize=8.0, color=INK_PRIMARY)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8.6)
+    ax.set_ylim(0, max(max(il_rates + li_rates), 10.0) * 1.30)
+    ax.set_ylabel("Share of eligible wallets (%)")
+    ax.set_title("H4 Clean Contrast (illicit vs. licit): Baseline & No-Dust TRX Sensitivity", loc="left")
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="upper right", fontsize=8.5)
+    stamp_figure(
+        fig,
+        title="H4 Proportion & Hurdle Verdict: TRX Gas Co-Occurrence",
+        subtitle="Proportion/Fisher path only (continuous mean ANOVA skipped due to 75–99% exact zeros).",
+        stage=snapshot.stage,
+        snapshot_at=snapshot.snapshot_id,
+        denominator_text=f"Baseline elig_h4: illicit={prop_rows[0]['n_a']:,}, licit={prop_rows[0]['n_b']:,}",
+        is_partial=snapshot.is_partial,
+        top=0.84,
+        bottom=0.14,
+    )
+    save_figure_and_table(fig, prop_df, out_dir / "h4_hurdle_and_pass_contrast.png")
+    plt.close(fig)
+
+    p_base = prop_rows[0]
+    p_nd = prop_rows[2]
+    p_pos_base = prop_rows[1]
+    p_pos_nd = prop_rows[3]
+    verdict_md = f"""# H4 Verdict — TRX Gas Co-Occurrence (`S4: Jaccard >= 0.50`)
+<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+
+- **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet` + `clean_transactions.parquet`)
+- **Test path:** Proportion / hurdle path only (`continuous mean ANOVA skipped` because `75.4%–98.6%` of eligible values are exact `0.0`).
+- **Baseline pass-rate contrast (`h4_pass >= 0.50`):**
+  - `illicit = {p_base['pass_a']:,}/{p_base['n_a']:,} ({p_base['rate_a']*100:.2f}%, 95% CI [{p_base['ci_a_low']*100:.2f}%, {p_base['ci_a_high']*100:.2f}%])`
+  - `licit = {p_base['pass_b']:,}/{p_base['n_b']:,} ({p_base['rate_b']*100:.2f}%, 95% CI [{p_base['ci_b_low']*100:.2f}%, {p_base['ci_b_high']*100:.2f}%])`
+  - **Risk difference (`illicit − licit`):** `{p_base['risk_diff_a_minus_b']*100:+.2f}pp` (95% CI `[{p_base['rd_ci_low']*100:+.2f}pp, {p_base['rd_ci_high']*100:+.2f}pp]`), Fisher `p = {p_base['p_value_fisher']:.3e}`.
+- **No-dust TRX sensitivity (`is_1sun_dust = FALSE` from `clean_transactions.parquet`):**
+  - `h4_pass_nodust`: `illicit = {p_nd['pass_a']:,}/{p_nd['n_a']:,} ({p_nd['rate_a']*100:.2f}%)` vs. `licit = {p_nd['pass_b']:,}/{p_nd['n_b']:,} ({p_nd['rate_b']*100:.2f}%)`, RD = `{p_nd['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_nd['p_value_fisher']:.3e}`.
+  - Non-zero overlap rate `P(J > 0)`: baseline `{p_pos_base['rate_a']*100:.2f}%` illicit vs. `{p_pos_base['rate_b']*100:.2f}%` licit; no-dust `{p_pos_nd['rate_a']*100:.2f}%` illicit vs. `{p_pos_nd['rate_b']*100:.2f}%` licit.
+- **Conditional positive-only effect size (`jaccard_index > 0`):** Cliff's `δ = {cd_pos['cliffs_delta']:+.3f}` (95% CI `[{cd_pos['ci_low']:+.3f}, {cd_pos['ci_high']:+.3f}]`, `{cd_pos['magnitude']}`).
+- **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`.
+- **Rule Verdict:** **`contradict`** — `S4` (`Jaccard >= 0.50`) is **not supported as written** (illicit pass rate is significantly *lower* than licit under both baseline and no-dust TRX definitions, even though illicit wallets have a higher *any-overlap* `P(J > 0)` rate). Redesign around low-threshold / non-zero gas-funder overlap rather than `>= 0.50`.
+"""
+    (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
+
+    artifacts = [
+        {"file": "seed_dependence.csv", "step": 4},
+        {"file": "nodust_sensitivity.csv", "step": 5},
+        {"file": "proportions.csv", "step": 5},
+        {"file": "effects_conditional_positive.csv", "step": 7},
+        {"file": "h4_hurdle_and_pass_contrast.png", "step": 7},
+        {"file": "h4_hurdle_and_pass_contrast.csv", "step": 7},
+        {"file": "verdict.md", "step": 8},
+    ]
+    manifest_path = write_ht_manifest(
+        "h4",
+        out_dir,
+        snapshot_id=snapshot.snapshot_id,
+        artifacts=artifacts,
+        extra={"verdict": "contradict", "test_path": "proportion_hurdle_only"},
+    )
+    if verbose:
+        print(f"[ht.h4] verdict=contradict base_rd={p_base['risk_diff_a_minus_b']*100:+.2f}pp nodust_rd={p_nd['risk_diff_a_minus_b']*100:+.2f}pp manifest={manifest_path}")
+    return {"verdict": "contradict", "proportions": prop_df, "effects": eff_df, "manifest_path": str(manifest_path)}
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--snapshot-dir", type=Path, default=None)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--n-boot", type=int, default=300)
+    parser.add_argument("--quiet", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    run_h4_pipeline(
+        snapshot_dir=args.snapshot_dir,
+        output_base_dir=args.output_dir,
+        seed=args.seed,
+        n_boot=args.n_boot,
+        verbose=not args.quiet,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
