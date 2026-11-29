@@ -1,11 +1,11 @@
 # Reporting template
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** result sentence
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

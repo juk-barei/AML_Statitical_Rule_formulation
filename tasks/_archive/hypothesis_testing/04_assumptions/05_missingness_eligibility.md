@@ -1,11 +1,11 @@
 # Missingness and eligibility
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** Step 3 n-flow
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** missingness note
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

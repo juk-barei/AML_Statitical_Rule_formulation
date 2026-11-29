@@ -1,9 +1,9 @@
 # Step 7 — Effect size
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** [Step 5](../05_omnibus_test/main.md), [Step 6](../06_posthoc/main.md)
 - **Blocks:** [Step 8](../08_conclusion/main.md)
-- **Updated:** 2026-11-22
+- **Updated:** 2026-11-29
 
 ## Objective
 
@@ -44,7 +44,7 @@ Report practical magnitude, not only significance: eta-squared/omega-squared, Cl
 
 | File | Status | Blocked by | Output |
 | --- | --- | --- | --- |
-| `01_eta_omega_squared.md` | blocked | Step 5 | effect-size table |
-| `02_cliffs_delta.md` | blocked | Step 6 | pairwise effects |
-| `03_bootstrap_ci.md` | blocked | Step 5 | bootstrap CIs |
-| `04_reporting_effect_sizes.md` | todo | — | reporting template |
+| [`../../_archive/hypothesis_testing/07_effect_size/01_eta_omega_squared.md`](../../_archive/hypothesis_testing/07_effect_size/01_eta_omega_squared.md) | done | Step 5 | effect-size table |
+| [`../../_archive/hypothesis_testing/07_effect_size/02_cliffs_delta.md`](../../_archive/hypothesis_testing/07_effect_size/02_cliffs_delta.md) | done | Step 6 | pairwise effects |
+| [`../../_archive/hypothesis_testing/07_effect_size/03_bootstrap_ci.md`](../../_archive/hypothesis_testing/07_effect_size/03_bootstrap_ci.md) | done | Step 5 | bootstrap CIs |
+| [`../../_archive/hypothesis_testing/07_effect_size/04_reporting_effect_sizes.md`](../../_archive/hypothesis_testing/07_effect_size/04_reporting_effect_sizes.md) | done | — | reporting template |

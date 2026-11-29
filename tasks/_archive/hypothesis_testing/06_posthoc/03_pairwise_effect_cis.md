@@ -1,11 +1,11 @@
 # Pairwise effects and CIs
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 5
 - **Blocks:** Step 7
 - **Owner:** subagent
 - **Output:** effect + CI table
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

@@ -1,11 +1,11 @@
 # Eta-squared and omega-squared
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 5
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** effect-size table
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

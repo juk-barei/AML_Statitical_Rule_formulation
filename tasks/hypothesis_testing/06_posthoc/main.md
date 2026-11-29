@@ -1,9 +1,9 @@
 # Step 6 — Post-hoc comparisons
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** [Step 5](../05_omnibus_test/main.md)
 - **Blocks:** [Step 7](../07_effect_size/main.md), [Step 8](../08_conclusion/main.md)
-- **Updated:** 2026-11-22
+- **Updated:** 2026-11-29
 
 ## Objective
 
@@ -44,7 +44,7 @@ Identify which group means or distributions differ, with family-wise error contr
 
 | File | Status | Blocked by | Output |
 | --- | --- | --- | --- |
-| `01_games_howell.md` | blocked | Step 5 Welch | pairwise table |
-| `02_dunn.md` | blocked | Step 5 KW | pairwise table |
-| `03_pairwise_effect_cis.md` | blocked | Step 5 | effect + CI table |
-| `04_multiplicity_control.md` | todo | — | correction policy |
+| [`../../_archive/hypothesis_testing/06_posthoc/01_games_howell.md`](../../_archive/hypothesis_testing/06_posthoc/01_games_howell.md) | done | Step 5 Welch | pairwise table |
+| [`../../_archive/hypothesis_testing/06_posthoc/02_dunn.md`](../../_archive/hypothesis_testing/06_posthoc/02_dunn.md) | done | Step 5 KW | pairwise table |
+| [`../../_archive/hypothesis_testing/06_posthoc/03_pairwise_effect_cis.md`](../../_archive/hypothesis_testing/06_posthoc/03_pairwise_effect_cis.md) | done | Step 5 | effect + CI table |
+| [`../../_archive/hypothesis_testing/06_posthoc/04_multiplicity_control.md`](../../_archive/hypothesis_testing/06_posthoc/04_multiplicity_control.md) | done | — | correction policy |

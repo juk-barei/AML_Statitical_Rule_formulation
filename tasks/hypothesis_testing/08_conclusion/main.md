@@ -1,9 +1,9 @@
 # Step 8 — Conclusion in context
 
-- **Status:** in_progress
+- **Status:** done
 - **Blocked by:** Steps [1](../01_response_factor_groups/main.md)–[7](../07_effect_size/main.md)
 - **Blocks:** phase-2 weight calibration
-- **Updated:** 2026-11-22
+- **Updated:** 2026-11-29
 
 ## Objective
 
@@ -45,8 +45,8 @@ Turn the results into a rule-level verdict in context: supported, not supported,
 
 | File | Status | Blocked by | Output |
 | --- | --- | --- | --- |
-| `01_rule_support_verdicts.md` | blocked | Steps 5–7 | H2/H4/H6 verdicts |
-| `02_limitations.md` | todo | — | limitations section |
-| `03_reporting_template.md` | todo | — | result sentence |
-| `04_next_phase_handoff.md` | todo | — | weight/threshold plan |
-| `05_artifact_manifest.md` | todo | — | outputs list |
+| [`../../_archive/hypothesis_testing/08_conclusion/01_rule_support_verdicts.md`](../../_archive/hypothesis_testing/08_conclusion/01_rule_support_verdicts.md) | done | Steps 5–7 | H2/H4/H6 verdicts |
+| [`../../_archive/hypothesis_testing/08_conclusion/02_limitations.md`](../../_archive/hypothesis_testing/08_conclusion/02_limitations.md) | done | — | limitations section |
+| [`../../_archive/hypothesis_testing/08_conclusion/03_reporting_template.md`](../../_archive/hypothesis_testing/08_conclusion/03_reporting_template.md) | done | — | result sentence |
+| [`../../_archive/hypothesis_testing/08_conclusion/04_next_phase_handoff.md`](../../_archive/hypothesis_testing/08_conclusion/04_next_phase_handoff.md) | done | — | weight/threshold plan |
+| [`../../_archive/hypothesis_testing/08_conclusion/05_artifact_manifest.md`](../../_archive/hypothesis_testing/08_conclusion/05_artifact_manifest.md) | done | — | outputs list |

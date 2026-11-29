@@ -1,11 +1,11 @@
 # Multiplicity control
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** Steps 6–7
 - **Owner:** subagent
 - **Output:** correction policy
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

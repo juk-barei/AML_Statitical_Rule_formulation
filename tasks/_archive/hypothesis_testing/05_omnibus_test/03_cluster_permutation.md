@@ -1,11 +1,11 @@
 # Seed-cluster permutation
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 4 independence verdict
 - **Blocks:** Step 7
 - **Owner:** subagent
 - **Output:** permutation result
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

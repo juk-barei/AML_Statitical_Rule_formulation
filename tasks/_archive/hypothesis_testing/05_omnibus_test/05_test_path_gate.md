@@ -1,11 +1,11 @@
 # Test path gate
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** `04_transform_decision.md`
 - **Blocks:** `01_welch_anova.md`, `02_kruskal_wallis.md`
 - **Owner:** subagent
 - **Output:** test-path table in `docs/context/test_plan.md`
-- **Updated:** 2026-11-22
+- **Updated:** 2026-11-29
 
 ## Objective
 

@@ -1,11 +1,11 @@
 # Independence and seed clustering
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 1 cohort
 - **Blocks:** Step 5
 - **Owner:** subagent
 - **Output:** dependence verdict
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

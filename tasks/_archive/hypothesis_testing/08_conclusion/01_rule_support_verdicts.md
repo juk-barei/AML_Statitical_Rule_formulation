@@ -1,11 +1,11 @@
 # Rule support verdicts
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Steps 5–7
 - **Blocks:** phase 2
 - **Owner:** subagent
 - **Output:** H2/H4/H6 verdicts
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

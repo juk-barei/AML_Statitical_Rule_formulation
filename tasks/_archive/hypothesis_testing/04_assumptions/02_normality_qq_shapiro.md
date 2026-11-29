@@ -1,11 +1,11 @@
 # Normality: Q–Q and Shapiro
 
-- **Status:** blocked
+- **Status:** done
 - **Blocked by:** Step 1 response
 - **Blocks:** `04_transform_decision.md`
 - **Owner:** subagent
 - **Output:** Q–Q/Shapiro results
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 

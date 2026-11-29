@@ -1,11 +1,11 @@
 # Effect-size reporting
 
-- **Status:** todo
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** Step 8
 - **Owner:** subagent
 - **Output:** reporting template
-- **Updated:** 2026-11-20
+- **Updated:** 2026-11-29
 
 ## Objective
 
