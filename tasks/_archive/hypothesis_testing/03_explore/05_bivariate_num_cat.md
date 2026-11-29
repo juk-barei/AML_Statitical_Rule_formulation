@@ -1,12 +1,12 @@
 # Numerical with categorical
 <!-- Last updated: 2026-11-28 | Edit count: 2 -->
 
-- **Status:** todo (unblocked — query frozen `phase1_transformed_transform_20261127T224625Z__wallet_features.parquet` via DuckDB)
+- **Status:** done
 - **Blocked by:** —
 - **Blocks:** Step 4
 - **Owner:** worker
 - **Output:** group comparison plots
-- **Updated:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Objective
 

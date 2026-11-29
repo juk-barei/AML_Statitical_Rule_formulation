@@ -1,11 +1,11 @@
 # Licit EDA notebook
 
-- **Status:** todo
+- **Status:** done (superseded by unified 4-arm src/notebooks/1_EDA.ipynb)
 - **Blocked by:** —
 - **Blocks:** Step 3
 - **Owner:** worker
 - **Output:** `src/notebooks/1.2_LICIT_EDA.ipynb`
-- **Updated:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Objective
 
