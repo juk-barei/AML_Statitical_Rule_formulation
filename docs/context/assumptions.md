@@ -1,9 +1,9 @@
 # Step 4 Assumption Diagnostics & Pre-Test Branch Gate
-<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Last updated: 2026-11-30 | Edit count: 2 -->
 
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`9,876,867` wallets)
 - **Produced by:** `src/scripts/hypothesis_testing/{shared,h2,h4,h6}/`
-- **Artifacts:** `outputs/hypothesis_testing/{h2,h4,h6}/{assumptions_*.{png,csv},seed_dependence.csv}`
+- **Artifacts:** `outputs/hypothesis_testing/before_resampling/{h2,h4,h6}/{assumptions_*.{png,csv},seed_dependence.csv}`
 
 ## 1. Independence & Seed-Cluster Dependence (`primary_seed_address`)
 

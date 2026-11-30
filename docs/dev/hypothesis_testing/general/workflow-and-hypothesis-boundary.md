@@ -1,5 +1,5 @@
 # Workflow and Hypothesis Testing Boundary Guide
-<!-- Created: 2026-11-29 | Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Created: 2026-11-29 | Last updated: 2026-11-30 | Edit count: 2 -->
 
 - **Scope:** Defines the updated analytical findings, data boundaries, and exact procedural stopping point for teammates working on hypothesis testing (`H1`–`H6`).
 - **Key Directive:** Teammates must execute **only up to the 8-Step Hypothesis Testing workflow** (Steps 1–8). **DO NOT proceed to threshold fine-tuning (ROC/PR curve optimization) or weight estimation yet.**
@@ -60,7 +60,7 @@ A common misconception is that discovering sampling bias requires deleting data 
 
 1. **The Master Snapshot is Immutable:** `phase1_transformed_transform_20261127T224625Z` represents the true population census of the TRON network. Never drop dormant wallets from the base Parquet files.
 2. **Main EDA Reflects Population Reality:** Sections 1–4 of `outputs/eda/` must continue to display the full 9.88M universe so stakeholders see the true zero-inflation and natural blockchain distributions.
-3. **Matched Cohort is an Analytical Slice:** For inferential tests and comparisons, draw an activity-matched Case-Control cohort in DuckDB on the fly (or save as a dedicated evaluation artifact in `outputs/hypothesis_testing/shared/`).
+3. **Matched Cohort is an Analytical Slice:** For inferential tests and comparisons, draw an activity-matched Case-Control cohort in DuckDB on the fly (or save as a dedicated evaluation artifact in `outputs/hypothesis_testing/before_resampling/shared/`).
 
 ---
 
@@ -171,6 +171,6 @@ Use the shared engine modules already built and verified in `src/scripts/hypothe
 | H2 Testing | Evaluate continuous `log1p_tx_lifetime_days` stratified by `activity_band` | Mandatory |
 | H4 Testing | Evaluate proportion hurdle $P(J > 0)$ via Fisher's exact test | Mandatory |
 | H6 Testing | Evaluate `log1p_cv_delta_t_all` with full-history dormancy caveat noted | Mandatory |
-| 8-Step Report | Record test statistics ($F$, $p$, Cliff's $\delta$) in `outputs/hypothesis_testing/<hx>/verdict.md` | Mandatory |
+| 8-Step Report | Record test statistics ($F$, $p$, Cliff's $\delta$) in `outputs/hypothesis_testing/before_resampling/<hx>/verdict.md` | Mandatory |
 | Threshold Tuning | **DO NOT RUN.** Leave for the subsequent project milestone. | ⛔ **GATED** |
 | Model Weights | **DO NOT RUN.** Leave for Phase 2 (`statistical_learning/`). | ⛔ **GATED** |

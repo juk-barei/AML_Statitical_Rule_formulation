@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Hypothesis Testing & Data Science Team
-<!-- Created: 2026-11-28 | Last updated: 2026-11-28 | Edit count: 1 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-11-30 | Edit count: 2 -->
 
 - **Scope:** Tables, columns, compute/indexing rules, `H1`–`H6` readiness, statistical inference constraints, and ML anti-leakage guardrails for working with the frozen Phase-1 transformed Parquet snapshot.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
@@ -139,5 +139,5 @@ When training supervised models predicting `wallet_class` (`illicit` vs `licit`,
    WHERE t.is_valid_for_features = TRUE
      AND t.token_symbol = 'USDT';
    ```
-4. **Run the 8-step hypothesis test and record outputs:** Write reproducible scripts under `src/scripts/hypothesis_testing/{shared,h2,h4,h6}/`, save tables/plots under `outputs/hypothesis_testing/{shared,h2,h4,h6}/`, and update `tasks/hypothesis_testing/{H2,H4,H6}.md`.
+4. **Run the 8-step hypothesis test and record outputs:** Write reproducible scripts under `src/scripts/hypothesis_testing/{shared,h2,h4,h6}/`, save tables/plots under `outputs/hypothesis_testing/before_resampling/{shared,h2,h4,h6}/`, and update `tasks/hypothesis_testing/{H2,H4,H6}.md`.
 5. **Calibrate rule thresholds & weights (`S1`–`S6` → `R(A)`) for Web App handoff:** Export calibrated cutoffs, `h3_pass` (1.5h window), rule weights `w1..w6`, and out-of-fold evaluation metrics (PR-AUC, precision@K, F1 by cohort) under `outputs/statistical_learning/` so the Web App team can populate `wallet_serving.risk_score`.
