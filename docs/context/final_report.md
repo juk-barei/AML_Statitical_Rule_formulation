@@ -1,9 +1,9 @@
 # Phase-1 Hypothesis Testing Final Report (H2, H4, H6)
-<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Last updated: 2026-11-30 | Edit count: 2 -->
 
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`9,876,867` wallets: `17,046` illicit, `3,959,525` suspicious, `5,180,495` licit, `719,801` unlabeled)
 - **Official notebook:** `src/notebooks/2_HYPOTHESIS_TESTING.ipynb`
-- **Artifacts:** `outputs/hypothesis_testing/{h2,h4,h6}/` (CSVs, Q–Q/contrast PNGs, `verdict.md`, `manifest.json`)
+- **Artifacts:** `outputs/hypothesis_testing/before_resampling/{h2,h4,h6}/` (CSVs, Q–Q/contrast PNGs, `verdict.md`, `manifest.json`)
 - **Multiplicity control:** $\alpha = 0.05$; Holm–Bonferroni across the two confirmatory continuous omnibus tests (`H2` primary, `H6` secondary falsification) both yield `p_holm < 1e-300`.
 
 ## Rule-Level Verdicts Summary (`illicit` vs. `licit` Clean Contrast)
@@ -16,6 +16,6 @@
 
 ## Key Analytical Insights & Redesign Recommendations
 
-1. **H2 Simpson's Paradox (Activity-Band Confounding):** Unstratified `illicit` wallets live longer than `licit` (`δ = +0.466`) because `illicit` has `100` median tx vs. `1` median tx in `licit`. Within matched activity strata (`outputs/hypothesis_testing/h2/activity_stratified.csv`), the sign **reverses**: `illicit` lives **shorter** than `licit` in `tx_2_4` (`δ = -0.402`), `tx_5_19` (`δ = -0.170`), and `tx_100_plus` (`δ = -0.176`). Rule `S2` fails as an unconditioned `<= 7d` threshold, but **activity-conditioned lifetime** is a strong signal for Statistical Learning.
+1. **H2 Simpson's Paradox (Activity-Band Confounding):** Unstratified `illicit` wallets live longer than `licit` (`δ = +0.466`) because `illicit` has `100` median tx vs. `1` median tx in `licit`. Within matched activity strata (`outputs/hypothesis_testing/before_resampling/h2/activity_stratified.csv`), the sign **reverses**: `illicit` lives **shorter** than `licit` in `tx_2_4` (`δ = -0.402`), `tx_5_19` (`δ = -0.170`), and `tx_100_plus` (`δ = -0.176`). Rule `S2` fails as an unconditioned `<= 7d` threshold, but **activity-conditioned lifetime** is a strong signal for Statistical Learning.
 2. **H4 Hurdle vs. `>= 0.50` Cutoff:** Removing 1-SUN TRX dust does not rescue `Jaccard >= 0.50` (`1.02%` illicit vs. `7.50%` licit). However, `illicit` wallets have **2.5× higher non-zero overlap** `P(J > 0)` (`24.59%` vs. `9.58%` baseline; `25.03%` vs. `10.63%` no-dust) because high-degree illicit hubs dilute the Jaccard denominator. Redesign `S4` as a binary `any_gas_overlap` or asymmetric funder-overlap fraction.
 3. **H6 Inverted Direction & Session Caveat:** Over full wallet history, `illicit` wallets are far **more bursty/irregular** (higher CV) than `licit`, contradicting the `< 0.15` robotic-regularity premise. Evaluating true bot cadence requires session-segmented inter-arrival CV from `clean_transactions.parquet`.

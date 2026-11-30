@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-11-29 | Edit count: 8 -->
+<!-- Last updated: 2026-11-30 | Edit count: 9 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -71,7 +71,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - `outputs/` mirrors those areas: every artifact goes under the area that produces it.
   - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes stage-scoped outputs to `outputs/etl/transform/profile/{raw,transformed}/` (`raw` baseline vs. post-transform); handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
-  - Hypothesis testing: `outputs/hypothesis_testing/{shared,h2,h4,h6}`.
+  - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`. `before_resampling` holds the raw four-arm contrasts; `after_resampling` holds the seed-cluster resampled variants. `before_resampling` is populated for `h2`/`h4`/`h6`/`shared`; `after_resampling` mirrors the same skeleton (populated as resampled runs land).
   - Statistical learning: `outputs/statistical_learning/`.
 - Trackers mirror the same split: `tasks/etl/`, `tasks/eda/`, `tasks/statistical_learning/`; the 8-step workflow stays in `tasks/hypothesis_testing/`.
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
