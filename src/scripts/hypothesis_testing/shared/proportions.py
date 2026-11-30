@@ -72,7 +72,7 @@ def two_proportion_contrast(
 
 
 def resolve_ht_output_dir(hypothesis: str, *, base_dir: Path | None = None) -> Path:
-    """Resolve ``outputs/hypothesis_testing/<hypothesis>`` safely."""
+    """Resolve ``outputs/hypothesis_testing/<before_resampling|after_resampling>/<hypothesis>`` safely."""
     valid = ("shared", "h2", "h4", "h6")
     if hypothesis not in valid:
         raise ValueError(f"hypothesis must be one of {valid}, got {hypothesis!r}")

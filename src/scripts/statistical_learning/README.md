@@ -5,7 +5,7 @@
 ## Inputs (when unblocked)
 
 - `outputs/etl/load/<snapshot>/cohort_wallet.parquet` — frozen wallet-level cohort table: group, hop, seed, features.
-- `outputs/hypothesis_testing/{shared,h2,h4,h6}/` — the confirmed results, effect sizes, and n-flow that define the response and the features.
+- `outputs/hypothesis_testing/before_resampling/{shared,h2,h4,h6}/` — the confirmed results, effect sizes, and n-flow that define the response and the features.
 - `outputs/eda/` — group shape and candidate features from exploration.
 
 Models read the frozen snapshot, never the live mirror, so a result can be reproduced against a fixed row set.

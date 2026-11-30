@@ -16,7 +16,7 @@ python -m src.scripts.etl.extract.main --help
 | --- | --- | --- | --- |
 | ETL | `src/scripts/etl/` | `outputs/etl/{extract,transform,load}` (profile is inside `outputs/etl/transform/profile/`) | [`etl/README.md`](etl/README.md) |
 | EDA | `src/scripts/eda/` | `outputs/eda/{univariate,bivariate,multivariate,profile,additional}` | [`eda/README.md`](eda/README.md) |
-| Hypothesis testing | `src/scripts/hypothesis_testing/` | `outputs/hypothesis_testing/{shared,h2,h4,h6}` | [`hypothesis_testing/README.md`](hypothesis_testing/README.md) |
+| Hypothesis testing | `src/scripts/hypothesis_testing/` | `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}` | [`hypothesis_testing/README.md`](hypothesis_testing/README.md) |
 | Statistical learning | `src/scripts/statistical_learning/` | `outputs/statistical_learning/` | [`statistical_learning/README.md`](statistical_learning/README.md) |
 
 **Output rule:** every artifact goes under the area that produced it — `src/scripts/eda/` writes only to `outputs/eda/`, `src/scripts/etl/` only to `outputs/etl/`, and so on. ETL has three stage folders that mirror its name: `outputs/etl/{extract,transform,load}`. Handoff snapshots are one directory per snapshot: `outputs/etl/load/<snapshot>/`. Do not add a top-level output folder without updating `AGENTS.md` and this table.
