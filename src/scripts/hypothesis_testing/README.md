@@ -10,10 +10,10 @@ Inference constraints — nesting, seed-cluster dependence, illicit vs licit con
 
 | Folder | Contents | Output |
 | --- | --- | --- |
-| `shared/` | Helpers used by more than one hypothesis: loading the frozen cohort table, assumption checks, n-flow tables, effect-size and formatting helpers | `outputs/hypothesis_testing/shared/` |
-| `h2/` | H2 response, factors, groups, tests | `outputs/hypothesis_testing/h2/` |
-| `h4/` | H4 response, factors, groups, tests | `outputs/hypothesis_testing/h4/` |
-| `h6/` | H6 response, factors, groups, tests | `outputs/hypothesis_testing/h6/` |
+| `shared/` | Helpers used by more than one hypothesis: loading the frozen cohort table, assumption checks, n-flow tables, effect-size and formatting helpers | `outputs/hypothesis_testing/before_resampling/shared/` |
+| `h2/` | H2 response, factors, groups, tests | `outputs/hypothesis_testing/before_resampling/h2/` |
+| `h4/` | H4 response, factors, groups, tests | `outputs/hypothesis_testing/before_resampling/h4/` |
+| `h6/` | H6 response, factors, groups, tests | `outputs/hypothesis_testing/before_resampling/h6/` |
 
 One hypothesis, one folder. Anything used by only one hypothesis stays in that folder.
 
@@ -28,6 +28,6 @@ State the snapshot and row counts beside every quantitative claim, and never mix
 
 ## Outputs
 
-`outputs/hypothesis_testing/{shared,h2,h4,h6}/` — assumption-check tables, test result tables, post-hoc pairs, effect sizes, and the n-flow for each response. Name files after the hypothesis and response so a result can be traced back to the step that produced it.
+`outputs/hypothesis_testing/before_resampling/{shared,h2,h4,h6}/` — assumption-check tables, test result tables, post-hoc pairs, effect sizes, and the n-flow for each response. Name files after the hypothesis and response so a result can be traced back to the step that produced it.
 
 Code reads the mirror through the SQL-first path only; no notebook-sourced writes and no full-table pandas loads. See `AGENTS.md` and [`../etl/README.md`](../etl/README.md).
