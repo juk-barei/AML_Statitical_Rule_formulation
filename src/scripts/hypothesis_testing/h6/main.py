@@ -11,12 +11,16 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
     load_transformed_snapshot,
     query_full_frame,
-    sample_wallets_stratified,
 )
 from src.scripts.hypothesis_testing.shared import (
+    SampleRequest,
+    Sampler,
+    arm_values,
     audit_seed_cluster_dependence,
+    capped_sampler,
     classic_oneway_anova,
     cliffs_delta,
     cohens_d_welch,
@@ -25,28 +29,51 @@ from src.scripts.hypothesis_testing.shared import (
     games_howell_posthoc,
     kruskal_wallis_test,
     plot_assumption_diagnostics,
-    resolve_ht_output_dir,
+    resolve_sampler_output_dir,
     run_normality_and_variance_checks,
     seed_cluster_bootstrap_diff,
     two_proportion_contrast,
     welch_oneway_anova,
     write_ht_manifest,
 )
+from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+
+ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
+ARMS_2: tuple[str, ...] = ("illicit", "licit")
+H6_ALL_REQUEST = SampleRequest(
+    columns=("log1p_cv_delta_t_all", "total_tx_count", "primary_seed_address"),
+    where_sql="elig_h6_all = TRUE AND log1p_cv_delta_t_all IS NOT NULL",
+    cohorts=ARMS_3,
+)
+H6_OUT_REQUEST = SampleRequest(
+    columns=("log1p_cv_delta_t_out",),
+    where_sql="elig_h6_out = TRUE AND log1p_cv_delta_t_out IS NOT NULL",
+    cohorts=ARMS_2,
+)
 
 
 def run_h6_pipeline(
     *,
-    snapshot_dir: Path | None = None,
-    output_base_dir: Path | None = None,
+    snapshot: TransformedSnapshot | None = None,
+    sampler: Sampler | None = None,
+    out_dir: Path | None = None,
     seed: int = 42,
-    max_per_cohort: int = 20_000,
     n_boot: int = 300,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Execute Steps 4–8 for H6 (all-tx primary + OUT-only directional sensitivity)."""
-    snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = resolve_ht_output_dir("h6", base_dir=output_base_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Execute Steps 4–8 for H6 (all-tx primary + OUT-only directional sensitivity).
+
+    Full-frame denominators (pass rates, ICC) come from ``snapshot``; Steps 4–7
+    test statistics come from ``sampler.draw(snapshot, H6_ALL_REQUEST)`` and
+    ``sampler.draw(snapshot, H6_OUT_REQUEST)``.
+    """
+    active_snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
+    active_sampler = sampler if sampler is not None else capped_sampler(seed=seed)
+    target_dir = out_dir if out_dir is not None else resolve_sampler_output_dir("h6", active_sampler)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = active_snapshot
+    sampler = active_sampler
+    out_dir = target_dir
 
     full_stats = query_full_frame(
         snapshot,
@@ -69,37 +96,14 @@ def run_h6_pipeline(
     dep = audit_seed_cluster_dependence(snapshot, "log1p_cv_delta_t_all", elig_sql="elig_h6_all = TRUE")
     pd.DataFrame([dep]).to_csv(out_dir / "seed_dependence.csv", index=False)
 
-    # All-tx primary sample
-    sample_all = sample_wallets_stratified(
-        snapshot,
-        ["log1p_cv_delta_t_all", "total_tx_count", "primary_seed_address"],
-        seed=seed,
-        max_per_cohort=max_per_cohort,
-        illicit_census=True,
-        where_sql="elig_h6_all = TRUE AND log1p_cv_delta_t_all IS NOT NULL",
-        cohorts=("illicit", "suspicious", "licit"),
-    )
+    # All-tx primary sample + OUT-only directional sensitivity sample
+    sample_all = sampler.draw(snapshot, H6_ALL_REQUEST)
     frame_all = sample_all.wallets
-    g_all_3 = {
-        arm: frame_all.loc[frame_all["wallet_class"] == arm, "log1p_cv_delta_t_all"].to_numpy(dtype=float)
-        for arm in ("illicit", "suspicious", "licit")
-    }
+    g_all_3 = arm_values(sample_all, "log1p_cv_delta_t_all", ARMS_3)
     g_all_2 = {"illicit": g_all_3["illicit"], "licit": g_all_3["licit"]}
 
-    # OUT-only directional sensitivity sample
-    sample_out = sample_wallets_stratified(
-        snapshot,
-        ["log1p_cv_delta_t_out"],
-        seed=seed,
-        max_per_cohort=max_per_cohort,
-        illicit_census=True,
-        where_sql="elig_h6_out = TRUE AND log1p_cv_delta_t_out IS NOT NULL",
-        cohorts=("illicit", "licit"),
-    )
-    g_out_2 = {
-        arm: sample_out.wallets.loc[sample_out.wallets["wallet_class"] == arm, "log1p_cv_delta_t_out"].to_numpy(dtype=float)
-        for arm in ("illicit", "licit")
-    }
+    sample_out = sampler.draw(snapshot, H6_OUT_REQUEST)
+    g_out_2 = arm_values(sample_out, "log1p_cv_delta_t_out", ARMS_2)
 
     # Step 4: Normality & equal-variance diagnostics
     norm_df, var_df = run_normality_and_variance_checks(g_all_3, response_name="log1p_cv_delta_t_all", seed=seed)
@@ -254,6 +258,7 @@ def run_h6_pipeline(
 <!-- Last updated: 2026-11-29 | Edit count: 1 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
+- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; all-tx {sample_all.provenance_text()}; OUT-only {sample_out.provenance_text()}. Pass-rate and ICC denominators are full-frame.
 - **Primary clean contrast (`H0_L: μ_illicit = μ_licit` on `log1p_cv_delta_t_all`, falsification test):**
   - Full-frame eligible: `illicit = {int(full_stats.loc['illicit', 'n_elig_all']):,}` (median raw CV `{full_stats.loc['illicit', 'median_cv_all']:.3f}`, mean log1p `{full_stats.loc['illicit', 'mean_log1p_cv_all']:.3f}`), `licit = {int(full_stats.loc['licit', 'n_elig_all']):,}` (median raw CV `{full_stats.loc['licit', 'median_cv_all']:.3f}`, mean log1p `{full_stats.loc['licit', 'mean_log1p_cv_all']:.3f}`).
   - **Welch ANOVA (all-tx):** `F = {w_all['statistic']:.2f}`, `df2 = {w_all['df2']:.1f}`, `p = {w_all['p_value']:.3e}`.
@@ -284,7 +289,7 @@ def run_h6_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "seed": seed, "max_per_cohort": max_per_cohort},
+        extra={"verdict": "contradict", "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
         print(f"[ht.h6] verdict=contradict welch_F={w_all['statistic']:.2f} cliffs_d={cd_all['cliffs_delta']:+.3f} manifest={manifest_path}")
@@ -294,9 +299,8 @@ def run_h6_pipeline(
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-per-cohort", type=int, default=20_000)
+    parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
+    add_sampler_args(parser)
     parser.add_argument("--n-boot", type=int, default=300)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
@@ -304,11 +308,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    sampler = sampler_from_args(args)
     run_h6_pipeline(
-        snapshot_dir=args.snapshot_dir,
-        output_base_dir=args.output_dir,
+        snapshot=load_transformed_snapshot(args.snapshot_dir),
+        sampler=sampler,
+        out_dir=resolve_sampler_output_dir("h6", sampler, base_dir=args.output_dir),
         seed=args.seed,
-        max_per_cohort=args.max_per_cohort,
         n_boot=args.n_boot,
         verbose=not args.quiet,
     )

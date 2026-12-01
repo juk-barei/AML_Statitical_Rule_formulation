@@ -21,9 +21,18 @@ from src.scripts.hypothesis_testing.shared.posthoc import (
     holm_adjust,
 )
 from src.scripts.hypothesis_testing.shared.proportions import (
+    OUTPUT_STAGES,
     resolve_ht_output_dir,
     two_proportion_contrast,
     write_ht_manifest,
+)
+from src.scripts.hypothesis_testing.shared.sampling import (
+    SampleRequest,
+    Sampler,
+    arm_values,
+    capped_sampler,
+    ensure_same_snapshot,
+    resolve_sampler_output_dir,
 )
 
 __all__ = [
@@ -43,4 +52,11 @@ __all__ = [
     "resolve_ht_output_dir",
     "two_proportion_contrast",
     "write_ht_manifest",
+    "OUTPUT_STAGES",
+    "SampleRequest",
+    "Sampler",
+    "arm_values",
+    "capped_sampler",
+    "ensure_same_snapshot",
+    "resolve_sampler_output_dir",
 ]

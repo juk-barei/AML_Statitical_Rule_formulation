@@ -11,41 +11,60 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
     load_transformed_snapshot,
-    query_full_frame,
-    sample_wallets_stratified,
 )
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
     INK_PRIMARY,
-    STATUS_COLORS,
     apply_theme,
     save_figure_and_table,
     stamp_figure,
 )
 from src.scripts.eda.additional.metrics import compute_trx_and_h4_dust_sensitivities
 from src.scripts.hypothesis_testing.shared import (
+    SampleRequest,
+    Sampler,
+    arm_values,
     audit_seed_cluster_dependence,
+    capped_sampler,
     cliffs_delta,
-    resolve_ht_output_dir,
+    resolve_sampler_output_dir,
     two_proportion_contrast,
     write_ht_manifest,
+)
+from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+
+ARMS_2: tuple[str, ...] = ("illicit", "licit")
+H4_POS_JACCARD_REQUEST = SampleRequest(
+    columns=("jaccard_index",),
+    where_sql="elig_h4 = TRUE AND jaccard_index > 0",
+    cohorts=ARMS_2,
 )
 
 
 def run_h4_pipeline(
     *,
-    snapshot_dir: Path | None = None,
-    output_base_dir: Path | None = None,
+    snapshot: TransformedSnapshot | None = None,
+    sampler: Sampler | None = None,
+    out_dir: Path | None = None,
     seed: int = 42,
-    max_per_cohort: int = 20_000,
     n_boot: int = 300,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Execute Steps 4–8 proportion/hurdle & no-dust sensitivity tests for H4."""
-    snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = resolve_ht_output_dir("h4", base_dir=output_base_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Execute Steps 4–8 proportion/hurdle & no-dust sensitivity tests for H4.
+
+    Full-frame denominators (baseline/no-dust pass rates, ICC) come from
+    ``snapshot``; conditional positive-Jaccard Cliff's delta comes from
+    ``sampler.draw(snapshot, H4_POS_JACCARD_REQUEST)``.
+    """
+    active_snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
+    active_sampler = sampler if sampler is not None else capped_sampler(seed=seed)
+    target_dir = out_dir if out_dir is not None else resolve_sampler_output_dir("h4", active_sampler)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = active_snapshot
+    sampler = active_sampler
+    out_dir = target_dir
 
     # Step 4: Document zero-inflation support failure & seed-cluster dependence (no continuous mean ANOVA)
     dep = audit_seed_cluster_dependence(snapshot, "jaccard_index", elig_sql="elig_h4 = TRUE")
@@ -90,18 +109,9 @@ def run_h4_pipeline(
     prop_df.to_csv(out_dir / "proportions.csv", index=False)
 
     # Conditional positive-only Cliff's delta (jaccard_index > 0)
-    pos_sample = sample_wallets_stratified(
-        snapshot,
-        ["jaccard_index"],
-        seed=seed,
-        max_per_cohort=max_per_cohort,
-        illicit_census=True,
-        where_sql="elig_h4 = TRUE AND jaccard_index > 0",
-        cohorts=("illicit", "licit"),
-    )
-    il_pos = pos_sample.wallets.loc[pos_sample.wallets["wallet_class"] == "illicit", "jaccard_index"].to_numpy(dtype=float)
-    li_pos = pos_sample.wallets.loc[pos_sample.wallets["wallet_class"] == "licit", "jaccard_index"].to_numpy(dtype=float)
-    cd_pos = cliffs_delta(il_pos, li_pos, n_boot=n_boot, seed=seed)
+    pos_sample = sampler.draw(snapshot, H4_POS_JACCARD_REQUEST)
+    pos_groups = arm_values(pos_sample, "jaccard_index", ARMS_2)
+    cd_pos = cliffs_delta(pos_groups["illicit"], pos_groups["licit"], n_boot=n_boot, seed=seed)
     eff_df = pd.DataFrame([{"contrast": "illicit_vs_licit_conditional_positive_jaccard", **cd_pos}])
     eff_df.to_csv(out_dir / "effects_conditional_positive.csv", index=False)
 
@@ -153,6 +163,7 @@ def run_h4_pipeline(
 <!-- Last updated: 2026-11-29 | Edit count: 1 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet` + `clean_transactions.parquet`)
+- **Sample (conditional `jaccard_index > 0`):** sampler `{sampler.name}` → `{sampler.output_stage}`; {pos_sample.provenance_text()}. Baseline/no-dust pass rates and ICC denominators are full-frame.
 - **Test path:** Proportion / hurdle path only (`continuous mean ANOVA skipped` because `75.4%–98.6%` of eligible values are exact `0.0`).
 - **Baseline pass-rate contrast (`h4_pass >= 0.50`):**
   - `illicit = {p_base['pass_a']:,}/{p_base['n_a']:,} ({p_base['rate_a']*100:.2f}%, 95% CI [{p_base['ci_a_low']*100:.2f}%, {p_base['ci_a_high']*100:.2f}%])`
@@ -181,7 +192,7 @@ def run_h4_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "test_path": "proportion_hurdle_only"},
+        extra={"verdict": "contradict", "test_path": "proportion_hurdle_only", "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
         print(f"[ht.h4] verdict=contradict base_rd={p_base['risk_diff_a_minus_b']*100:+.2f}pp nodust_rd={p_nd['risk_diff_a_minus_b']*100:+.2f}pp manifest={manifest_path}")
@@ -191,8 +202,8 @@ def run_h4_pipeline(
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
+    add_sampler_args(parser)
     parser.add_argument("--n-boot", type=int, default=300)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
@@ -200,9 +211,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    sampler = sampler_from_args(args)
     run_h4_pipeline(
-        snapshot_dir=args.snapshot_dir,
-        output_base_dir=args.output_dir,
+        snapshot=load_transformed_snapshot(args.snapshot_dir),
+        sampler=sampler,
+        out_dir=resolve_sampler_output_dir("h4", sampler, base_dir=args.output_dir),
         seed=args.seed,
         n_boot=args.n_boot,
         verbose=not args.quiet,

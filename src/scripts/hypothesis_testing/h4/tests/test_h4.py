@@ -4,12 +4,19 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from src.scripts.hypothesis_testing.h4.main import run_h4_pipeline
+from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
+from src.scripts.hypothesis_testing.h4.main import (
+    H4_POS_JACCARD_REQUEST,
+    main,
+    run_h4_pipeline,
+)
+from src.scripts.hypothesis_testing.shared import Sampler, capped_sampler
 
 
 def _write_synthetic_h4_snapshot(base_dir: Path) -> Path:
@@ -75,11 +82,49 @@ class TestH4Pipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             snap_dir = _write_synthetic_h4_snapshot(root / "load")
-            out_dir = root / "ht"
-            res = run_h4_pipeline(snapshot_dir=snap_dir, output_base_dir=out_dir, n_boot=40, verbose=False)
+            out_dir = root / "ht" / "h4"
+            res = run_h4_pipeline(
+                snapshot=load_transformed_snapshot(snap_dir),
+                sampler=capped_sampler(),
+                out_dir=out_dir,
+                n_boot=40,
+                verbose=False,
+            )
             self.assertEqual(res["verdict"], "contradict")
             for fname in ("proportions.csv", "nodust_sensitivity.csv", "effects_conditional_positive.csv", "h4_hurdle_and_pass_contrast.png", "verdict.md", "manifest.json"):
-                self.assertTrue((out_dir / "h4" / fname).exists(), msg=f"Missing {fname}")
+                self.assertTrue((out_dir / fname).exists(), msg=f"Missing {fname}")
+            manifest = json.loads((out_dir / "manifest.json").read_text())
+            self.assertEqual(manifest["sampler"], "capped")
+            self.assertEqual(manifest["output_stage"], "before_resampling")
+
+    def test_swapped_sampler_feeds_conditional_positive_effect(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = load_transformed_snapshot(_write_synthetic_h4_snapshot(root / "load"))
+            seen: list[object] = []
+            base = capped_sampler()
+
+            def subset_draw(snap, request):
+                seen.append(request)
+                full = base.draw(snap, request)
+                kept = full.wallets.iloc[::2].reset_index(drop=True)
+                return replace(full, wallets=kept)
+
+            stub = Sampler(name="half_pos", output_stage="after_resampling", draw_fn=subset_draw)
+            res_cap = run_h4_pipeline(snapshot=snapshot, sampler=base, out_dir=root / "a", n_boot=20, verbose=False)
+            res_alt = run_h4_pipeline(snapshot=snapshot, sampler=stub, out_dir=root / "b", n_boot=20, verbose=False)
+
+            self.assertEqual(seen, [H4_POS_JACCARD_REQUEST])
+            pd.testing.assert_frame_equal(res_cap["proportions"], res_alt["proportions"])
+            self.assertNotEqual(res_cap["effects"]["n_a"].iloc[0], res_alt["effects"]["n_a"].iloc[0])
+            self.assertEqual(json.loads((root / "b" / "manifest.json").read_text())["sampler"], "half_pos")
+
+    def test_cli_routes_to_stage_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap_dir = _write_synthetic_h4_snapshot(root / "load")
+            main(["--snapshot-dir", str(snap_dir), "--output-dir", str(root / "out"), "--n-boot", "20", "--quiet"])
+            self.assertTrue((root / "out" / "h4" / "verdict.md").exists())
 
 
 if __name__ == "__main__":
