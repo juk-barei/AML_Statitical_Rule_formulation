@@ -71,12 +71,22 @@ def two_proportion_contrast(
     }
 
 
-def resolve_ht_output_dir(hypothesis: str, *, base_dir: Path | None = None) -> Path:
-    """Resolve ``outputs/hypothesis_testing/<before_resampling|after_resampling>/<hypothesis>`` safely."""
+OUTPUT_STAGES: tuple[str, ...] = ("before_resampling", "after_resampling")
+
+
+def resolve_ht_output_dir(
+    hypothesis: str,
+    *,
+    stage: str = "before_resampling",
+    base_dir: Path | None = None,
+) -> Path:
+    """Resolve ``outputs/hypothesis_testing/<stage>/<hypothesis>``; ``base_dir`` replaces ``.../<stage>``."""
     valid = ("shared", "h2", "h4", "h6")
     if hypothesis not in valid:
         raise ValueError(f"hypothesis must be one of {valid}, got {hypothesis!r}")
-    root = Path(base_dir) if base_dir is not None else HYPOTHESIS_TESTING_OUTPUT_DIR
+    if stage not in OUTPUT_STAGES:
+        raise ValueError(f"stage must be one of {OUTPUT_STAGES}, got {stage!r}")
+    root = Path(base_dir) if base_dir is not None else HYPOTHESIS_TESTING_OUTPUT_DIR / stage
     return root if root.name == hypothesis else root / hypothesis
 
 
