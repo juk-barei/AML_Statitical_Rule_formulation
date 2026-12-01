@@ -1,5 +1,5 @@
 # Seed-Cluster & Stratified Resampling (`before_resampling` vs. `after_resampling`)
-<!-- Created: 2026-11-30 | Last updated: 2026-11-30 | Edit count: 2 -->
+<!-- Created: 2026-11-30 | Last updated: 2026-12-01 | Edit count: 3 -->
 
 - **Scope:** Complete statistical foundation, literature audit, sampling design, and implementation specification for the `after_resampling` pipeline.
 - **Primary references:** 
@@ -40,10 +40,10 @@ Comparing our initial plan against the literature, textbooks, and empirical find
 
 | Area | Initial Baseline Plan | Upgraded Resampling Specification | Why the Modification is Required |
 | --- | --- | --- | --- |
-| **1. Stratification Dimensions** | 1D: Activity band only (`tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus`) | **2D: Activity Band $\times$ Token-Mix** (`has_usdt` vs. `trx_only`) | `licit` is 80.1% TRX and 86.3% zero-USDT (active in 2023–2024), whereas `illicit` is 90.5% USDT (active in 2024–2025). 1D matching pairs a 2025 USDT laundering hub with a 2023 TRX dust account. |
-| **2. Cohort Sampling Strategy** | Uniform downsampling across all cohorts | **Tripartite Strategy:**<br>• `illicit`: 100% Census<br>• `licit`: Coarsened Exact Matching (CEM)<br>• `suspicious`: Cluster Resampling by `primary_seed_address` | Preserves all rare illicit cases ($n=17,046$), draws balanced matched controls for licit, and honors network dependence in suspicious ($ICC = 0.1048\text{--}0.2663$). |
-| **3. Statistical Estimators** | Naive unweighted sample means | **Dual Reporting:**<br>1. Matched ATT (Average Treatment Effect on the Treated)<br>2. Post-Stratification Survey Weights ($w_h = \frac{N_h}{n_h}$) | Unweighted matched comparisons estimate treatment effect among active wallets; survey weights recover population-level metrics without bias. |
-| **4. Architectural Boundary** | Ad-hoc Python scripts in notebooks | **Dedicated Parquet Artifact:**<br>`outputs/hypothesis_testing/shared/matched_cohort.parquet` | Single reproducible source of truth for both `after_resampling` hypothesis testing and Phase 2 machine learning. |
+| **1. Stratification Dimensions** | 1D: Activity band only (`tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus`) | **2D: Activity Band $\times$ Token-Mix** (`tx_0_1`, `tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus` $\times$ `has_usdt`) | `licit` is 80.1% TRX and 86.3% zero-USDT (active in 2023–2024), whereas `illicit` is 90.5% USDT (active in 2024–2025). Including `tx_0_1` preserves the exact 100% `illicit` census (`17,046`) while quarantining `licit` single-tx dust to its matching stratum. |
+| **2. Cohort Sampling Strategy** | Uniform downsampling across all cohorts | **Tripartite Strategy:**<br>• `illicit`: 100% Census (`17,046`)<br>• `licit`: Coarsened Exact Matching (CEM, `17,046`)<br>• `suspicious`: Whole-Seed Cluster Draw (`500` seeds = `57,575` wallets) | Preserves all rare illicit cases ($n=17,046$), draws balanced matched controls for licit, and honors network dependence in suspicious ($ICC = 0.0441\text{--}0.2663$) within `max_cluster_size = 10,000`. |
+| **3. Statistical Estimators** | Naive unweighted sample means | **Dual Reporting:**<br>1. Matched ATT (Average Treatment Effect on the Treated)<br>2. Post-Stratification Survey Weights ($w_h = \frac{N_h}{n_h}$) | Unweighted matched comparisons estimate treatment effect among comparable wallets; survey weights (`sampling_weight` column) record inverse-probability population weights. |
+| **4. Architectural Boundary** | Ad-hoc Python scripts in notebooks | **Dedicated Resampling Engine & Artifact:**<br>`src/scripts/hypothesis_testing/resampling/` $\rightarrow$ `outputs/hypothesis_testing/after_resampling/shared/matched_cohort.parquet` | Reproducible source of truth for `after_resampling` hypothesis testing (`--sampler matched`). Phase 2 ML (`statistical_learning/`) must still split raw CV folds first and never fit scalers on a globally pre-matched slice. |
 
 ---
 
@@ -69,15 +69,15 @@ Comparing our initial plan against the literature, textbooks, and empirical find
 * **Sampling Rule:** Keep 100% of all blacklisted wallets.
 
 ### Arm B: `licit` Cohort — Coarsened Exact Matching (CEM)
-* Licit controls are drawn from the 5,180,495 clean licit pool using 2D stratified quota matching:
-  * **Dimension 1 (Activity Band):** `tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus`.
+* Licit controls are drawn from the 5,180,495 clean licit pool using 2D stratified quota matching (`src/scripts/hypothesis_testing/resampling/strata.py`):
+  * **Dimension 1 (Activity Band):** `tx_0_1` (`0..1`), `tx_2_4` (`2..4`), `tx_5_19` (`5..19`), `tx_20_99` (`20..99`), `tx_100_plus` (`>= 100`). Keeping `tx_0_1` as an explicit stratum preserves the 100% `illicit` census (`675` zero-tx + `330` single-tx + `16,041` `tx >= 2` = `17,046`) without silently dropping rows, while isolating `licit`'s 83.2% single-tx dust inside `tx_0_1`.
   * **Dimension 2 (Token-Mix):** `has_usdt = TRUE` (wallets with $\ge 1$ clean USDT transfer) vs. `has_usdt = FALSE`.
-* **Allocation Quota:** Within each of the 8 strata $(s_{\text{activity}}, s_{\text{usdt}})$, draw $k \times n_{\text{illicit}, s}$ licit controls (default $k = 1$ for balanced 1:1 matching; $k = 2$ for sensitivity).
-* **Selection:** Deterministic pseudo-random draw using `hash(wallet_address || seed_salt)` to ensure 100% reproducibility.
+* **Allocation Quota:** Within each of the 10 strata $(s_{\text{activity}}, s_{\text{usdt}})$, draw $\min(\text{round}(k \times n_{\text{illicit}, s}), N_{\text{licit}, s})$ licit controls (default $k = 1.0$ achieves exact `17,046` 1:1 controls with zero capped strata).
+* **Selection:** Portable deterministic ordering using `md5(wallet_address || ':' || seed), wallet_address` (replacing DuckDB's version-dependent `hash()`).
 
-### Arm C: `suspicious` Cohort — Seed-Cluster Resampling
-* Because `suspicious` violates i.i.d. assumptions ($ICC = 0.1048$ for H2, $0.2663$ for H4; max cluster size = 766,661), individual wallets cannot be sampled independently.
-* **Sampling Rule:** Resample at the **cluster level** (`primary_seed_address`). Draw $m$ seed clusters at random with replacement (or cluster bootstrap), taking all wallets belonging to the selected seeds. This preserves the exact intra-cluster correlation structure.
+### Arm C: `suspicious` Cohort — Whole-Seed Cluster Sampling
+* Because `suspicious` violates i.i.d. assumptions ($ICC = 0.1048$ for H2, $0.2663$ for H4, $0.0441$ for H6; max universe cluster = `1,250,229` wallets across `15,617` seeds), individual wallets cannot be sampled independently.
+* **Sampling Rule:** Gate extreme mega-hubs at `max_cluster_size = 10,000` (`19` seeds / `2,148,700` wallets logged in `nflow.csv`) so the sample stays within `MAX_WALLET_SAMPLE_ROWS = 100,000`, then draw $m = 500$ whole seeds from the `15,598` eligible seeds via `md5(primary_seed_address || ':' || seed)` (`57,575` wallets on `seed = 42`, cluster weight $w = 15,598 / 500 = 31.196$), asserting zero partial seeds. For inferential uncertainty (`omnibus.py:seed_cluster_bootstrap_diff`), seeds are resampled with replacement.
 
 ---
 
@@ -121,87 +121,51 @@ dev/data_analysis/outputs/hypothesis_testing/
 ```
 
 ### Sampling Manifest Schema (`sampling_manifest.json`)
-Every resampled run must produce a verifiable provenance manifest:
+Every resampled run produces a verifiable provenance manifest alongside `nflow.csv`:
 ```json
 {
   "source_snapshot": "phase1_transformed_transform_20261127T224625Z",
-  "method": "2D Coarsened Exact Matching (Activity Band x Token Mix) + Seed-Cluster Sampling",
+  "method": "Tripartite: illicit 100% census + licit 2D CEM (activity_band x has_usdt) + suspicious whole-seed cluster draw",
+  "hash_ordering": "md5(entity_id || ':' || seed) ASC, entity_id ASC",
   "seed": 42,
   "matching_ratio": 1.0,
+  "n_suspicious_seeds": 500,
+  "max_cluster_size": 10000,
+  "cohort_counts": {"illicit": 17046, "licit": 17046, "suspicious": 57575, "unlabeled": 0},
   "strata_counts": {
-    "tx_2_4__usdt_true": {"n_illicit": 612, "n_licit_sample": 612, "weight_licit": 182.4},
-    "tx_5_19__usdt_true": {"n_illicit": 2180, "n_licit_sample": 2180, "weight_licit": 34.1},
-    "tx_100_plus__usdt_true": {"n_illicit": 8104, "n_licit_sample": 8104, "weight_licit": 3.6}
+    "tx_2_4__usdt_true": {"n_illicit_pop": 787, "n_licit_sample": 787, "weight_licit": 273.34},
+    "tx_5_19__usdt_true": {"n_illicit_pop": 2444, "n_licit_sample": 2444, "weight_licit": 19.09},
+    "tx_100_plus__usdt_true": {"n_illicit_pop": 7852, "n_licit_sample": 7852, "weight_licit": 1.55}
   },
-  "total_sample_size": 34092,
-  "created_at_utc": "2026-11-30T23:00:00Z"
+  "total_sample_size": 91667
 }
 ```
 
 ---
 
-## 6. Implementation Starter Query (DuckDB 2D Matching)
+## 6. Production Engine & Commands
 
-This query extracts the balanced evaluation slice directly from the frozen Parquet files in `< 2 seconds`:
+The single-rule strata generator, CEM allocator, DuckDB shell, and pluggable `Sampler` live in [`src/scripts/hypothesis_testing/resampling/`](../../../../src/scripts/hypothesis_testing/resampling/README.md) (mechanism note: [`../resampling/tripartite-matched-cohort.md`](../resampling/tripartite-matched-cohort.md); sampler injection: [`../shared/pluggable-sampler.md`](../shared/pluggable-sampler.md)).
 
-```sql
--- 2D Stratified Matching (Activity Band x USDT Presence)
-WITH illicit_strata AS (
-    SELECT 
-        wallet_address, wallet_class, total_tx_count,
-        CASE 
-          WHEN total_tx_count BETWEEN 2 AND 4 THEN 'tx_2_4'
-          WHEN total_tx_count BETWEEN 5 AND 19 THEN 'tx_5_19'
-          WHEN total_tx_count BETWEEN 20 AND 99 THEN 'tx_20_99'
-          ELSE 'tx_100_plus'
-        END AS activity_band,
-        (usdt_tx_count > 0) AS has_usdt
-    FROM read_parquet('outputs/etl/load/phase1_transformed_transform_20261127T224625Z/*__wallet_features.parquet')
-    WHERE wallet_class = 'illicit' AND total_tx_count >= 2
-),
-licit_strata AS (
-    SELECT 
-        wallet_address, wallet_class, total_tx_count,
-        CASE 
-          WHEN total_tx_count BETWEEN 2 AND 4 THEN 'tx_2_4'
-          WHEN total_tx_count BETWEEN 5 AND 19 THEN 'tx_5_19'
-          WHEN total_tx_count BETWEEN 20 AND 99 THEN 'tx_20_99'
-          ELSE 'tx_100_plus'
-        END AS activity_band,
-        (usdt_tx_count > 0) AS has_usdt,
-        ROW_NUMBER() OVER (
-            PARTITION BY 
-              CASE 
-                WHEN total_tx_count BETWEEN 2 AND 4 THEN 'tx_2_4'
-                WHEN total_tx_count BETWEEN 5 AND 19 THEN 'tx_5_19'
-                WHEN total_tx_count BETWEEN 20 AND 99 THEN 'tx_20_99'
-                ELSE 'tx_100_plus'
-              END,
-              (usdt_tx_count > 0)
-            ORDER BY hash(wallet_address || 'seed_42')
-        ) AS rank_in_stratum
-    FROM read_parquet('outputs/etl/load/phase1_transformed_transform_20261127T224625Z/*__wallet_features.parquet')
-    WHERE wallet_class = 'licit' AND total_tx_count >= 2
-),
-quotas AS (
-    SELECT activity_band, has_usdt, COUNT(*) AS target_k
-    FROM illicit_strata
-    GROUP BY activity_band, has_usdt
-)
-SELECT wallet_address, wallet_class, activity_band, has_usdt FROM illicit_strata
-UNION ALL
-SELECT l.wallet_address, l.wallet_class, l.activity_band, l.has_usdt
-FROM licit_strata l
-JOIN quotas q ON l.activity_band = q.activity_band AND l.has_usdt = q.has_usdt
-WHERE l.rank_in_stratum <= q.target_k;
+```bash
+# 1. Materialize after_resampling/shared/{matched_cohort.parquet,sampling_manifest.json,nflow.csv}
+.venv/bin/python3 -m src.scripts.hypothesis_testing.resampling.main
+
+# 2. Run H2, H4, H6 over the matched cohort (routes to outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/)
+.venv/bin/python3 -m src.scripts.hypothesis_testing.h2.main --sampler matched
+.venv/bin/python3 -m src.scripts.hypothesis_testing.h4.main --sampler matched
+.venv/bin/python3 -m src.scripts.hypothesis_testing.h6.main --sampler matched
 ```
 
 ---
 
 ## 7. Verification
 
-Verify that the shared statistical test suite passes and handles cluster dependence properly:
+Verify both the shared statistical engine, pluggable sampler, and resampling suite:
 
 ```bash
-.venv/bin/python3 -m unittest src.scripts.hypothesis_testing.shared.tests.test_shared_ht
+.venv/bin/python3 -m unittest \
+    src.scripts.hypothesis_testing.shared.tests.test_shared_ht \
+    src.scripts.hypothesis_testing.shared.tests.test_sampling \
+    src.scripts.hypothesis_testing.resampling.tests.test_resampling
 ```

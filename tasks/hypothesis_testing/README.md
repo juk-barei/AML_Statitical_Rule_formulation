@@ -1,4 +1,5 @@
 # Task tracker
+<!-- Last updated: 2026-12-01 | Edit count: 2 -->
 
 Live tracker for the 8-step ANOVA workflow.
 
@@ -22,7 +23,7 @@ hypothesis test and verdict work writes below `outputs/hypothesis_testing/`.
 | --- | --- |
 | ETL | `outputs/etl/{extract,transform,load}`; snapshots in `outputs/etl/load/<snapshot>/` |
 | EDA | `outputs/eda/{univariate,bivariate,multivariate,profile,additional}` |
-| Hypothesis testing | `outputs/hypothesis_testing/shared/` (step-level), `outputs/hypothesis_testing/{h2,h4,h6}/` (per hypothesis), verdict at `outputs/hypothesis_testing/{h2,h4,h6}/verdict.md` |
+| Hypothesis testing | `outputs/hypothesis_testing/{before_resampling,after_resampling}/shared/` (step-level & matched cohort), `outputs/hypothesis_testing/{before_resampling,after_resampling}/{h2,h4,h6}/` (per hypothesis), verdict at `outputs/hypothesis_testing/{before_resampling,after_resampling}/{h2,h4,h6}/verdict.md` |
 | Statistical learning | `outputs/statistical_learning/` |
 
 Other area trackers: [`tasks/etl/`](../etl/README.md), [`tasks/eda/`](../eda/README.md),
