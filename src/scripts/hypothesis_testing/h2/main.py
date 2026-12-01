@@ -11,12 +11,16 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
     load_transformed_snapshot,
     query_full_frame,
-    sample_wallets_stratified,
 )
 from src.scripts.hypothesis_testing.shared import (
+    SampleRequest,
+    Sampler,
+    arm_values,
     audit_seed_cluster_dependence,
+    capped_sampler,
     classic_oneway_anova,
     cliffs_delta,
     cohens_d_welch,
@@ -25,28 +29,45 @@ from src.scripts.hypothesis_testing.shared import (
     games_howell_posthoc,
     kruskal_wallis_test,
     plot_assumption_diagnostics,
-    resolve_ht_output_dir,
+    resolve_sampler_output_dir,
     run_normality_and_variance_checks,
     seed_cluster_bootstrap_diff,
     two_proportion_contrast,
     welch_oneway_anova,
     write_ht_manifest,
 )
+from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+
+ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
+H2_REQUEST = SampleRequest(
+    columns=("log1p_tx_lifetime_days", "burst_ratio_usdt", "total_tx_count", "primary_seed_address"),
+    where_sql="log1p_tx_lifetime_days IS NOT NULL",
+    cohorts=ARMS_3,
+)
 
 
 def run_h2_pipeline(
     *,
-    snapshot_dir: Path | None = None,
-    output_base_dir: Path | None = None,
+    snapshot: TransformedSnapshot | None = None,
+    sampler: Sampler | None = None,
+    out_dir: Path | None = None,
     seed: int = 42,
-    max_per_cohort: int = 20_000,
     n_boot: int = 300,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Execute Steps 4–8 for H2 over frozen transformed Parquet and write artifacts + verdict."""
-    snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = resolve_ht_output_dir("h2", base_dir=output_base_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Execute Steps 4–8 for H2 and write artifacts + verdict into ``out_dir``.
+
+    Full-frame denominators (pass rates, ICC) come from ``snapshot``; Steps 4–7
+    test statistics come from ``sampler.draw(snapshot, H2_REQUEST)``. ``seed``
+    drives the test-side RNG (normality subsample, bootstrap), not the draw.
+    """
+    active_snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
+    active_sampler = sampler if sampler is not None else capped_sampler(seed=seed)
+    target_dir = out_dir if out_dir is not None else resolve_sampler_output_dir("h2", active_sampler)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = active_snapshot
+    sampler = active_sampler
+    out_dir = target_dir
 
     # Full-frame exact descriptive stats & binary pass counts
     full_stats = query_full_frame(
@@ -74,21 +95,9 @@ def run_h2_pipeline(
     dep_df = pd.DataFrame([dep])
     dep_df.to_csv(out_dir / "seed_dependence.csv", index=False)
 
-    # Bounded deterministic wallet sample (illicit census + capped non-illicit arms)
-    sample = sample_wallets_stratified(
-        snapshot,
-        ["log1p_tx_lifetime_days", "burst_ratio_usdt", "total_tx_count", "primary_seed_address"],
-        seed=seed,
-        max_per_cohort=max_per_cohort,
-        illicit_census=True,
-        where_sql="log1p_tx_lifetime_days IS NOT NULL",
-        cohorts=("illicit", "suspicious", "licit"),
-    )
+    sample = sampler.draw(snapshot, H2_REQUEST)
     frame = sample.wallets
-    groups_3arm = {
-        arm: frame.loc[frame["wallet_class"] == arm, "log1p_tx_lifetime_days"].to_numpy(dtype=float)
-        for arm in ("illicit", "suspicious", "licit")
-    }
+    groups_3arm = arm_values(sample, "log1p_tx_lifetime_days", ARMS_3)
     groups_2arm = {"illicit": groups_3arm["illicit"], "licit": groups_3arm["licit"]}
 
     # Step 4b: Normality & equal-variance diagnostics + Q-Q figure
@@ -235,6 +244,7 @@ def run_h2_pipeline(
 <!-- Last updated: 2026-11-29 | Edit count: 1 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
+- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; {sample.provenance_text()}. Pass-rate and ICC denominators are full-frame.
 - **Primary clean contrast (`H0_L: μ_illicit = μ_licit` on `log1p_tx_lifetime_days`):**
   - Full-frame eligible: `illicit = {int(full_stats.loc['illicit', 'n_lifetime']):,}` (median `{full_stats.loc['illicit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['illicit', 'mean_log1p_lifetime']:.3f}`), `licit = {int(full_stats.loc['licit', 'n_lifetime']):,}` (median `{full_stats.loc['licit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['licit', 'mean_log1p_lifetime']:.3f}`).
   - **Welch ANOVA (primary):** `F = {w2['statistic']:.2f}`, `df2 = {w2['df2']:.1f}`, `p = {w2['p_value']:.3e}`.
@@ -264,7 +274,7 @@ def run_h2_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "seed": seed, "max_per_cohort": max_per_cohort},
+        extra={"verdict": "contradict", "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
         print(f"[ht.h2] verdict=contradict welch_F={w2['statistic']:.2f} cliffs_d={cd_il_li['cliffs_delta']:+.3f} manifest={manifest_path}")
@@ -274,9 +284,8 @@ def run_h2_pipeline(
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-per-cohort", type=int, default=20_000)
+    parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
+    add_sampler_args(parser)
     parser.add_argument("--n-boot", type=int, default=300)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
@@ -284,11 +293,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    sampler = sampler_from_args(args)
     run_h2_pipeline(
-        snapshot_dir=args.snapshot_dir,
-        output_base_dir=args.output_dir,
+        snapshot=load_transformed_snapshot(args.snapshot_dir),
+        sampler=sampler,
+        out_dir=resolve_sampler_output_dir("h2", sampler, base_dir=args.output_dir),
         seed=args.seed,
-        max_per_cohort=args.max_per_cohort,
         n_boot=args.n_boot,
         verbose=not args.quiet,
     )
