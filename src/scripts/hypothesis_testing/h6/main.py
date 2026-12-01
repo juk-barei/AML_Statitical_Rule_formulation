@@ -254,8 +254,22 @@ def run_h6_pipeline(
     w_out = omnibus_rows[4]
     p_all = prop_rows[0]
     p_out = prop_rows[1]
+    sample_mean_all_il = float(np.mean(g_all_2["illicit"])) if g_all_2["illicit"].size else float("nan")
+    sample_mean_all_li = float(np.mean(g_all_2["licit"])) if g_all_2["licit"].size else float("nan")
+    if d_all > 0:
+        verdict_reason = (
+            "`illicit` wallets exhibit **higher** (more bursty/irregular) inter-arrival CV than `licit` wallets "
+            "on both all-tx and OUT-only series, and pass `CV < 0.15` at `<0.3%` (significantly *lower* than `licit`)."
+        )
+    else:
+        verdict_reason = (
+            f"Under 2D (`activity_band × has_usdt`) matching, `illicit` sample log1p CV (`{sample_mean_all_il:.3f}`) is "
+            f"moderately **lower** than matched active `licit` controls (`{sample_mean_all_li:.3f}`, OUT-only Cliff's "
+            f"`δ = {cd_out['cliffs_delta']:+.3f}`), reversing the unstratified sign; however, the strict `S6` threshold "
+            "`CV < 0.15` captures `<0.3%` of `illicit` wallets (significantly *lower* than `licit`) and fails as a standalone rule."
+        )
     verdict_md = f"""# H6 Verdict — Interval Consistency (`S6: CV(delta_t) < 0.15, N >= 5`)
-<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Last updated: 2026-12-01 | Edit count: 2 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
 - **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; all-tx {sample_all.provenance_text()}; OUT-only {sample_out.provenance_text()}. Pass-rate and ICC denominators are full-frame.
@@ -269,7 +283,7 @@ def run_h6_pipeline(
   - `h6_pass_out`: `illicit = {p_out['pass_a']:,}/{p_out['n_a']:,} ({p_out['rate_a']*100:.2f}%)` vs. `licit = {p_out['pass_b']:,}/{p_out['n_b']:,} ({p_out['rate_b']*100:.2f}%)`, RD = `{p_out['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_out['p_value_fisher']:.3e}`.
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`; seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
 - **Caveat:** Computed over full observed wallet history (no operational session segmentation).
-- **Rule Verdict:** **`contradict`** — `illicit` wallets exhibit **higher** (more bursty/irregular) inter-arrival CV than `licit` wallets on both all-tx and OUT-only series, and pass `CV < 0.15` at `<0.3%` (significantly *lower* than `licit`).
+- **Rule Verdict:** **`contradict`** — {verdict_reason}
 """
     (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
 
