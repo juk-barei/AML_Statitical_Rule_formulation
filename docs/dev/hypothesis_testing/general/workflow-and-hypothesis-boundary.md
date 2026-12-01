@@ -1,5 +1,5 @@
 # Workflow and Hypothesis Testing Boundary Guide
-<!-- Created: 2026-11-29 | Last updated: 2026-11-30 | Edit count: 2 -->
+<!-- Created: 2026-11-29 | Last updated: 2026-12-01 | Edit count: 3 -->
 
 - **Scope:** Defines the updated analytical findings, data boundaries, and exact procedural stopping point for teammates working on hypothesis testing (`H1`–`H6`).
 - **Key Directive:** Teammates must execute **only up to the 8-Step Hypothesis Testing workflow** (Steps 1–8). **DO NOT proceed to threshold fine-tuning (ROC/PR curve optimization) or weight estimation yet.**
@@ -51,16 +51,16 @@ A common misconception is that discovering sampling bias requires deleting data 
                            │
                            ▼ (DuckDB Case-Control Slice)
 ┌────────────────────────────────────────────────────────┐
-│ 2. MATCHED EVALUATION ARTIFACT (~15-30 MB)             │
-│    outputs/hypothesis_testing/shared/matched_cohort... │
-│    • Activity-matched cases & controls                 │
-│    • Unbiased test bench for hypothesis tests          │
+│ 2. MATCHED EVALUATION ARTIFACT (~6 MB ZSTD Parquet)    │
+│    outputs/hypothesis_testing/after_resampling/shared/ │
+│    • 2D Activity × USDT matched cases & controls       │
+│    • Unbiased test bench (--sampler matched)           │
 └────────────────────────────────────────────────────────┘
 ```
 
 1. **The Master Snapshot is Immutable:** `phase1_transformed_transform_20261127T224625Z` represents the true population census of the TRON network. Never drop dormant wallets from the base Parquet files.
 2. **Main EDA Reflects Population Reality:** Sections 1–4 of `outputs/eda/` must continue to display the full 9.88M universe so stakeholders see the true zero-inflation and natural blockchain distributions.
-3. **Matched Cohort is an Analytical Slice:** For inferential tests and comparisons, draw an activity-matched Case-Control cohort in DuckDB on the fly (or save as a dedicated evaluation artifact in `outputs/hypothesis_testing/before_resampling/shared/`).
+3. **Matched Cohort is an Analytical Slice:** For covariate-balanced inferential contrasts, build `matched_cohort.parquet` in `outputs/hypothesis_testing/after_resampling/shared/` via `src/scripts/hypothesis_testing/resampling/main.py` and pass `--sampler matched` to hypothesis runners.
 
 ---
 
@@ -154,12 +154,13 @@ df_h2 = con.execute("""
 ```
 
 ### B. Running Assumption and Hypothesis Tests
-Use the shared engine modules already built and verified in `src/scripts/hypothesis_testing/shared/`:
-* `src/scripts/hypothesis_testing/shared/assumptions.py` (`check_normality`, `check_homoscedasticity`, `check_cluster_icc`)
-* `src/scripts/hypothesis_testing/shared/omnibus.py` (`welch_anova`)
-* `src/scripts/hypothesis_testing/shared/posthoc.py` (`games_howell_posthoc`)
-* `src/scripts/hypothesis_testing/shared/effects.py` (`cliffs_delta_fast`, `omega_squared`)
-* `src/scripts/hypothesis_testing/shared/proportions.py` (`fisher_exact_test`, `wilson_ci`)
+Use the shared engine and resampling modules verified in `src/scripts/hypothesis_testing/{shared,resampling}/`:
+* `src/scripts/hypothesis_testing/shared/assumptions.py` (`run_normality_and_variance_checks`, `audit_seed_cluster_dependence`, `plot_assumption_diagnostics`)
+* `src/scripts/hypothesis_testing/shared/omnibus.py` (`welch_oneway_anova`, `kruskal_wallis_test`, `classic_oneway_anova`, `seed_cluster_bootstrap_diff`)
+* `src/scripts/hypothesis_testing/shared/posthoc.py` (`games_howell_posthoc`, `dunn_posthoc`, `holm_adjust`)
+* `src/scripts/hypothesis_testing/shared/effects.py` (`cliffs_delta`, `eta_and_omega_squared`, `cohens_d_welch`)
+* `src/scripts/hypothesis_testing/shared/proportions.py` (`two_proportion_contrast`, `resolve_ht_output_dir`, `write_ht_manifest`)
+* `src/scripts/hypothesis_testing/shared/sampling.py` & `resampling/draw.py` (`Sampler`, `capped_sampler`, `matched_sampler`)
 
 ---
 
@@ -171,6 +172,6 @@ Use the shared engine modules already built and verified in `src/scripts/hypothe
 | H2 Testing | Evaluate continuous `log1p_tx_lifetime_days` stratified by `activity_band` | Mandatory |
 | H4 Testing | Evaluate proportion hurdle $P(J > 0)$ via Fisher's exact test | Mandatory |
 | H6 Testing | Evaluate `log1p_cv_delta_t_all` with full-history dormancy caveat noted | Mandatory |
-| 8-Step Report | Record test statistics ($F$, $p$, Cliff's $\delta$) in `outputs/hypothesis_testing/before_resampling/<hx>/verdict.md` | Mandatory |
+| 8-Step Report | Record test statistics ($F$, $p$, Cliff's $\delta$) in `outputs/hypothesis_testing/{before_resampling,after_resampling}/<hx>/verdict.md` | Mandatory |
 | Threshold Tuning | **DO NOT RUN.** Leave for the subsequent project milestone. | ⛔ **GATED** |
 | Model Weights | **DO NOT RUN.** Leave for Phase 2 (`statistical_learning/`). | ⛔ **GATED** |

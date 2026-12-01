@@ -1,4 +1,5 @@
 # Data and Statistical Analysis for Rule formulation for AML in Crypto
+<!-- Last updated: 2026-12-01 | Edit count: 2 -->
 
 Phase 1 tests whether rule-derived features separate illicit from licit crypto
 wallets. Active hypotheses are **H2, H4, H6**; **H1, H3, H5** are deferred.
@@ -76,7 +77,7 @@ Run everything from the repo root (`data_analysis`).
 | Path | Contents |
 | --- | --- |
 | [`src/`](src) | `scripts/` for analysis code and helpers, `notebooks/` for the official analysis notebooks. Areas and their output folders are indexed in [`src/scripts/README.md`](src/scripts/README.md). |
-| [`docs/`](docs) | Durable decisions in `docs/context/`, hypothesis write-ups in `docs/hypothesis_testing/`, plus external references. |
+| [`docs/`](docs) | Durable decisions in `docs/context/`, post-implementation mechanism notes in `docs/dev/` (`etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `software_concepts/`). |
 | [`outputs/`](outputs) | Artifacts, one folder per producing area: `outputs/etl/{extract,transform,load}`, `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`, `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`, `outputs/statistical_learning/`. ETL profiling is `outputs/etl/transform/profile/`; handoff snapshots live in `outputs/etl/load/<snapshot>/`. |
 | [`tasks/`](tasks) | Task trackers: `tasks/etl/`, `tasks/eda/`, `tasks/hypothesis_testing/` (the 8-step workflow), `tasks/statistical_learning/`. Start at [`tasks/hypothesis_testing/README.md`](tasks/hypothesis_testing/README.md). |
 
