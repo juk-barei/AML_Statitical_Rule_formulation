@@ -1,6 +1,7 @@
 """Pure-rule and synthetic-Parquet tests for the pluggable sampler contract."""
 from __future__ import annotations
 
+import argparse
 import json
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ from src.scripts.hypothesis_testing.shared import (
     resolve_ht_output_dir,
     resolve_sampler_output_dir,
 )
+from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
 
 SNAPSHOT_ID = "phase1_transformed_transform_20261127T224625Z"
 
@@ -132,6 +134,15 @@ class TestSamplerContract(unittest.TestCase):
             second = capped_sampler(seed=3, max_per_cohort=5).draw(snapshot, request).wallets
             pd.testing.assert_frame_equal(first, second)
             self.assertTrue((first["y"] >= 2).all())
+
+    def test_cli_builds_named_sampler(self) -> None:
+        parser = argparse.ArgumentParser()
+        add_sampler_args(parser)
+        sampler = sampler_from_args(parser.parse_args(["--seed", "5", "--max-per-cohort", "11"]))
+        self.assertEqual(sampler.name, "capped")
+        self.assertEqual(dict(sampler.config), {"seed": 5, "max_per_cohort": 11})
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["--sampler", "nope"])
 
     def test_draw_refuses_sample_from_other_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -11,6 +11,7 @@ Parquet snapshots (`src/scripts/eda/_shared/snapshot_io.py`):
 | `posthoc.py` | Step 6 | `games_howell_posthoc`, `dunn_posthoc`, `holm_adjust` |
 | `effects.py` | Step 7 | `eta_and_omega_squared`, `cliffs_delta` ($O(n \log n)$ via Mann–Whitney $U$ + bootstrap CI), `cohens_d_welch` |
 | `proportions.py` | Steps 5–7 | `two_proportion_contrast` (Wilson 95% CIs, Newcombe risk difference, $z$-test, Fisher exact), `resolve_ht_output_dir` (`stage=before_resampling\|after_resampling`), `write_ht_manifest` |
+| `cli.py` | CLI | `add_sampler_args`, `sampler_from_args`: the one `--sampler` name → `Sampler` map used by every runner |
 | `sampling.py` | Sample hand-off | `SampleRequest`, `Sampler`, `capped_sampler` (illicit census + capped arms → `before_resampling`), `arm_values`, `ensure_same_snapshot`, `resolve_sampler_output_dir`. Mechanism: [`pluggable-sampler.md`](../../../../docs/dev/hypothesis_testing/shared/pluggable-sampler.md) |
 
 ## Tests
