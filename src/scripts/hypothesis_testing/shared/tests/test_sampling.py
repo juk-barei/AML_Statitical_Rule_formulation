@@ -141,6 +141,13 @@ class TestSamplerContract(unittest.TestCase):
         sampler = sampler_from_args(parser.parse_args(["--seed", "5", "--max-per-cohort", "11"]))
         self.assertEqual(sampler.name, "capped")
         self.assertEqual(dict(sampler.config), {"seed": 5, "max_per_cohort": 11})
+
+        matched = sampler_from_args(parser.parse_args(["--sampler", "matched", "--seed", "7", "--matching-ratio", "1.5"]))
+        self.assertEqual(matched.name, "matched")
+        self.assertEqual(matched.output_stage, "after_resampling")
+        self.assertEqual(matched.config["seed"], 7)
+        self.assertAlmostEqual(matched.config["matching_ratio"], 1.5)
+
         with self.assertRaises(SystemExit):
             parser.parse_args(["--sampler", "nope"])
 

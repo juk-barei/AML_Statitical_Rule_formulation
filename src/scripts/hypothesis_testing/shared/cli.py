@@ -8,21 +8,42 @@ here would make that a cycle.
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from src.scripts.hypothesis_testing.shared.sampling import Sampler, capped_sampler
 
-SAMPLER_NAMES: tuple[str, ...] = ("capped",)
+SAMPLER_NAMES: tuple[str, ...] = ("capped", "matched")
 
 
 def add_sampler_args(parser: argparse.ArgumentParser) -> None:
-    """Register ``--sampler``, ``--seed`` and ``--max-per-cohort``."""
+    """Register ``--sampler`` and strategy-specific configuration flags."""
     parser.add_argument("--sampler", choices=SAMPLER_NAMES, default="capped")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-per-cohort", type=int, default=20_000)
+    parser.add_argument("--cohort-dir", type=Path, default=None)
+    parser.add_argument("--matching-ratio", type=float, default=1.0)
+    parser.add_argument("--n-suspicious-seeds", type=int, default=500)
+    parser.add_argument("--max-cluster-size", type=int, default=10_000)
+    parser.add_argument("--min-tx-count", type=int, default=0)
 
 
 def sampler_from_args(args: argparse.Namespace) -> Sampler:
     """Build the ``Sampler`` named by ``args.sampler``."""
     if args.sampler == "capped":
         return capped_sampler(seed=args.seed, max_per_cohort=args.max_per_cohort)
+    if args.sampler == "matched":
+        # Lazy import breaks shared <-> resampling cycle while keeping one CLI registry.
+        from src.scripts.hypothesis_testing.resampling import (
+            SamplingDesign,
+            matched_sampler,
+        )
+
+        design = SamplingDesign(
+            seed=args.seed,
+            matching_ratio=args.matching_ratio,
+            n_suspicious_seeds=args.n_suspicious_seeds,
+            max_cluster_size=args.max_cluster_size,
+            min_tx_count=args.min_tx_count,
+        )
+        return matched_sampler(design=design, cohort_dir=args.cohort_dir)
     raise ValueError(f"Unknown sampler {args.sampler!r}; choose from {SAMPLER_NAMES}")

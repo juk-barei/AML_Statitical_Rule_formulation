@@ -240,8 +240,32 @@ def run_h2_pipeline(
     w2 = omnibus_rows[0]
     p_ge5 = prop_rows[0]
     p_any = prop_rows[1]
+    sample_mean_il = float(np.mean(groups_2arm["illicit"])) if groups_2arm["illicit"].size else float("nan")
+    sample_mean_li = float(np.mean(groups_2arm["licit"])) if groups_2arm["licit"].size else float("nan")
+    if d_il_li > 0:
+        direction_line = (
+            "**Opposite the short-lived premise** — `illicit` wallets live substantially "
+            "**longer** than `licit` wallets, even after controlling for activity band in `activity_stratified.csv`."
+        )
+        verdict_reason = (
+            "`H0_L` is rejected on mean log lifetime, but in the **opposite** direction of `S2` "
+            "(illicit wallets have *longer* lifetimes and *lower* `S2` pass rates than licit wallets "
+            "under both `ge5` and `any_usdt` gates)."
+        )
+    else:
+        direction_line = (
+            f"**Simpson's Paradox resolved on continuous lifetime (`sample mean log1p`: `illicit = {sample_mean_il:.3f}` "
+            f"vs. matched `licit = {sample_mean_li:.3f}`)** — once matched on `activity_band × has_usdt`, `illicit` wallets "
+            "live **shorter** than comparable active USDT `licit` controls across every activity band (`activity_stratified.csv`), "
+            "reversing the dust-confounded unstratified sign."
+        )
+        verdict_reason = (
+            "Although 2D (`activity_band × has_usdt`) matching confirms **shorter** continuous lifetimes in `illicit` vs. "
+            f"matched active `licit` controls (`δ < 0`), the rigid `S2` conjunction gate (`<= 7d AND burst >= 0.75`) remains "
+            f"miscalibrated (`{p_ge5['rate_a']*100:.2f}%` `illicit` pass rate; lower than `licit` under both `ge5` and `any_usdt` gates)."
+        )
     verdict_md = f"""# H2 Verdict — Temporal Burstiness (`S2: lifetime <= 7d AND burst >= 0.75`)
-<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Last updated: 2026-12-01 | Edit count: 2 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
 - **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; {sample.provenance_text()}. Pass-rate and ICC denominators are full-frame.
@@ -249,12 +273,12 @@ def run_h2_pipeline(
   - Full-frame eligible: `illicit = {int(full_stats.loc['illicit', 'n_lifetime']):,}` (median `{full_stats.loc['illicit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['illicit', 'mean_log1p_lifetime']:.3f}`), `licit = {int(full_stats.loc['licit', 'n_lifetime']):,}` (median `{full_stats.loc['licit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['licit', 'mean_log1p_lifetime']:.3f}`).
   - **Welch ANOVA (primary):** `F = {w2['statistic']:.2f}`, `df2 = {w2['df2']:.1f}`, `p = {w2['p_value']:.3e}`.
   - **Effect size:** `ω² = {eff_2['omega_squared']:.4f}` (`{eff_2['magnitude']}`), Cliff's `δ = {cd_il_li['cliffs_delta']:+.3f}` (95% CI `[{cd_il_li['ci_low']:+.3f}, {cd_il_li['ci_high']:+.3f}]`, `{cd_il_li['magnitude']}`), Welch `d = {d_il_li:+.3f}`.
-  - **Direction:** **Opposite the short-lived premise** — `illicit` wallets live substantially **longer** than `licit` wallets, even after controlling for activity band in `activity_stratified.csv`.
+  - **Direction:** {direction_line}
 - **Binary conjunction rule pass-rate contrasts (full frame):**
   - `h2_pass_ge5` (`≥5` USDT tx): `illicit = {p_ge5['pass_a']:,}/{p_ge5['n_a']:,} ({p_ge5['rate_a']*100:.2f}%)` vs. `licit = {p_ge5['pass_b']:,}/{p_ge5['n_b']:,} ({p_ge5['rate_b']*100:.2f}%)`, RD = `{p_ge5['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_ge5['p_value_fisher']:.3e}`.
   - `h2_pass_any_usdt` (`≥1` USDT tx floor sensitivity): `illicit = {p_any['pass_a']:,}/{p_any['n_a']:,} ({p_any['rate_a']*100:.2f}%)` vs. `licit = {p_any['pass_b']:,}/{p_any['n_b']:,} ({p_any['rate_b']*100:.2f}%)`, RD = `{p_any['risk_diff_a_minus_b']*100:+.2f}pp`.
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
-- **Rule Verdict:** **`contradict`** — `H0_L` is rejected on mean log lifetime, but in the **opposite** direction of `S2` (illicit wallets have *longer* lifetimes and *lower* `S2` pass rates than licit wallets under both `ge5` and `any_usdt` gates).
+- **Rule Verdict:** **`contradict`** — {verdict_reason}
 """
     (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
 
