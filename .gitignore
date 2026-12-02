@@ -10,6 +10,6 @@ __pycache__/
 docs/external_resources
 **/.ipynb_checkpoints/
 docs/dev/software_concepts/research
-outputs/etl/load
-outputs/hypothesis_testing/after_resampling/shared/*.parquet
+outputs/
+!**/.gitkeep
 **/archive/
