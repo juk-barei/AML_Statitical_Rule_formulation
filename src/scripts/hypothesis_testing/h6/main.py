@@ -126,6 +126,7 @@ def run_h6_pipeline(
         {"response": "log1p_cv_delta_t_all", "contrast": "primary_2arm_illicit_vs_licit", **kruskal_wallis_test(g_all_2)},
         {"response": "log1p_cv_delta_t_all", "contrast": "primary_2arm_illicit_vs_licit", **classic_oneway_anova(g_all_2)},
         {"response": "log1p_cv_delta_t_all", "contrast": "omnibus_3arm_nested_caveat", **welch_oneway_anova(g_all_3)},
+        {"response": "log1p_cv_delta_t_all", "contrast": "omnibus_3arm_nested_caveat", **kruskal_wallis_test(g_all_3)},
         {"response": "log1p_cv_delta_t_out", "contrast": "out_only_2arm_illicit_vs_licit", **welch_oneway_anova(g_out_2)},
         {"response": "log1p_cv_delta_t_out", "contrast": "out_only_2arm_illicit_vs_licit", **kruskal_wallis_test(g_out_2)},
     ]
@@ -147,6 +148,7 @@ def run_h6_pipeline(
 
     # Step 7: Effect sizes (all-tx + OUT-only + seed-cluster bootstrap)
     eff_all = eta_and_omega_squared(g_all_2)
+    eff_all_3 = eta_and_omega_squared(g_all_3)
     cd_all = cliffs_delta(g_all_2["illicit"], g_all_2["licit"], n_boot=n_boot, seed=seed)
     d_all = cohens_d_welch(g_all_2["illicit"], g_all_2["licit"])
 
@@ -191,9 +193,9 @@ def run_h6_pipeline(
             {
                 "contrast": "illicit_vs_suspicious_seed_cluster",
                 "response": "log1p_cv_delta_t_all",
-                "eta_squared": float("nan"),
-                "omega_squared": float("nan"),
-                "eta_omega_magnitude": "clustered_arm",
+                "eta_squared": eff_all_3["eta_squared"],
+                "omega_squared": eff_all_3["omega_squared"],
+                "eta_omega_magnitude": eff_all_3["magnitude"],
                 "cliffs_delta": float("nan"),
                 "cliffs_ci_low": float("nan"),
                 "cliffs_ci_high": float("nan"),
@@ -252,11 +254,12 @@ def run_h6_pipeline(
     pd.DataFrame(band_rows).to_csv(out_dir / "activity_stratified.csv", index=False)
 
     w_all = omnibus_rows[0]
-    w_out = omnibus_rows[4]
+    w_out = omnibus_rows[5]
     p_all = prop_rows[0]
     p_out = prop_rows[1]
     sample_mean_all_il = float(np.mean(g_all_2["illicit"])) if g_all_2["illicit"].size else float("nan")
     sample_mean_all_li = float(np.mean(g_all_2["licit"])) if g_all_2["licit"].size else float("nan")
+    out_dir_str = "lower" if cd_out["cliffs_delta"] <= 0 else "higher"
     if d_all > 0:
         verdict_reason = (
             "`illicit` wallets exhibit **higher** (more bursty/irregular) inter-arrival CV than `licit` wallets "
@@ -266,11 +269,17 @@ def run_h6_pipeline(
         verdict_reason = (
             f"Under 2D (`activity_band × has_usdt`) matching, `illicit` sample log1p CV (`{sample_mean_all_il:.3f}`) is "
             f"moderately **lower** than matched active `licit` controls (`{sample_mean_all_li:.3f}`, OUT-only Cliff's "
-            f"`δ = {cd_out['cliffs_delta']:+.3f}`), reversing the unstratified sign; however, the strict `S6` threshold "
+            f"`δ = {cd_out['cliffs_delta']:+.3f}` [{out_dir_str}]), reversing the unstratified sign; however, the strict `S6` threshold "
             "`CV < 0.15` captures `<0.3%` of `illicit` wallets (significantly *lower* than `licit`) and fails as a standalone rule."
         )
+    verdict = "contradict" if (p_all["risk_diff_a_minus_b"] <= 0 or p_all["p_value_fisher"] >= 0.05 or d_all > 0) else "support"
+    cluster_note = (
+        " *(Note: `capped` sampler draws wallet-hashed `suspicious` rows rather than whole seed clusters; use `--sampler matched` for whole-seed cluster bootstrap.)*"
+        if sampler.name == "capped"
+        else ""
+    )
     verdict_md = f"""# H6 Verdict — Interval Consistency (`S6: CV(delta_t) < 0.15, N >= 5`)
-<!-- Last updated: 2026-12-01 | Edit count: 2 -->
+<!-- Last updated: 2026-12-02 | Edit count: 3 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
 - **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; all-tx {sample_all.provenance_text()}; OUT-only {sample_out.provenance_text()}. Pass-rate and ICC denominators are full-frame.
@@ -282,9 +291,9 @@ def run_h6_pipeline(
 - **Binary rule pass-rate contrasts (`< 0.15`, full frame):**
   - `h6_pass_all`: `illicit = {p_all['pass_a']:,}/{p_all['n_a']:,} ({p_all['rate_a']*100:.2f}%)` vs. `licit = {p_all['pass_b']:,}/{p_all['n_b']:,} ({p_all['rate_b']*100:.2f}%)`, RD = `{p_all['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_all['p_value_fisher']:.3e}`.
   - `h6_pass_out`: `illicit = {p_out['pass_a']:,}/{p_out['n_a']:,} ({p_out['rate_a']*100:.2f}%)` vs. `licit = {p_out['pass_b']:,}/{p_out['n_b']:,} ({p_out['rate_b']*100:.2f}%)`, RD = `{p_out['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_out['p_value_fisher']:.3e}`.
-- **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`; seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
+- **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`; seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{cluster_note}
 - **Caveat:** Computed over full observed wallet history (no operational session segmentation).
-- **Rule Verdict:** **`contradict`** — {verdict_reason}
+- **Rule Verdict:** **`{verdict}`** — {verdict_reason}
 """
     (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
 
@@ -304,11 +313,11 @@ def run_h6_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "test_seed": seed, **sampler.manifest_fields()},
+        extra={"verdict": verdict, "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
-        print(f"[ht.h6] verdict=contradict welch_F={w_all['statistic']:.2f} cliffs_d={cd_all['cliffs_delta']:+.3f} manifest={manifest_path}")
-    return {"verdict": "contradict", "omnibus": omnibus_df, "effects": effects_df, "proportions": prop_df, "manifest_path": str(manifest_path)}
+        print(f"[ht.h6] verdict={verdict} welch_F={w_all['statistic']:.2f} cliffs_d={cd_all['cliffs_delta']:+.3f} manifest={manifest_path}")
+    return {"verdict": verdict, "omnibus": omnibus_df, "effects": effects_df, "proportions": prop_df, "manifest_path": str(manifest_path)}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
