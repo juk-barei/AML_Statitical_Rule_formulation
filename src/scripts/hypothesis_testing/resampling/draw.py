@@ -1,5 +1,6 @@
 """DuckDB imperative shell for building, persisting, and sampling matched cohorts.
 
+
 Reads frozen transformed Parquet snapshots (`TransformedSnapshot`) and never
 touches L0 mirror tables (`illicit.*`, `licit.*`). Uses portable MD5 digest
 ordering (`md5(key || ':' || seed)`) rather than DuckDB's version-dependent
