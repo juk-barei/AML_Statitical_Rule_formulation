@@ -96,7 +96,7 @@ Each sampled licit wallet in stratum $h$ receives a post-stratification weight:
 $$w_{h} = \frac{N_{h, \text{population}}}{n_{h, \text{sample}}}$$
 The weighted mean is:
 $$\bar{Y}_{\text{weighted}} = \frac{\sum_{i=1}^{n} w_i Y_i}{\sum_{i=1}^{n} w_i}$$
-The resampling manifest records both unweighted and weighted effect sizes.
+The resampling manifest records `"estimand": "ATT (unweighted matched sample)"` alongside per-stratum `weight_licit` values for future population inference; shared hypothesis tests remain unweighted ATT contrasts (weighted Welch / Cliff's $\delta$ estimators are not yet implemented). Post-matching covariate balance (`log1p_total_tx_count`, `log1p_usdt_tx_count`, `era_days_since_epoch`) and before/after effect comparisons are written to `balance.csv`, `balance_love.png`, and `before_after_contrast.csv` under `outputs/hypothesis_testing/after_resampling/shared/`.
 
 ---
 

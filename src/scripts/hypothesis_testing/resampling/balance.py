@@ -1,0 +1,289 @@
+"""Post-matching balance diagnostics, Love plot, and before/after contrast table.
+
+Produces three artifacts in ``outputs/hypothesis_testing/after_resampling/shared/``:
+1. ``balance.csv`` — per-stratum and overall covariate balance (``before_population``,
+   ``before_capped``, ``after_matched``) using ATT-convention SMD and variance ratios.
+2. ``balance_love.png`` — Love plot of ``|SMD|`` with ``0.05`` and ``0.10`` thresholds.
+3. ``before_after_contrast.csv`` — thin join of ``before_resampling`` vs.
+   ``after_resampling`` effect sizes labeled with ``estimand="ATT (unweighted matched sample)"``.
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from src.scripts.eda._shared.snapshot_io import TransformedSnapshot
+from src.scripts.hypothesis_testing.resampling.strata import (
+    all_stratum_keys,
+    sql_activity_band_case,
+)
+
+BALANCE_CSV = "balance.csv"
+LOVE_PLOT_PNG = "balance_love.png"
+BEFORE_AFTER_CSV = "before_after_contrast.csv"
+
+COVARIATES: tuple[str, ...] = (
+    "log1p_total_tx_count",
+    "log1p_usdt_tx_count",
+    "era_days_since_epoch",
+)
+
+
+def _att_smd(mean_t: float, mean_c: float, sd_t: float) -> float:
+    """ATT standardized mean difference: (mean_treated - mean_control) / sd_treated."""
+    if not (math.isfinite(mean_t) and math.isfinite(mean_c) and math.isfinite(sd_t)):
+        return float("nan")
+    if sd_t == 0.0:
+        return 0.0 if mean_t == mean_c else float("nan")
+    return (mean_t - mean_c) / sd_t
+
+
+def _var_ratio(sd_t: float, sd_c: float) -> float:
+    if not (math.isfinite(sd_t) and math.isfinite(sd_c)) or sd_c == 0.0:
+        return float("nan")
+    return (sd_t ** 2) / (sd_c ** 2)
+
+
+def _query_balance_stats(
+    snapshot: TransformedSnapshot,
+    matched_parquet: Path,
+    *,
+    seed: int = 42,
+    capped_licit_n: int = 20_000,
+) -> pd.DataFrame:
+    """Compute per-stratum and overall balance stats via DuckDB."""
+    con = duckdb.connect()
+    try:
+        wf = snapshot.table_path("wallet_features").as_posix()
+        mc = matched_parquet.as_posix()
+        band_sql = sql_activity_band_case("total_tx_count")
+
+        has_tx = "clean_transactions" in snapshot.table_paths
+        if has_tx:
+            tx = snapshot.table_path("clean_transactions").as_posix()
+            con.execute(
+                f"""
+                CREATE TEMP TABLE wallet_era AS
+                SELECT address AS wallet_address, MIN(ts_epoch) / 86400.0 AS era_days_since_epoch
+                FROM (
+                    SELECT from_address AS address, EPOCH(block_timestamp) AS ts_epoch
+                    FROM read_parquet('{tx}')
+                    WHERE is_valid_for_features AND from_address IS NOT NULL
+                    UNION ALL
+                    SELECT to_address AS address, EPOCH(block_timestamp) AS ts_epoch
+                    FROM read_parquet('{tx}')
+                    WHERE is_valid_for_features AND to_address IS NOT NULL
+                )
+                GROUP BY address
+                """
+            )
+        else:
+            con.execute(
+                "CREATE TEMP TABLE wallet_era (wallet_address VARCHAR, era_days_since_epoch DOUBLE)"
+            )
+
+        con.execute(
+            f"""
+            CREATE TEMP TABLE base_pop AS
+            SELECT
+                w.wallet_address,
+                w.wallet_class,
+                ({band_sql}) || '__usdt_' || CASE WHEN w.usdt_tx_count > 0 THEN 'true' ELSE 'false' END AS stratum_key,
+                LN(1.0 + w.total_tx_count) AS log1p_total_tx_count,
+                LN(1.0 + w.usdt_tx_count) AS log1p_usdt_tx_count,
+                e.era_days_since_epoch
+            FROM read_parquet('{wf}') w
+            LEFT JOIN wallet_era e USING (wallet_address)
+            WHERE w.wallet_class IN ('illicit', 'licit')
+            """
+        )
+
+        con.execute(
+            f"""
+            CREATE TEMP TABLE capped_licit AS
+            SELECT *
+            FROM base_pop
+            WHERE wallet_class = 'licit'
+            ORDER BY md5(wallet_address || ':' || {int(seed)}), wallet_address
+            LIMIT {int(capped_licit_n)}
+            """
+        )
+
+        con.execute(
+            f"""
+            CREATE TEMP TABLE after_matched AS
+            SELECT
+                m.wallet_address,
+                m.wallet_class,
+                m.stratum_key,
+                b.log1p_total_tx_count,
+                b.log1p_usdt_tx_count,
+                b.era_days_since_epoch
+            FROM read_parquet('{mc}') m
+            JOIN base_pop b USING (wallet_address)
+            WHERE m.wallet_class IN ('illicit', 'licit')
+            """
+        )
+
+        def _agg(table: str, cls: str, group_overall: bool) -> pd.DataFrame:
+            grp = "'overall' AS stratum_key" if group_overall else "stratum_key"
+            gb = "" if group_overall else "GROUP BY stratum_key"
+            return con.execute(
+                f"""
+                SELECT
+                    {grp},
+                    COUNT(*)::BIGINT AS n,
+                    AVG(log1p_total_tx_count) AS mean_tx,
+                    STDDEV_SAMP(log1p_total_tx_count) AS sd_tx,
+                    AVG(log1p_usdt_tx_count) AS mean_usdt,
+                    STDDEV_SAMP(log1p_usdt_tx_count) AS sd_usdt,
+                    AVG(era_days_since_epoch) AS mean_era,
+                    STDDEV_SAMP(era_days_since_epoch) AS sd_era
+                FROM {table}
+                WHERE wallet_class = '{cls}'
+                {gb}
+                """
+            ).df()
+
+        il_s = _agg("base_pop", "illicit", False).set_index("stratum_key")
+        il_o = _agg("base_pop", "illicit", True).set_index("stratum_key")
+        il = pd.concat([il_s, il_o])
+
+        pop_s = _agg("base_pop", "licit", False).set_index("stratum_key")
+        pop_o = _agg("base_pop", "licit", True).set_index("stratum_key")
+        pop = pd.concat([pop_s, pop_o])
+
+        cap_s = _agg("capped_licit", "licit", False).set_index("stratum_key")
+        cap_o = _agg("capped_licit", "licit", True).set_index("stratum_key")
+        cap = pd.concat([cap_s, cap_o])
+
+        aft_s = _agg("after_matched", "licit", False).set_index("stratum_key")
+        aft_o = _agg("after_matched", "licit", True).set_index("stratum_key")
+        aft = pd.concat([aft_s, aft_o])
+
+        rows: list[dict[str, Any]] = []
+        for key in [*all_stratum_keys(), "overall"]:
+            if key not in il.index:
+                continue
+            r_il = il.loc[key]
+            row: dict[str, Any] = {
+                "stratum_key": key,
+                "n_illicit": int(r_il["n"]),
+                "n_licit_before_pop": int(pop.loc[key, "n"]) if key in pop.index else 0,
+                "n_licit_before_capped": int(cap.loc[key, "n"]) if key in cap.index else 0,
+                "n_licit_after": int(aft.loc[key, "n"]) if key in aft.index else 0,
+            }
+            for suffix, mean_col, sd_col in (
+                ("log1p_total_tx_count", "mean_tx", "sd_tx"),
+                ("log1p_usdt_tx_count", "mean_usdt", "sd_usdt"),
+                ("era_days_since_epoch", "mean_era", "sd_era"),
+            ):
+                mt, st = float(r_il[mean_col]), float(r_il[sd_col])
+                for arm_name, df_arm in (
+                    ("before_pop", pop),
+                    ("before_capped", cap),
+                    ("after", aft),
+                ):
+                    if key in df_arm.index:
+                        mc_val = float(df_arm.loc[key, mean_col])
+                        sc_val = float(df_arm.loc[key, sd_col])
+                    else:
+                        mc_val, sc_val = float("nan"), float("nan")
+                    row[f"smd_{suffix}_{arm_name}"] = _att_smd(mt, mc_val, st)
+                    row[f"var_ratio_{suffix}_{arm_name}"] = _var_ratio(st, sc_val)
+            rows.append(row)
+        return pd.DataFrame(rows)
+    finally:
+        con.close()
+
+
+def write_love_plot(balance_df: pd.DataFrame, out_path: Path) -> Path:
+    """Render an absolute-SMD Love plot from the ``overall`` row of ``balance_df``."""
+    overall = balance_df.loc[balance_df["stratum_key"] == "overall"].iloc[0]
+    y = np.arange(len(COVARIATES))
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+
+    for arm, label, marker in (
+        ("before_pop", "Before (population)", "o"),
+        ("before_capped", "Before (capped 20k)", "s"),
+        ("after", "After (2D CEM matched, ATT)", "D"),
+    ):
+        vals = [abs(float(overall[f"smd_{cov}_{arm}"])) for cov in COVARIATES]
+        ax.scatter(vals, y, label=label, marker=marker, s=64)
+
+    ax.axvline(0.10, color="crimson", linestyle="--", linewidth=1.0, label="|SMD| = 0.10")
+    ax.axvline(0.05, color="darkorange", linestyle=":", linewidth=1.0, label="|SMD| = 0.05")
+    ax.set_yticks(y)
+    ax.set_yticklabels(COVARIATES)
+    ax.set_xlabel("|Standardized Mean Difference| (ATT: treated SD)")
+    ax.set_title("Covariate Balance Before vs. After 2D CEM Matching")
+    ax.legend(loc="lower right", frameon=True, fontsize=8)
+    ax.grid(axis="x", alpha=0.25)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path
+
+
+def build_before_after_contrast(ht_root: Path) -> pd.DataFrame:
+    """Thin join of ``before_resampling`` vs. ``after_resampling`` ``effects*.csv``."""
+    rows: list[dict[str, Any]] = []
+    for hyp in ("h2", "h4", "h6"):
+        bef_dir = ht_root / "before_resampling" / hyp
+        aft_dir = ht_root / "after_resampling" / hyp
+        for fname in ("effects.csv", "effects_conditional_positive.csv"):
+            bp, ap = bef_dir / fname, aft_dir / fname
+            if not (bp.exists() and ap.exists()):
+                continue
+            dfb, dfa = pd.read_csv(bp), pd.read_csv(ap)
+            key_col = "metric" if "metric" in dfb.columns else dfb.columns[0]
+            merged = dfb.merge(dfa, on=key_col, suffixes=("_before", "_after"))
+            for _, r in merged.iterrows():
+                rows.append(
+                    {
+                        "hypothesis": hyp.upper(),
+                        "source_file": fname,
+                        "metric": r[key_col],
+                        "cliffs_delta_before": r.get("cliffs_delta_before", np.nan),
+                        "cliffs_delta_after": r.get("cliffs_delta_after", np.nan),
+                        "omega2_before": r.get("omega2_before", np.nan),
+                        "omega2_after": r.get("omega2_after", np.nan),
+                        "estimand_after": "ATT (unweighted matched sample)",
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def write_balance_diagnostics(
+    snapshot: TransformedSnapshot,
+    matched_parquet: Path,
+    out_dir: Path,
+    *,
+    seed: int = 42,
+    ht_root: Path | None = None,
+) -> dict[str, Path]:
+    """Generate ``balance.csv``, ``balance_love.png``, and ``before_after_contrast.csv``."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bal_df = _query_balance_stats(snapshot, matched_parquet, seed=seed)
+    bal_path = out_dir / BALANCE_CSV
+    bal_df.to_csv(bal_path, index=False)
+
+    love_path = write_love_plot(bal_df, out_dir / LOVE_PLOT_PNG)
+
+    root = ht_root or out_dir.parent.parent
+    contrast_df = build_before_after_contrast(root)
+    contrast_path = out_dir / BEFORE_AFTER_CSV
+    contrast_df.to_csv(contrast_path, index=False)
+
+    return {
+        "balance": bal_path,
+        "love_plot": love_path,
+        "before_after_contrast": contrast_path,
+    }

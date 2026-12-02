@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
+from src.scripts.hypothesis_testing.resampling.balance import write_balance_diagnostics
 from src.scripts.hypothesis_testing.resampling.design import SamplingDesign
 from src.scripts.hypothesis_testing.resampling.draw import (
     build_matched_cohort,
@@ -25,16 +26,23 @@ def run_resampling_pipeline(
     snapshot = load_transformed_snapshot(snapshot_dir)
     cohort = build_matched_cohort(snapshot, design)
     paths = write_matched_cohort(cohort, out_dir=output_dir)
+    bal_paths = write_balance_diagnostics(
+        snapshot,
+        paths["parquet"],
+        paths["parquet"].parent,
+        seed=design.seed,
+    )
+    all_paths = {**paths, **bal_paths}
     if verbose:
         counts = cohort.manifest["cohort_counts"]
         print(
             f"[ht.resampling] snapshot={snapshot.snapshot_id} total={cohort.manifest['total_sample_size']:,} "
             f"(illicit={counts['illicit']:,}, licit={counts['licit']:,}, suspicious={counts['suspicious']:,}) "
-            f"manifest={paths['manifest']}"
+            f"manifest={paths['manifest']} balance={bal_paths['balance']}"
         )
     return {
         "cohort": cohort,
-        "paths": {k: str(v) for k, v in paths.items()},
+        "paths": {k: str(v) for k, v in all_paths.items()},
     }
 
 
