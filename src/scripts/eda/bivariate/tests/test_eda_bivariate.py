@@ -120,18 +120,21 @@ class TestEdaBivariate(unittest.TestCase):
             self.assertEqual(len(ct), 20)  # 5 rule flags x 4 cohorts
             self.assertIn("cramers_v", set(ct.columns))
 
-            result = run_bivariate_eda(
-                snapshot_dir=snap_dir,
-                output_base_dir=out_base,
-                seed=42,
-                max_per_cohort=30,
-                verbose=False,
-            )
-            self.assertEqual(len(result["generated"]), 4)
-            for item in result["generated"]:
-                self.assertTrue((out_base / "bivariate" / item["figure"]).exists())
-                self.assertTrue((out_base / "bivariate" / item["table"]).exists())
-            self.assertTrue((out_base / "bivariate" / "manifest.json").exists())
+            for run_mode in ("capped", "full"):
+                result = run_bivariate_eda(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_base,
+                    mode=run_mode,
+                    seed=42,
+                    max_per_cohort=30,
+                    verbose=False,
+                )
+                self.assertEqual(result["mode"], run_mode)
+                self.assertEqual(len(result["generated"]), 4)
+                for item in result["generated"]:
+                    self.assertTrue((out_base / "bivariate" / run_mode / item["figure"]).exists())
+                    self.assertTrue((out_base / "bivariate" / run_mode / item["table"]).exists())
+                self.assertTrue((out_base / "bivariate" / run_mode / "manifest.json").exists())
 
 
 if __name__ == "__main__":
