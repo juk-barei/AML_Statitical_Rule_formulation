@@ -146,12 +146,13 @@ def plot_h2_simpson_paradox(
 def plot_h6_sessionization(
     snapshot: TransformedSnapshot,
     *,
+    mode: str = "capped",
     out_path: Path | None = None,
     verbose: bool = True,
 ) -> tuple[Figure, np.ndarray, pd.DataFrame]:
     """Plot 06: H6 Sessionization - Bimodal delta_t distribution, tau sensitivity curve, and session CV scatter."""
     apply_theme()
-    gap_df, sens_df, scatter_df = compute_h6_sessionization_metrics(snapshot)
+    gap_df, sens_df, scatter_df = compute_h6_sessionization_metrics(snapshot, mode=mode)
 
     fig, axes = plt.subplots(1, 3, figsize=(16.8, 5.5))
     axes_arr = np.atleast_1d(axes)
@@ -238,7 +239,7 @@ def plot_h6_sessionization(
         subtitle="Lifetime CV is inflated to 3.55 by multi-week operational pauses; sessionizing at tau=1h isolates true intra-campaign automation.",
         stage=snapshot.stage,
         snapshot_at=snapshot.snapshot_id,
-        denominator_text=f"Total gaps evaluated: {int(gap_df['count'].sum()):,} | Multi-scale session runs: tau in [30m, 24h]",
+        denominator_text=f"Mode: {mode} | Total gaps evaluated: {int(gap_df['count'].sum()):,} | Multi-scale session runs: tau in [30m, 24h]",
         is_partial=snapshot.is_partial,
         top=0.85,
         bottom=0.13,
@@ -254,12 +255,13 @@ def plot_h6_sessionization(
 def plot_h3_rolling_windowing(
     snapshot: TransformedSnapshot,
     *,
+    mode: str = "capped",
     out_path: Path | None = None,
     verbose: bool = True,
 ) -> tuple[Figure, np.ndarray, pd.DataFrame]:
     """Plot 07: H3 Windowing - Degree velocity, smurfing motif scatter, and peeling hub event timeline."""
     apply_theme()
-    deg_df, motif_df, timeline_df = compute_h3_rolling_window_metrics(snapshot)
+    deg_df, motif_df, timeline_df = compute_h3_rolling_window_metrics(snapshot, mode=mode)
 
     fig, axes = plt.subplots(1, 3, figsize=(16.8, 5.5))
     axes_arr = np.atleast_1d(axes)
@@ -355,7 +357,7 @@ def plot_h3_rolling_windowing(
         subtitle="Lifetime degree confuses long-lived merchants with smurfing bursts; rolling 90-min evaluation isolates coordinated equal-amount fan-outs.",
         stage=snapshot.stage,
         snapshot_at=snapshot.snapshot_id,
-        denominator_text=f"USDT wallets audited: {len(deg_df):,} | Smurfing rule: max_window_deg >= 7 & amt_cv < 0.05",
+        denominator_text=f"Mode: {mode} | USDT wallets audited: {len(deg_df):,} | Smurfing rule: max_window_deg >= 7 & amt_cv < 0.05",
         is_partial=snapshot.is_partial,
         top=0.85,
         bottom=0.13,
