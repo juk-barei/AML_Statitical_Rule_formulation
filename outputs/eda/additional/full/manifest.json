@@ -1,0 +1,46 @@
+{
+  "section": "additional",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-02T10:54:07Z",
+  "generated": [
+    {
+      "figure": "01_rule_threshold_sweeps.png",
+      "table": "01_rule_threshold_sweeps.csv",
+      "summary_rows": 100
+    },
+    {
+      "figure": "02_artifact_and_dust_sensitivities.png",
+      "table": "02_artifact_and_dust_sensitivities.csv",
+      "summary_rows": 8
+    },
+    {
+      "figure": "03_activity_band_stratification.png",
+      "table": "03_activity_band_stratification.csv",
+      "summary_rows": 20
+    },
+    {
+      "figure": "04_phase1_nflow_reconciliation.png",
+      "table": "04_phase1_nflow_reconciliation.csv",
+      "summary_rows": 28
+    },
+    {
+      "figure": "05_h2_simpson_paradox.png",
+      "table": "05_h2_simpson_paradox.csv",
+      "summary_rows": 20
+    },
+    {
+      "figure": "06_h6_sessionization.png",
+      "table": "06_h6_sessionization.csv",
+      "summary_rows": 12
+    },
+    {
+      "figure": "07_h3_rolling_windowing.png",
+      "table": "07_h3_rolling_windowing.csv",
+      "summary_rows": 2
+    }
+  ],
+  "skipped": [],
+  "mode": "full"
+}
