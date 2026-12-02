@@ -331,6 +331,7 @@ def build_matched_cohort(
 
     manifest: dict[str, Any] = {
         "source_snapshot": snapshot.snapshot_id,
+        "estimand": "ATT (unweighted matched sample)",
         "method": "Tripartite: illicit 100% census + licit 2D CEM (activity_band x has_usdt) + suspicious whole-seed cluster draw",
         "hash_ordering": "md5(entity_id || ':' || seed) ASC, entity_id ASC",
         "duckdb_version": duckdb.__version__,
