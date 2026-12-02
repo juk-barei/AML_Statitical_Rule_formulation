@@ -25,12 +25,19 @@ from src.scripts.eda._shared.style import (
     stamp_figure,
 )
 from src.scripts.statistical_learning.ml.model import (
+    WeightedGBDT,
     WeightedLogisticRegression,
     compute_pr_and_roc_auc,
+    compute_stratified_metrics,
+    out_of_fold_platt_calibrate,
 )
 from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
+    CONTINUOUS_FEATURES,
+    ELIGIBILITY_FLAGS,
     FoldPreprocessor,
+    stratified_group_kfold_indices,
+    temporal_era_split,
 )
 
 
@@ -130,7 +137,7 @@ def run_statistical_learning(
 
     sample = sample_wallets_for_mode(
         snapshot,
-        list(ALL_MODEL_FEATURES),
+        list(CONTINUOUS_FEATURES[:12] + ELIGIBILITY_FLAGS),
         mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
@@ -140,9 +147,10 @@ def run_statistical_learning(
     df = sample.wallets.reset_index(drop=True)
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
-    folds = _stratified_fold_indices(y, k_folds=k_folds, seed=seed)
+    folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
 
     oof_probs = np.zeros(len(df), dtype=float)
+    oof_gbdt_probs = np.zeros(len(df), dtype=float)
     fold_rows: list[dict[str, Any]] = []
     coef_mat: list[np.ndarray] = []
 
@@ -151,7 +159,7 @@ def run_statistical_learning(
         tr_mask = ~val_mask
 
         pre = FoldPreprocessor()
-        X_tr = pre.fit_transform(df.loc[tr_mask])
+        X_tr = pre.fit_transform(df.loc[tr_mask], sample_weight=weights[tr_mask])
         X_va = pre.transform(df.loc[val_mask])
 
         clf = WeightedLogisticRegression(l2_reg=l2_reg)
@@ -161,11 +169,39 @@ def run_statistical_learning(
 
         probs_va = clf.predict_proba(X_va)
         oof_probs[val_mask] = probs_va
+
+        gbdt = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0))
+        gbdt.fit(X_tr, y[tr_mask], sample_weight=weights[tr_mask])
+        oof_gbdt_probs[val_mask] = gbdt.predict_proba(X_va)
+
         m = compute_pr_and_roc_auc(y[val_mask], probs_va, sample_weight=weights[val_mask])
         fold_rows.append({"fold": fold, "n_val": int(np.sum(val_mask)), **m})
 
-    oof_metrics = compute_pr_and_roc_auc(y, oof_probs, sample_weight=weights)
-    metrics_df = pd.DataFrame(fold_rows + [{"fold": "oof_overall", "n_val": int(len(df)), **oof_metrics}])
+    oof_platt = out_of_fold_platt_calibrate(oof_probs, y, folds, sample_weight=weights)
+    oof_metrics = compute_pr_and_roc_auc(y, oof_platt, sample_weight=weights)
+    gbdt_metrics = compute_pr_and_roc_auc(y, oof_gbdt_probs, sample_weight=weights)
+
+    extra_rows = [
+        {"fold": "oof_overall_platt", "n_val": int(len(df)), **oof_metrics},
+        {"fold": "oof_gbdt", "n_val": int(len(df)), **gbdt_metrics},
+    ]
+    if "activity_band" in df.columns:
+        strat = compute_stratified_metrics(y, oof_platt, df["activity_band"].to_numpy(), sample_weight=weights)
+        for band, bm in strat.items():
+            if band != "overall":
+                extra_rows.append({"fold": f"band_{band}", "n_val": int(np.sum(df["activity_band"] == band)), **bm})
+
+    t_split = temporal_era_split(df)
+    if t_split is not None:
+        tr_t, va_t = t_split
+        pre_t = FoldPreprocessor()
+        X_tr_t = pre_t.fit_transform(df.loc[tr_t], sample_weight=weights[tr_t])
+        X_va_t = pre_t.transform(df.loc[va_t])
+        clf_t = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_tr_t, y[tr_t], sample_weight=weights[tr_t])
+        tm = compute_pr_and_roc_auc(y[va_t], clf_t.predict_proba(X_va_t), sample_weight=weights[va_t])
+        extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
+
+    metrics_df = pd.DataFrame(fold_rows + extra_rows)
     metrics_df.to_csv(out_dir / "cv_metrics.csv", index=False)
 
     coef_arr = np.vstack(coef_mat)

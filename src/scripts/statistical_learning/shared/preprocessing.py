@@ -20,6 +20,8 @@ CONTINUOUS_FEATURES: tuple[str, ...] = (
     "out_degree_usdt",
     "fan_out_in_ratio_usdt",
     "amount_cv_usdt",
+    "log1p_min_passthrough_sec_usdt",
+    "in_out_vol_ratio_usdt",
 )
 
 ELIGIBILITY_FLAGS: tuple[str, ...] = (
@@ -30,7 +32,78 @@ ELIGIBILITY_FLAGS: tuple[str, ...] = (
     "elig_h6_out",
 )
 
-ALL_MODEL_FEATURES: tuple[str, ...] = CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS
+ACTIVITY_BANDS: tuple[str, ...] = ("tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus")
+
+DERIVED_FEATURES: tuple[str, ...] = (
+    "has_gas_overlap",
+    "band_tx_2_4",
+    "band_tx_5_19",
+    "band_tx_20_plus",
+    "band_tx_2_4_x_log1p_tx_lifetime_days",
+    "band_tx_5_19_x_log1p_tx_lifetime_days",
+    "band_tx_20_plus_x_log1p_tx_lifetime_days",
+    "band_tx_2_4_x_log1p_cv_delta_t_all",
+    "band_tx_5_19_x_log1p_cv_delta_t_all",
+    "band_tx_20_plus_x_log1p_cv_delta_t_all",
+)
+
+ALL_MODEL_FEATURES: tuple[str, ...] = CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + DERIVED_FEATURES
+
+
+def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
+    """Compute weighted quantile in [0, 1] for 1D finite values."""
+    order = np.argsort(values, kind="mergesort")
+    v = values[order]
+    w = weights[order]
+    total_w = float(np.sum(w))
+    if total_w <= 0.0:
+        return float(np.quantile(v, q))
+    cdf = (np.cumsum(w) - 0.5 * w) / total_w
+    return float(np.interp(q, cdf, v))
+
+
+def _extract_continuous_matrix(df: pd.DataFrame, cols: Sequence[str]) -> np.ndarray:
+    """Extract continuous columns, filling any absent column with 0.0 for backward compatibility."""
+    n = len(df)
+    out = np.zeros((n, len(cols)), dtype=float)
+    for j, col in enumerate(cols):
+        if col in df.columns:
+            out[:, j] = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=float)
+    return out
+
+
+def _extract_derived_matrix(df: pd.DataFrame, x_cont_imputed: np.ndarray, cont_cols: Sequence[str]) -> np.ndarray:
+    """Build H4 hurdle, activity_band one-hots, and H2/H6 band interactions."""
+    n = len(df)
+    col_idx = {c: i for i, c in enumerate(cont_cols)}
+    jaccard = x_cont_imputed[:, col_idx["jaccard_index"]] if "jaccard_index" in col_idx else np.zeros(n)
+    lifetime = x_cont_imputed[:, col_idx["log1p_tx_lifetime_days"]] if "log1p_tx_lifetime_days" in col_idx else np.zeros(n)
+    cv_all = x_cont_imputed[:, col_idx["log1p_cv_delta_t_all"]] if "log1p_cv_delta_t_all" in col_idx else np.zeros(n)
+
+    has_gas_overlap = (jaccard > 0.0).astype(float)
+    if "activity_band" in df.columns:
+        bands = df["activity_band"].astype(str).to_numpy()
+    else:
+        bands = np.full(n, "tx_0_1", dtype=object)
+
+    b_2_4 = (bands == "tx_2_4").astype(float)
+    b_5_19 = (bands == "tx_5_19").astype(float)
+    b_20p = (bands == "tx_20_plus").astype(float)
+
+    return np.column_stack(
+        [
+            has_gas_overlap,
+            b_2_4,
+            b_5_19,
+            b_20p,
+            b_2_4 * lifetime,
+            b_5_19 * lifetime,
+            b_20p * lifetime,
+            b_2_4 * cv_all,
+            b_5_19 * cv_all,
+            b_20p * cv_all,
+        ]
+    )
 
 
 @dataclass
@@ -47,31 +120,46 @@ class FoldPreprocessor:
     means_: np.ndarray | None = None
     stds_: np.ndarray | None = None
 
-    def fit(self, df: pd.DataFrame) -> FoldPreprocessor:
-        x_cont = df[list(self.continuous_cols)].to_numpy(dtype=float)
-        n_cols = x_cont.shape[1]
+    def fit(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> FoldPreprocessor:
+        x_cont = _extract_continuous_matrix(df, self.continuous_cols)
+        n_rows, n_cols = x_cont.shape
+        if sample_weight is None:
+            w = np.ones(n_rows, dtype=float)
+        else:
+            w = np.asarray(sample_weight, dtype=float)
+            w = np.where(np.isfinite(w) & (w > 0.0), w, 0.0)
+
         clip_low = np.zeros(n_cols, dtype=float)
         clip_high = np.zeros(n_cols, dtype=float)
         medians = np.zeros(n_cols, dtype=float)
 
         for j in range(n_cols):
             col = x_cont[:, j]
-            finite = col[np.isfinite(col)]
+            mask = np.isfinite(col)
+            finite = col[mask]
             if finite.size == 0:
                 clip_low[j], clip_high[j], medians[j] = 0.0, 0.0, 0.0
             else:
-                clip_low[j] = float(np.quantile(finite, self.low_q))
-                clip_high[j] = float(np.quantile(finite, self.high_q))
+                fw = w[mask]
+                clip_low[j] = _weighted_quantile(finite, fw, self.low_q)
+                clip_high[j] = _weighted_quantile(finite, fw, self.high_q)
                 clipped = np.clip(finite, clip_low[j], clip_high[j])
-                medians[j] = float(np.median(clipped))
+                medians[j] = _weighted_quantile(clipped, fw, 0.5)
 
         self.clip_low_ = clip_low
         self.clip_high_ = clip_high
         self.medians_ = medians
 
         imputed = self._clip_and_impute(x_cont)
-        self.means_ = np.mean(imputed, axis=0)
-        stds = np.std(imputed, axis=0)
+        w_sum = float(np.sum(w))
+        if w_sum > 0.0:
+            means = np.average(imputed, axis=0, weights=w)
+            var = np.average((imputed - means) ** 2, axis=0, weights=w)
+            stds = np.sqrt(var)
+        else:
+            means = np.mean(imputed, axis=0)
+            stds = np.std(imputed, axis=0)
+        self.means_ = means
         self.stds_ = np.where(stds > 1e-12, stds, 1.0)
         return self
 
@@ -89,17 +177,102 @@ class FoldPreprocessor:
     def transform(self, df: pd.DataFrame) -> np.ndarray:
         if self.means_ is None or self.stds_ is None:
             raise RuntimeError("FoldPreprocessor must be fit() before transform().")
-        x_cont = df[list(self.continuous_cols)].to_numpy(dtype=float)
+        x_cont = _extract_continuous_matrix(df, self.continuous_cols)
         imputed = self._clip_and_impute(x_cont)
         scaled = (imputed - self.means_) / self.stds_
+        derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
         if not self.flag_cols:
-            return scaled
-        flags = df[list(self.flag_cols)].fillna(0).to_numpy(dtype=float)
-        return np.hstack([scaled, flags])
+            return np.hstack([scaled, derived])
+        flags = np.column_stack(
+            [
+                pd.to_numeric(df[c], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+                if c in df.columns
+                else np.zeros(len(df), dtype=float)
+                for c in self.flag_cols
+            ]
+        )
+        return np.hstack([scaled, flags, derived])
 
-    def fit_transform(self, df: pd.DataFrame) -> np.ndarray:
-        return self.fit(df).transform(df)
+    def fit_transform(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> np.ndarray:
+        return self.fit(df, sample_weight=sample_weight).transform(df)
 
     @property
     def feature_names(self) -> tuple[str, ...]:
-        return self.continuous_cols + self.flag_cols
+        return self.continuous_cols + self.flag_cols + DERIVED_FEATURES
+
+
+def stratified_group_kfold_indices(
+    df: pd.DataFrame,
+    y: np.ndarray,
+    *,
+    k_folds: int = 5,
+    seed: int = 42,
+) -> np.ndarray:
+    """Assign deterministic StratifiedGroupKFold IDs 0..k_folds-1.
+
+    Groups by COALESCE(primary_seed_address, wallet_address) so seeded wallets
+    never leak across folds, and stratifies by y × activity_band × has_usdt.
+    """
+    n = len(df)
+    if "primary_seed_address" in df.columns and "wallet_address" in df.columns:
+        groups = df["primary_seed_address"].fillna(df["wallet_address"]).astype(str).to_numpy()
+    elif "wallet_address" in df.columns:
+        groups = df["wallet_address"].astype(str).to_numpy()
+    else:
+        groups = np.arange(n, dtype=str)
+
+    band = df["activity_band"].astype(str).to_numpy() if "activity_band" in df.columns else np.full(n, "all", dtype=object)
+    has_usdt = df["has_usdt"].astype(int).to_numpy() if "has_usdt" in df.columns else np.ones(n, dtype=int)
+    strata = np.array([f"{int(yi)}|{bi}|{ui}" for yi, bi, ui in zip(y, band, has_usdt)], dtype=object)
+
+    # Map each group to its dominant stratum and size
+    group_to_idx: dict[str, list[int]] = {}
+    for idx, g in enumerate(groups):
+        group_to_idx.setdefault(g, []).append(idx)
+
+    rng = np.random.default_rng(seed)
+    group_keys = list(group_to_idx.keys())
+    rng.shuffle(group_keys)
+
+    # Sort groups by (stratum, -size) for balanced greedy assignment
+    def _group_stratum(idxs: list[int]) -> str:
+        vals, counts = np.unique(strata[idxs], return_counts=True)
+        return str(vals[int(np.argmax(counts))])
+
+    group_keys.sort(key=lambda g: (_group_stratum(group_to_idx[g]), -len(group_to_idx[g])))
+
+    fold_stratum_counts: list[dict[str, int]] = [{} for _ in range(k_folds)]
+    fold_totals = np.zeros(k_folds, dtype=int)
+    folds = np.empty(n, dtype=int)
+
+    for g in group_keys:
+        idxs = group_to_idx[g]
+        st = _group_stratum(idxs)
+        best_fold = min(
+            range(k_folds),
+            key=lambda f: (fold_stratum_counts[f].get(st, 0), fold_totals[f]),
+        )
+        for idx in idxs:
+            folds[idx] = best_fold
+        fold_stratum_counts[best_fold][st] = fold_stratum_counts[best_fold].get(st, 0) + len(idxs)
+        fold_totals[best_fold] += len(idxs)
+
+    return folds
+
+
+def temporal_era_split(
+    df: pd.DataFrame,
+    *,
+    train_frac: float = 0.8,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return (train_mask, test_mask) for forward-time / era-disjoint validation, or None if no time column."""
+    for col in ("first_tx_ts", "last_tx_ts", "tx_era"):
+        if col in df.columns:
+            ts = pd.to_numeric(df[col], errors="coerce")
+            if ts.notna().sum() >= 10 and ts.nunique() > 1:
+                cutoff = float(ts.quantile(train_frac))
+                train_mask = (ts <= cutoff).to_numpy()
+                test_mask = (ts > cutoff).to_numpy()
+                if np.any(train_mask) and np.any(test_mask):
+                    return train_mask, test_mask
+    return None
