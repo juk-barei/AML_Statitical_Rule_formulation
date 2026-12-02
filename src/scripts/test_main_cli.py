@@ -22,19 +22,21 @@ class TestMainCli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             with (
-                patch.object(root_main, "run_etl_pipeline") as m_etl,
-                patch.object(root_main, "run_univariate_eda", return_value={"ok": 1}) as m_uni,
-                patch.object(root_main, "run_bivariate_eda", return_value={"ok": 1}),
-                patch.object(root_main, "run_multivariate_eda", return_value={"ok": 1}),
-                patch.object(root_main, "run_additional_eda", return_value={"ok": 1}),
-                patch.object(root_main, "run_h2_pipeline", return_value={"ok": 1}) as m_h2,
-                patch.object(root_main, "run_h4_pipeline", return_value={"ok": 1}),
-                patch.object(root_main, "run_h6_pipeline", return_value={"ok": 1}),
-                patch.object(root_main, "run_statistical_learning", return_value={"ok": 1}) as m_stl,
+                patch.object(root_main, "run_etl_pipeline", autospec=True) as m_etl,
+                patch.object(root_main, "load_transformed_snapshot", autospec=True, return_value=object()) as m_snap,
+                patch.object(root_main, "run_univariate_eda", autospec=True, return_value={"ok": 1}) as m_uni,
+                patch.object(root_main, "run_bivariate_eda", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_multivariate_eda", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_additional_eda", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_h2_pipeline", autospec=True, return_value={"ok": 1}) as m_h2,
+                patch.object(root_main, "run_h4_pipeline", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_h6_pipeline", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_statistical_learning", autospec=True, return_value={"ok": 1}) as m_stl,
             ):
                 rc = root_main.main(["--mode", "full", "--include-etl", "--skip-after-resampling", "--output-dir", str(out), "--quiet"])
                 self.assertEqual(rc, 0)
                 m_etl.assert_called_once()
+                m_snap.assert_called_once()
                 self.assertEqual(m_uni.call_args.kwargs["mode"], "full")
                 self.assertEqual(m_h2.call_args.kwargs["sampler"].name, "full")
                 self.assertEqual(m_stl.call_args.kwargs["mode"], "full")
