@@ -18,6 +18,7 @@ from src.scripts.hypothesis_testing.shared import (
     Sampler,
     arm_values,
     capped_sampler,
+    full_sampler,
     resolve_ht_output_dir,
     resolve_sampler_output_dir,
 )
@@ -96,7 +97,11 @@ class TestSamplerContract(unittest.TestCase):
         )
         self.assertEqual(
             resolve_sampler_output_dir("h2", capped_sampler()),
-            HYPOTHESIS_TESTING_OUTPUT_DIR / "before_resampling" / "h2",
+            HYPOTHESIS_TESTING_OUTPUT_DIR / "before_resampling" / "capped" / "h2",
+        )
+        self.assertEqual(
+            resolve_sampler_output_dir("h2", full_sampler()),
+            HYPOTHESIS_TESTING_OUTPUT_DIR / "before_resampling" / "full" / "h2",
         )
         # Default no longer escapes the before/after split.
         self.assertEqual(resolve_ht_output_dir("h6"), HYPOTHESIS_TESTING_OUTPUT_DIR / "before_resampling" / "h6")
@@ -125,6 +130,10 @@ class TestSamplerContract(unittest.TestCase):
             self.assertEqual(capped.sample_counts_by_stratum, {"illicit": 12, "licit": 10})
             self.assertEqual(capped.full_counts_by_stratum, {"illicit": 12, "licit": 40})
             self.assertEqual(set(capped.wallets["wallet_class"]), {"illicit", "licit"})
+
+            full = full_sampler(seed=42).draw(snapshot, request)
+            self.assertEqual(full.sample_counts_by_stratum, {"illicit": 12, "licit": 40})
+            self.assertIn("Mode: full", full.provenance_text())
 
     def test_capped_sampler_is_deterministic(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

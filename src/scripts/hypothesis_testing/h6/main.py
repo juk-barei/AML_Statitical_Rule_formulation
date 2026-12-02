@@ -58,7 +58,7 @@ def run_h6_pipeline(
     sampler: Sampler | None = None,
     out_dir: Path | None = None,
     seed: int = 42,
-    n_boot: int = 300,
+    n_boot: int = 1_000,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Execute Steps 4–8 for H6 (all-tx primary + OUT-only directional sensitivity).
@@ -115,6 +115,7 @@ def run_h6_pipeline(
         variance_df=var_df,
         out_path=out_dir / "assumptions_log1p_cv_delta_t_all.png",
         seed=seed,
+        sampler_label=sampler.name,
         verbose=verbose,
     )
     plt.close(fig)
@@ -315,7 +316,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--snapshot-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
     add_sampler_args(parser)
-    parser.add_argument("--n-boot", type=int, default=300)
+    parser.add_argument("--n-boot", type=int, default=1_000)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
 

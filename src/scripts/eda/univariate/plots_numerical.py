@@ -12,7 +12,7 @@ from scipy.stats import gaussian_kde
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     WalletSample,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
 )
 from src.scripts.eda._shared.style import (
     INK_PRIMARY,
@@ -38,6 +38,7 @@ def plot_univariate_numerical_grid(
     snapshot: TransformedSnapshot,
     *,
     sample: WalletSample | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 15_000,
     out_path: Path | None = None,
@@ -52,9 +53,10 @@ def plot_univariate_numerical_grid(
     wallet_sample = (
         sample
         if sample is not None
-        else sample_wallets_stratified(
+        else sample_wallets_for_mode(
             snapshot,
             list(PLOT_GRID_COLUMNS),
+            mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
             illicit_census=True,
@@ -63,10 +65,14 @@ def plot_univariate_numerical_grid(
 
     fig, axes = plt.subplots(2, 3, figsize=(16.5, 9.2))
     axes_flat = axes.ravel()
+    all_weights = wallet_sample.row_weights()
 
     for axis, col_name in zip(axes_flat, PLOT_GRID_COLUMNS, strict=True):
         spec = spec_by_col[col_name]
-        values = pd.to_numeric(wallet_sample.wallets[col_name], errors="coerce").dropna().to_numpy()
+        raw_series = pd.to_numeric(wallet_sample.wallets[col_name], errors="coerce").to_numpy(dtype=float)
+        valid_mask = np.isfinite(raw_series)
+        values = raw_series[valid_mask]
+        weights = all_weights[valid_mask]
         stat_row = summary_by_feat.loc[col_name]
 
         if values.size == 0:
@@ -79,16 +85,17 @@ def plot_univariate_numerical_grid(
             values,
             bins=n_bins,
             density=True,
+            weights=weights,
             color=SCHEMA_COLORS["licit"],
             alpha=0.38,
             edgecolor="white",
             linewidth=0.45,
-            label="Histogram (Sturges bins)",
+            label="Histogram (HT-weighted)" if wallet_sample.mode == "capped" else "Histogram (Full-frame)",
         )
         if np.std(values) > 1e-9 and values.size >= 10:
             grid_x = np.linspace(float(np.min(values)), float(np.max(values)), 220)
             try:
-                kde_vals = gaussian_kde(values)(grid_x)
+                kde_vals = gaussian_kde(values, weights=weights)(grid_x)
                 axis.plot(grid_x, kde_vals, color=SCHEMA_COLORS["licit"], linewidth=1.8, label="Gaussian KDE")
             except np.linalg.LinAlgError:
                 pass

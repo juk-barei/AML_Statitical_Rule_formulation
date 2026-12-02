@@ -13,8 +13,9 @@ from src.scripts.eda._shared.export import (
     write_section_manifest,
 )
 from src.scripts.eda._shared.snapshot_io import (
+    VALID_RUN_MODES,
     load_transformed_snapshot,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
 )
 from src.scripts.eda.bivariate.metrics import BIVARIATE_CORE_FEATURES
 from src.scripts.eda.bivariate.plots_cat_cat import plot_bivariate_cat_cat_rule_passes
@@ -29,18 +30,22 @@ def run_bivariate_eda(
     *,
     snapshot_dir: Path | None = None,
     output_base_dir: Path | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 12_000,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Run all Lecture 02 Steps 4–6 bivariate plots and write manifest."""
+    if mode not in VALID_RUN_MODES:
+        raise ValueError(f"mode must be one of {VALID_RUN_MODES}, got {mode!r}")
     snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = resolve_eda_section_output_dir("bivariate", base_dir=output_base_dir)
+    out_dir = resolve_eda_section_output_dir("bivariate", base_dir=output_base_dir, subdir=mode)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    wallet_sample = sample_wallets_stratified(
+    wallet_sample = sample_wallets_for_mode(
         snapshot,
         [*BIVARIATE_CORE_FEATURES, "trx_tx_count", "out_degree_usdt"],
+        mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
         illicit_census=True,
@@ -72,17 +77,18 @@ def run_bivariate_eda(
         stage=snapshot.stage,
         is_partial=snapshot.is_partial,
         generated=generated,
-        extra={"seed": seed, "max_per_cohort": max_per_cohort},
+        extra={"mode": mode, "seed": seed, "max_per_cohort": max_per_cohort if mode == "capped" else None},
     )
     if verbose:
-        print(f"[eda.bivariate] generated={len(generated)} manifest={manifest_path}")
-    return {"generated": generated, "manifest_path": str(manifest_path), "snapshot_id": snapshot.snapshot_id}
+        print(f"[eda.bivariate] mode={mode} generated={len(generated)} manifest={manifest_path}")
+    return {"generated": generated, "manifest_path": str(manifest_path), "snapshot_id": snapshot.snapshot_id, "mode": mode}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-per-cohort", type=int, default=12_000)
     parser.add_argument("--quiet", action="store_true")
@@ -94,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_bivariate_eda(
         snapshot_dir=args.snapshot_dir,
         output_base_dir=args.output_dir,
+        mode=args.mode,
         seed=args.seed,
         max_per_cohort=args.max_per_cohort,
         verbose=not args.quiet,

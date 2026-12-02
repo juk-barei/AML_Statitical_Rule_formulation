@@ -13,8 +13,9 @@ from src.scripts.eda._shared.export import (
     write_section_manifest,
 )
 from src.scripts.eda._shared.snapshot_io import (
+    VALID_RUN_MODES,
     load_transformed_snapshot,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
 )
 from src.scripts.eda.univariate.metrics import PLOT_GRID_COLUMNS
 from src.scripts.eda.univariate.plots_categorical import plot_univariate_categorical_overview
@@ -29,18 +30,22 @@ def run_univariate_eda(
     *,
     snapshot_dir: Path | None = None,
     output_base_dir: Path | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 15_000,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Run all Lecture 02 Steps 2–3 univariate plots and write manifest."""
+    if mode not in VALID_RUN_MODES:
+        raise ValueError(f"mode must be one of {VALID_RUN_MODES}, got {mode!r}")
     snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = resolve_eda_section_output_dir("univariate", base_dir=output_base_dir)
+    out_dir = resolve_eda_section_output_dir("univariate", base_dir=output_base_dir, subdir=mode)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    wallet_sample = sample_wallets_stratified(
+    wallet_sample = sample_wallets_for_mode(
         snapshot,
         list(PLOT_GRID_COLUMNS),
+        mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
         illicit_census=True,
@@ -72,17 +77,18 @@ def run_univariate_eda(
         stage=snapshot.stage,
         is_partial=snapshot.is_partial,
         generated=generated,
-        extra={"seed": seed, "max_per_cohort": max_per_cohort},
+        extra={"mode": mode, "seed": seed, "max_per_cohort": max_per_cohort if mode == "capped" else None},
     )
     if verbose:
-        print(f"[eda.univariate] generated={len(generated)} manifest={manifest_path}")
-    return {"generated": generated, "manifest_path": str(manifest_path), "snapshot_id": snapshot.snapshot_id}
+        print(f"[eda.univariate] mode={mode} generated={len(generated)} manifest={manifest_path}")
+    return {"generated": generated, "manifest_path": str(manifest_path), "snapshot_id": snapshot.snapshot_id, "mode": mode}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None, help="Override frozen transformed snapshot dir.")
     parser.add_argument("--output-dir", type=Path, default=None, help="Override base EDA output dir.")
+    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped", help="Run on HT-weighted capped sample or full-frame.")
     parser.add_argument("--seed", type=int, default=42, help="Deterministic wallet sampling seed.")
     parser.add_argument("--max-per-cohort", type=int, default=15_000, help="Max sampled wallets per non-illicit arm.")
     parser.add_argument("--quiet", action="store_true", help="Suppress stdout summaries.")
@@ -94,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_univariate_eda(
         snapshot_dir=args.snapshot_dir,
         output_base_dir=args.output_dir,
+        mode=args.mode,
         seed=args.seed,
         max_per_cohort=args.max_per_cohort,
         verbose=not args.quiet,

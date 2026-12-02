@@ -17,6 +17,7 @@ from typing import Any
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     WalletSample,
+    load_wallets_full_frame,
     sample_wallets_stratified,
 )
 from src.scripts.hypothesis_testing.shared.proportions import (
@@ -105,6 +106,25 @@ def capped_sampler(*, seed: int = 42, max_per_cohort: int = 20_000) -> Sampler:
     )
 
 
+def full_sampler(*, seed: int = 42) -> Sampler:
+    """Full-frame sampler for 23 GB RAM ``before_resampling`` runs (no row cap)."""
+
+    def _draw(snapshot: TransformedSnapshot, request: SampleRequest) -> WalletSample:
+        return load_wallets_full_frame(
+            snapshot,
+            list(request.columns),
+            where_sql=request.where_sql,
+            cohorts=request.cohorts,
+        )
+
+    return Sampler(
+        name="full",
+        output_stage="before_resampling",
+        draw_fn=_draw,
+        config={"seed": int(seed), "max_per_cohort": None},
+    )
+
+
 def arm_values(sample: WalletSample, column: str, arms: Sequence[str]) -> dict[str, Any]:
     """Split one sampled column into ``{arm: float ndarray}`` in ``arms`` order."""
     frame = sample.wallets
@@ -120,5 +140,11 @@ def resolve_sampler_output_dir(
     *,
     base_dir: Path | None = None,
 ) -> Path:
-    """The sampler decides the stage: ``outputs/hypothesis_testing/<sampler.output_stage>/<hypothesis>``."""
+    """Resolve stage + mode output dir (e.g. ``before_resampling/{capped,full}/<h>`` or ``after_resampling/<h>``)."""
+    if sampler.output_stage == "before_resampling":
+        stage_root = resolve_ht_output_dir(hypothesis, stage=sampler.output_stage, base_dir=base_dir)
+        # Nest capped/full under before_resampling/<sampler.name>/<hypothesis> when using default root
+        if base_dir is None:
+            return stage_root.parent / sampler.name / hypothesis
+        return stage_root
     return resolve_ht_output_dir(hypothesis, stage=sampler.output_stage, base_dir=base_dir)

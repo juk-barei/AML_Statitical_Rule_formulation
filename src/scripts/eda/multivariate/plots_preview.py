@@ -7,13 +7,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
-from scipy.stats import gaussian_kde, spearmanr
+from scipy.stats import gaussian_kde
 
 from src.scripts.config import COHORT_ORDER
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     WalletSample,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
+    weighted_spearmanr,
 )
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
@@ -47,6 +48,7 @@ def plot_multivariate_pair_grid(
     snapshot: TransformedSnapshot,
     *,
     sample: WalletSample | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 10_000,
     out_path: Path | None = None,
@@ -57,15 +59,17 @@ def plot_multivariate_pair_grid(
     wallet_sample = (
         sample
         if sample is not None
-        else sample_wallets_stratified(
+        else sample_wallets_for_mode(
             snapshot,
             list(MULTIVARIATE_FEATURES),
+            mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
             illicit_census=True,
         )
     )
-    frame = wallet_sample.wallets
+    frame = wallet_sample.wallets.copy()
+    frame["_weight"] = wallet_sample.row_weights(frame)
     rng = np.random.default_rng(seed)
     n_feat = len(MULTIVARIATE_FEATURES)
 
@@ -97,7 +101,7 @@ def plot_multivariate_pair_grid(
                 if i == 0:
                     ax.legend(loc="upper right", fontsize=6.8)
             else:
-                valid = frame[["wallet_class", x_col, y_col]].dropna()
+                valid = frame[["wallet_class", "_weight", x_col, y_col]].dropna()
                 for cohort in reversed(COHORT_ORDER):
                     csub = valid[valid["wallet_class"] == cohort]
                     if csub.empty:
@@ -114,7 +118,7 @@ def plot_multivariate_pair_grid(
                         edgecolors="none",
                     )
                 if len(valid) >= 3 and valid[x_col].std() > 0 and valid[y_col].std() > 0:
-                    rho, _ = spearmanr(valid[x_col], valid[y_col])
+                    rho = weighted_spearmanr(valid[x_col], valid[y_col], valid["_weight"])
                     ax.text(
                         0.96,
                         0.94,
@@ -164,6 +168,7 @@ def plot_multivariate_bubble_and_corr_diff(
     snapshot: TransformedSnapshot,
     *,
     sample: WalletSample | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 10_000,
     out_path: Path | None = None,
@@ -174,9 +179,10 @@ def plot_multivariate_bubble_and_corr_diff(
     wallet_sample = (
         sample
         if sample is not None
-        else sample_wallets_stratified(
+        else sample_wallets_for_mode(
             snapshot,
             list(MULTIVARIATE_FEATURES),
+            mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
             illicit_census=True,

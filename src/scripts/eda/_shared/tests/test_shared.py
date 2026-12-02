@@ -23,7 +23,12 @@ from src.scripts.eda._shared.snapshot_io import (
     load_transformed_snapshot,
     query_full_frame,
     resolve_latest_transformed_snapshot_dir,
+    sample_wallets_for_mode,
     sample_wallets_stratified,
+    weighted_corr_matrix,
+    weighted_ols,
+    weighted_pearsonr,
+    weighted_spearmanr,
 )
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
@@ -280,6 +285,34 @@ class TestEdaShared(unittest.TestCase):
             self.assertEqual(parsed["section"], "univariate")
             self.assertEqual(parsed["snapshot_id"], "phase1_transformed_transform_20261127T224625Z")
             self.assertEqual(len(parsed["generated"]), 1)
+
+    def test_full_mode_and_weighted_statistics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            snap_dir = _write_synthetic_snapshot(Path(tmp))
+            snapshot = load_transformed_snapshot(snap_dir)
+            full_s = sample_wallets_for_mode(snapshot, ["tx_lifetime_days"], mode="full")
+            self.assertEqual(full_s.sample_total, full_s.full_total)
+            self.assertIn("Mode: full", full_s.provenance_text())
+            self.assertAlmostEqual(full_s.sampling_weights_by_stratum["licit"], 1.0)
+
+            capped_s = sample_wallets_for_mode(snapshot, ["tx_lifetime_days"], mode="capped", max_per_cohort=5)
+            self.assertIn("Mode: capped", capped_s.provenance_text())
+            self.assertEqual(len(capped_s.row_weights()), capped_s.sample_total)
+
+            with self.assertRaises(ValueError):
+                sample_wallets_for_mode(snapshot, ["tx_lifetime_days"], mode="invalid")
+
+        # Verify Horvitz-Thompson weighted correlation recovers population correlation
+        # Pop: 100 obs in A (corr=+1), 1000 obs in B (corr=-1); sample 100 A (w=1) and 10 B (w=100)
+        x = [1.0, 2.0, 3.0, 4.0] + [1.0, 2.0, 3.0, 4.0]
+        y = [1.0, 2.0, 3.0, 4.0] + [4.0, 3.0, 2.0, 1.0]
+        w = [1.0, 1.0, 1.0, 1.0] + [100.0, 100.0, 100.0, 100.0]
+        self.assertLess(weighted_pearsonr(x, y, w), -0.95)
+        self.assertLess(weighted_spearmanr(x, y, w), -0.95)
+        slope, _ = weighted_ols(x, y, w)
+        self.assertLess(slope, -0.95)
+        mat = weighted_corr_matrix(pd.DataFrame({"x": x, "y": y}), ["x", "y"], w)
+        self.assertLess(mat.loc["x", "y"], -0.95)
 
 
 if __name__ == "__main__":

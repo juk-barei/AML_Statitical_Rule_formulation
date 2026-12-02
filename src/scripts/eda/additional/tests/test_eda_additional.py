@@ -204,16 +204,19 @@ class TestEdaAdditional(unittest.TestCase):
             self.assertGreater(len(deg_df), 0)
             self.assertGreater(len(motif_df), 0)
 
-            result = run_additional_eda(
-                snapshot_dir=snap_dir,
-                output_base_dir=out_base,
-                verbose=False,
-            )
-            self.assertEqual(len(result["generated"]), 7)
-            for item in result["generated"]:
-                self.assertTrue((out_base / "additional" / item["figure"]).exists())
-                self.assertTrue((out_base / "additional" / item["table"]).exists())
-            self.assertTrue((out_base / "additional" / "manifest.json").exists())
+            for run_mode in ("capped", "full"):
+                result = run_additional_eda(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_base,
+                    mode=run_mode,
+                    verbose=False,
+                )
+                self.assertEqual(result["mode"], run_mode)
+                self.assertEqual(len(result["generated"]), 7)
+                for item in result["generated"]:
+                    self.assertTrue((out_base / "additional" / run_mode / item["figure"]).exists())
+                    self.assertTrue((out_base / "additional" / run_mode / item["table"]).exists())
+                self.assertTrue((out_base / "additional" / run_mode / "manifest.json").exists())
 
 
 if __name__ == "__main__":

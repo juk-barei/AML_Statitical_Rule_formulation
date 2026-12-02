@@ -4,7 +4,21 @@ from __future__ import annotations
 import pandas as pd
 
 from src.scripts.config import COHORT_ORDER
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, query_full_frame
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    open_snapshot_duckdb,
+    query_full_frame,
+)
+
+
+def _query_mode_frame(snapshot: TransformedSnapshot, sql: str, *, mode: str) -> pd.DataFrame:
+    if mode != "full":
+        return query_full_frame(snapshot, sql)
+    conn = open_snapshot_duckdb(snapshot)
+    try:
+        return conn.execute(sql).fetch_df()
+    finally:
+        conn.close()
 
 SWEEP_GRIDS: dict[str, tuple[float, ...]] = {
     "h2_lifetime_days": (1.0, 3.0, 7.0, 14.0, 30.0, 90.0, 180.0),
@@ -332,6 +346,7 @@ def compute_h6_sessionization_metrics(
     snapshot: TransformedSnapshot,
     *,
     sample_wallets_per_cohort: int = 1500,
+    mode: str = "capped",
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Compute H6 inter-arrival gap bimodal distribution, session break sensitivity curve, and session CV scatter.
 
@@ -381,13 +396,19 @@ def compute_h6_sessionization_metrics(
     """
     gap_df = query_full_frame(snapshot, gap_sql)
 
+    sample_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
+
     tau_sql = f"""
         WITH sample_w AS (
             SELECT wallet_address, wallet_class, cv_delta_t_all
             FROM wallet_features
             WHERE wallet_class IN ('illicit', 'licit')
               AND total_tx_count >= 5
-            QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}
+            {sample_filter}
         ),
         ordered_tx AS (
             SELECT
@@ -439,6 +460,11 @@ def compute_h6_sessionization_metrics(
     """
     sens_df = query_full_frame(snapshot, tau_sql)
 
+    scatter_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
     scatter_sql = f"""
         WITH sample_w AS (
             SELECT wallet_address, wallet_class, cv_delta_t_all
@@ -446,7 +472,7 @@ def compute_h6_sessionization_metrics(
             WHERE wallet_class IN ('illicit', 'licit')
               AND total_tx_count >= 5
               AND cv_delta_t_all IS NOT NULL
-            QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}
+            {scatter_filter}
         ),
         ordered_tx AS (
             SELECT
@@ -482,7 +508,7 @@ def compute_h6_sessionization_metrics(
         FROM session_cvs
         GROUP BY wallet_address, wallet_class, lifetime_cv
     """
-    scatter_df = query_full_frame(snapshot, scatter_sql)
+    scatter_df = _query_mode_frame(snapshot, scatter_sql, mode=mode)
     return gap_df, sens_df, scatter_df
 
 
@@ -490,6 +516,7 @@ def compute_h3_rolling_window_metrics(
     snapshot: TransformedSnapshot,
     *,
     sample_wallets_per_cohort: int = 1500,
+    mode: str = "capped",
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Compute H3 degree velocity, smurfing motif trigger counts, and real peeling hub event timeline.
 
@@ -506,6 +533,11 @@ def compute_h3_rolling_window_metrics(
         ["from_address", "to_address", "token_symbol", "amount", "block_timestamp", "is_valid_for_features"],
     )
 
+    deg_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
     deg_sql = f"""
         WITH sample_w AS (
             SELECT wallet_address, wallet_class, out_degree_usdt as lifetime_degree, amount_cv_usdt as lifetime_amount_cv
@@ -513,7 +545,7 @@ def compute_h3_rolling_window_metrics(
             WHERE wallet_class IN ('illicit', 'licit')
               AND elig_h3 = TRUE
               AND out_degree_usdt >= 2
-            QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}
+            {deg_filter}
         ),
         usdt_tx AS (
             SELECT
@@ -555,7 +587,7 @@ def compute_h3_rolling_window_metrics(
         FROM windows
         GROUP BY wallet_address, wallet_class, lifetime_degree, lifetime_amount_cv
     """
-    deg_df = query_full_frame(snapshot, deg_sql)
+    deg_df = _query_mode_frame(snapshot, deg_sql, mode=mode)
 
     motif_sql = """
         SELECT

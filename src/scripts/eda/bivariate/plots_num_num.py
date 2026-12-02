@@ -8,13 +8,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
-from scipy.stats import pearsonr, spearmanr
 
 from src.scripts.config import COHORT_ORDER, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     WalletSample,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
+    weighted_corr_matrix,
+    weighted_ols,
+    weighted_pearsonr,
+    weighted_spearmanr,
 )
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
@@ -33,6 +36,7 @@ def plot_bivariate_num_num_relationships(
     snapshot: TransformedSnapshot,
     *,
     sample: WalletSample | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 12_000,
     out_path: Path | None = None,
@@ -44,15 +48,17 @@ def plot_bivariate_num_num_relationships(
     wallet_sample = (
         sample
         if sample is not None
-        else sample_wallets_stratified(
+        else sample_wallets_for_mode(
             snapshot,
             cols_needed,
+            mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
             illicit_census=True,
         )
     )
     frame = wallet_sample.wallets.copy()
+    frame["_weight"] = wallet_sample.row_weights(frame)
     frame["log1p_trx_tx_count"] = np.log1p(pd.to_numeric(frame["trx_tx_count"], errors="coerce").clip(lower=0))
     frame["log1p_out_degree_usdt"] = np.log1p(pd.to_numeric(frame["out_degree_usdt"], errors="coerce").clip(lower=0))
 
@@ -87,7 +93,7 @@ def plot_bivariate_num_num_relationships(
     rng = np.random.default_rng(seed)
 
     for axis, x_col, y_col, title, guides in scatter_specs:
-        valid = frame[["wallet_class", x_col, y_col]].dropna()
+        valid = frame[["wallet_class", "_weight", x_col, y_col]].dropna()
         for cohort in reversed(COHORT_ORDER):
             csub = valid[valid["wallet_class"] == cohort]
             if csub.empty:
@@ -107,11 +113,12 @@ def plot_bivariate_num_num_relationships(
             )
 
         if len(valid) >= 3 and valid[x_col].std() > 0 and valid[y_col].std() > 0:
-            r_val, _ = pearsonr(valid[x_col], valid[y_col])
-            rho_val, _ = spearmanr(valid[x_col], valid[y_col])
-            slope, intercept = np.polyfit(valid[x_col], valid[y_col], 1)
+            w_arr = valid["_weight"].to_numpy(dtype=float)
+            r_val = weighted_pearsonr(valid[x_col], valid[y_col], w_arr)
+            rho_val = weighted_spearmanr(valid[x_col], valid[y_col], w_arr)
+            slope, intercept = weighted_ols(valid[x_col], valid[y_col], w_arr)
             x_line = np.linspace(float(valid[x_col].min()), float(valid[x_col].max()), 100)
-            axis.plot(x_line, slope * x_line + intercept, color=INK_PRIMARY, linewidth=1.4, linestyle="--", label=f"OLS (r={r_val:+.2f})")
+            axis.plot(x_line, slope * x_line + intercept, color=INK_PRIMARY, linewidth=1.4, linestyle="--", label=f"WLS (r={r_val:+.2f})")
         else:
             r_val, rho_val = float("nan"), float("nan")
 
@@ -150,7 +157,7 @@ def plot_bivariate_num_num_relationships(
     # Panel D: Diverging Pearson correlation heatmap across core H2/H4/H6 features
     ax3 = axes_flat[3]
     corr_cols = list(BIVARIATE_CORE_FEATURES)
-    corr_mat = frame[corr_cols].corr(method="pearson").fillna(0.0)
+    corr_mat = weighted_corr_matrix(frame, corr_cols, frame["_weight"])
     im = ax3.imshow(corr_mat.to_numpy(), cmap=DELTA_CMAP, vmin=-1.0, vmax=1.0, aspect="auto")
     short_names = [col.replace("log1p_", "log:") for col in corr_cols]
     for i in range(len(corr_cols)):

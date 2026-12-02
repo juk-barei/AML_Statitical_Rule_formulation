@@ -67,19 +67,23 @@ class TestEdaMultivariate(unittest.TestCase):
             root = Path(tmp)
             snap_dir = _write_synthetic_multivariate_snapshot(root / "load")
             out_base = root / "eda"
-            result = run_multivariate_eda(
-                snapshot_dir=snap_dir,
-                output_base_dir=out_base,
-                seed=42,
-                max_per_cohort=25,
-                verbose=False,
-            )
-            self.assertEqual(len(result["generated"]), 2)
-            for item in result["generated"]:
-                self.assertTrue((out_base / "multivariate" / item["figure"]).exists())
-                self.assertTrue((out_base / "multivariate" / item["table"]).exists())
-            manifest = json.loads((out_base / "multivariate" / "manifest.json").read_text(encoding="utf-8"))
-            self.assertTrue(manifest["exploratory_only"])
+            for run_mode in ("capped", "full"):
+                result = run_multivariate_eda(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_base,
+                    mode=run_mode,
+                    seed=42,
+                    max_per_cohort=25,
+                    verbose=False,
+                )
+                self.assertEqual(result["mode"], run_mode)
+                self.assertEqual(len(result["generated"]), 2)
+                for item in result["generated"]:
+                    self.assertTrue((out_base / "multivariate" / run_mode / item["figure"]).exists())
+                    self.assertTrue((out_base / "multivariate" / run_mode / item["table"]).exists())
+                manifest = json.loads((out_base / "multivariate" / run_mode / "manifest.json").read_text(encoding="utf-8"))
+                self.assertTrue(manifest["exploratory_only"])
+                self.assertEqual(manifest["mode"], run_mode)
 
 
 if __name__ == "__main__":

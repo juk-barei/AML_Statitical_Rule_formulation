@@ -49,7 +49,7 @@ def run_h4_pipeline(
     sampler: Sampler | None = None,
     out_dir: Path | None = None,
     seed: int = 42,
-    n_boot: int = 300,
+    n_boot: int = 1_000,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Execute Steps 4–8 proportion/hurdle & no-dust sensitivity tests for H4.
@@ -147,7 +147,7 @@ def run_h4_pipeline(
         subtitle="Proportion/Fisher path only (continuous mean ANOVA skipped due to 75–99% exact zeros).",
         stage=snapshot.stage,
         snapshot_at=snapshot.snapshot_id,
-        denominator_text=f"Baseline elig_h4: illicit={prop_rows[0]['n_a']:,}, licit={prop_rows[0]['n_b']:,}",
+        denominator_text=f"Mode: {sampler.name} | Baseline elig_h4: illicit={prop_rows[0]['n_a']:,}, licit={prop_rows[0]['n_b']:,}",
         is_partial=snapshot.is_partial,
         top=0.84,
         bottom=0.14,
@@ -204,7 +204,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--snapshot-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
     add_sampler_args(parser)
-    parser.add_argument("--n-boot", type=int, default=300)
+    parser.add_argument("--n-boot", type=int, default=1_000)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args(argv)
 
