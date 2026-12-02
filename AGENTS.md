@@ -168,7 +168,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Load managed PostgreSQL `wallet_serving` table (`load/main.py --target serving`) and archive/drop the local `transform` schema when audits finish.
+- Load managed PostgreSQL `wallet_serving` table (planned `load/main.py --target serving`; `load/main.py` currently exports `--format parquet|csv` only) and archive/drop the local `transform` schema when audits finish.
 - Proceed to Statistical Learning (`src/scripts/statistical_learning/`) using train-fold-only scalers and redesigned features from `docs/context/final_report.md`.
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in src/scripts/, outputs/, and tasks/. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
