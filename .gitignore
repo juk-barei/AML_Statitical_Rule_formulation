@@ -14,3 +14,4 @@ outputs/etl/load
 outputs/hypothesis_testing/after_resampling/shared/*.parquet
 **/archive/
 tasks/
+docs/ask_teacher.md
