@@ -56,6 +56,7 @@ def _query_balance_stats(
     *,
     seed: int = 42,
     capped_licit_n: int = 20_000,
+    min_tx_count: int = 0,
 ) -> pd.DataFrame:
     """Compute per-stratum and overall balance stats via DuckDB."""
     con = duckdb.connect()
@@ -101,6 +102,7 @@ def _query_balance_stats(
             FROM read_parquet('{wf}') w
             LEFT JOIN wallet_era e USING (wallet_address)
             WHERE w.wallet_class IN ('illicit', 'licit')
+              AND w.total_tx_count >= {int(min_tx_count)}
             """
         )
 
@@ -268,10 +270,11 @@ def write_balance_diagnostics(
     *,
     seed: int = 42,
     ht_root: Path | None = None,
+    min_tx_count: int = 0,
 ) -> dict[str, Path]:
     """Generate ``balance.csv``, ``balance_love.png``, and ``before_after_contrast.csv``."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    bal_df = _query_balance_stats(snapshot, matched_parquet, seed=seed)
+    bal_df = _query_balance_stats(snapshot, matched_parquet, seed=seed, min_tx_count=min_tx_count)
     bal_path = out_dir / BALANCE_CSV
     bal_df.to_csv(bal_path, index=False)
 
