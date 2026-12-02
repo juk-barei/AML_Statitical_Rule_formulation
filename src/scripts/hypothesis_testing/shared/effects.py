@@ -68,7 +68,7 @@ def cliffs_delta(
     x: np.ndarray,
     y: np.ndarray,
     *,
-    n_boot: int = 300,
+    n_boot: int = 1_000,
     boot_cap: int = 10_000,
     seed: int = 42,
 ) -> dict[str, Any]:

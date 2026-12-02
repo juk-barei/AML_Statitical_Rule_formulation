@@ -32,6 +32,7 @@ from src.scripts.hypothesis_testing.shared.sampling import (
     arm_values,
     capped_sampler,
     ensure_same_snapshot,
+    full_sampler,
     resolve_sampler_output_dir,
 )
 
@@ -58,5 +59,6 @@ __all__ = [
     "arm_values",
     "capped_sampler",
     "ensure_same_snapshot",
+    "full_sampler",
     "resolve_sampler_output_dir",
 ]

@@ -10,9 +10,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from src.scripts.hypothesis_testing.shared.sampling import Sampler, capped_sampler
+from src.scripts.hypothesis_testing.shared.sampling import (
+    Sampler,
+    capped_sampler,
+    full_sampler,
+)
 
-SAMPLER_NAMES: tuple[str, ...] = ("capped", "matched")
+SAMPLER_NAMES: tuple[str, ...] = ("capped", "full", "matched")
 
 
 def add_sampler_args(parser: argparse.ArgumentParser) -> None:
@@ -31,6 +35,8 @@ def sampler_from_args(args: argparse.Namespace) -> Sampler:
     """Build the ``Sampler`` named by ``args.sampler``."""
     if args.sampler == "capped":
         return capped_sampler(seed=args.seed, max_per_cohort=args.max_per_cohort)
+    if args.sampler == "full":
+        return full_sampler(seed=args.seed)
     if args.sampler == "matched":
         # Lazy import breaks shared <-> resampling cycle while keeping one CLI registry.
         from src.scripts.hypothesis_testing.resampling import (

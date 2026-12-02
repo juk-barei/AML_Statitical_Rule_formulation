@@ -228,6 +228,7 @@ def plot_assumption_diagnostics(
     variance_df: pd.DataFrame,
     out_path: Path | None = None,
     seed: int = 42,
+    sampler_label: str = "capped",
     verbose: bool = True,
 ) -> tuple[Figure, np.ndarray, pd.DataFrame]:
     """Plot Step 4 Q-Q residual check (illicit vs licit) and per-arm SD / Levene panel."""
@@ -297,7 +298,7 @@ def plot_assumption_diagnostics(
         subtitle="Evaluates normality (Q–Q, Shapiro–Wilk) and homoscedasticity (Brown–Forsythe) prior to omnibus testing.",
         stage=snapshot.stage,
         snapshot_at=snapshot.snapshot_id,
-        denominator_text=f"Arms checked: {', '.join(normality_df['wallet_class'].astype(str))}",
+        denominator_text=f"Mode: {sampler_label} | Arms checked: {', '.join(normality_df['wallet_class'].astype(str))}",
         is_partial=snapshot.is_partial,
         top=0.84,
         bottom=0.14,

@@ -99,7 +99,7 @@ def seed_cluster_bootstrap_diff(
     cluster_col: str = "primary_seed_address",
     reference_label: str = "illicit",
     clustered_label: str = "suspicious",
-    n_boot: int = 400,
+    n_boot: int = 1_000,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Cluster-bootstrap mean difference ``mean(reference) - mean(clustered)`` resampling seeds."""
