@@ -124,18 +124,21 @@ class TestEdaUnivariate(unittest.TestCase):
             self.assertEqual(int(hop_rows["count"].sum()), 40)
             self.assertAlmostEqual(float(hop_rows["cumulative_share"].iloc[-1]), 1.0, places=6)
 
-            result = run_univariate_eda(
-                snapshot_dir=snap_dir,
-                output_base_dir=out_base,
-                seed=42,
-                max_per_cohort=25,
-                verbose=False,
-            )
-            self.assertEqual(len(result["generated"]), 4)
-            for item in result["generated"]:
-                self.assertTrue((out_base / "univariate" / item["figure"]).exists())
-                self.assertTrue((out_base / "univariate" / item["table"]).exists())
-            self.assertTrue((out_base / "univariate" / "manifest.json").exists())
+            for run_mode in ("capped", "full"):
+                result = run_univariate_eda(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_base,
+                    mode=run_mode,
+                    seed=42,
+                    max_per_cohort=25,
+                    verbose=False,
+                )
+                self.assertEqual(result["mode"], run_mode)
+                self.assertEqual(len(result["generated"]), 4)
+                for item in result["generated"]:
+                    self.assertTrue((out_base / "univariate" / run_mode / item["figure"]).exists())
+                    self.assertTrue((out_base / "univariate" / run_mode / item["table"]).exists())
+                self.assertTrue((out_base / "univariate" / run_mode / "manifest.json").exists())
 
 
 if __name__ == "__main__":
