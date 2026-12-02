@@ -153,6 +153,64 @@ class TestStatisticalLearning(unittest.TestCase):
             )
             self.assertEqual(rc, 0)
 
+    def test_group_cv_gbdt_rule_based_and_stratified_eval(self) -> None:
+        from src.scripts.statistical_learning.ml.model import (
+            WeightedGBDT,
+            check_suspicious_monotonicity,
+            compute_stratified_metrics,
+            out_of_fold_platt_calibrate,
+            outer_holdout_split,
+        )
+        from src.scripts.statistical_learning.rule_based import RuleBasedScorer, evaluate_rule_based
+        from src.scripts.statistical_learning.shared.preprocessing import (
+            stratified_group_kfold_indices,
+            temporal_era_split,
+        )
+
+        rng = np.random.default_rng(7)
+        n = 120
+        seeds = np.repeat([f"seed_{i}" for i in range(20)], 6)
+        bands = np.tile(["tx_0_1", "tx_2_4", "tx_5_19"], n // 3)
+        y = np.tile([0, 1], n // 2)
+        df = pd.DataFrame(
+            {
+                "wallet_address": [f"w_{i}" for i in range(n)],
+                "primary_seed_address": seeds,
+                "activity_band": bands,
+                "has_usdt": np.ones(n, dtype=int),
+                "first_tx_ts": np.arange(n, dtype=float),
+                "burst_ratio_usdt": np.where(y == 1, 0.8, 0.1) + rng.normal(0, 0.05, n),
+                "jaccard_index": np.where(y == 1, 0.3, 0.0),
+                "log1p_cv_delta_t_all": np.where(y == 1, 1.5, 0.2),
+            }
+        )
+        folds = stratified_group_kfold_indices(df, y, k_folds=4, seed=42)
+        for s in np.unique(seeds):
+            self.assertEqual(len(np.unique(folds[seeds == s])), 1)
+
+        t_split = temporal_era_split(df)
+        self.assertIsNotNone(t_split)
+
+        dev_mask, holdout_mask = outer_holdout_split(seeds, holdout_frac=0.2, seed=42)
+        self.assertTrue(np.any(dev_mask) and np.any(holdout_mask))
+        self.assertEqual(len(set(seeds[dev_mask]) & set(seeds[holdout_mask])), 0)
+
+        X = df[["burst_ratio_usdt", "jaccard_index", "log1p_cv_delta_t_all"]].to_numpy()
+        gbdt = WeightedGBDT(n_estimators=15, learning_rate=0.2).fit(X[dev_mask], y[dev_mask])
+        probs = gbdt.predict_proba(X)
+        cal = out_of_fold_platt_calibrate(probs, y, folds)
+        strat = compute_stratified_metrics(y, cal, bands)
+        self.assertIn("overall", strat)
+        self.assertGreater(strat["overall"]["roc_auc"], 0.85)
+
+        rb = evaluate_rule_based(df, y, scorer=RuleBasedScorer())
+        self.assertGreater(rb["overall"]["roc_auc"], 0.85)
+
+        hops = np.array([1, 2, 3, 4, 5] * 4, dtype=float)
+        hop_scores = 1.0 - 0.15 * hops
+        mono = check_suspicious_monotonicity(hop_scores, hops)
+        self.assertEqual(mono["is_monotone_nonincreasing"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
