@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import duckdb
 import pandas as pd
 
@@ -110,9 +111,12 @@ class TransformedSnapshot:
         return tuple(validated)
 
 
+VALID_RUN_MODES: tuple[str, ...] = ("capped", "full")
+
+
 @dataclass(frozen=True)
 class WalletSample:
-    """Bounded deterministic wallet-stratified sample plus exact full-frame weights."""
+    """Bounded deterministic wallet-stratified sample (or full-frame census) plus exact weights."""
 
     wallets: pd.DataFrame
     snapshot_id: str
@@ -124,6 +128,7 @@ class WalletSample:
     sample_counts_by_stratum: Mapping[str, int]
     sampling_weights_by_stratum: Mapping[str, float]
     where_sql: str | None = None
+    mode: str = "capped"
 
     @property
     def full_total(self) -> int:
@@ -133,12 +138,25 @@ class WalletSample:
     def sample_total(self) -> int:
         return sum(self.sample_counts_by_stratum.values())
 
+    def row_weights(self, frame: pd.DataFrame | None = None) -> np.ndarray:
+        """Return per-row Horvitz-Thompson inverse-probability weights (N_h / n_h)."""
+        target = self.wallets if frame is None else frame
+        if target.empty:
+            return np.empty(0, dtype=float)
+        return (
+            target[self.strata_column]
+            .map(lambda c: float(self.sampling_weights_by_stratum.get(str(c), 1.0)))
+            .to_numpy(dtype=float)
+        )
+
     def provenance_text(self) -> str:
         """Format reproducible sampling provenance for figure footers and captions."""
+        if self.mode == "full" or (self.sample_total == self.full_total and self.max_per_stratum == 0):
+            return f"Mode: full | Full-frame: {self.sample_total:,} / {self.full_total:,} wallets (100% census)"
         census_note = "illicit=census" if self.illicit_census else f"cap={self.max_per_stratum:,}/arm"
         return (
-            f"Sample: {self.sample_total:,} / {self.full_total:,} wallets "
-            f"(seed={self.seed}, strata={self.strata_column}, {census_note})"
+            f"Mode: capped | Sample: {self.sample_total:,} / {self.full_total:,} wallets "
+            f"(seed={self.seed}, strata={self.strata_column}, {census_note}, HT-weighted)"
         )
 
 
@@ -402,4 +420,221 @@ def sample_wallets_stratified(
         sample_counts_by_stratum=sample_counts,
         sampling_weights_by_stratum=sampling_weights,
         where_sql=where_sql,
+        mode="capped",
     )
+
+
+def load_wallets_full_frame(
+    snapshot: TransformedSnapshot,
+    columns: Sequence[str],
+    *,
+    where_sql: str | None = None,
+    cohorts: Sequence[str] = COHORT_ORDER,
+    table_name: str = "wallet_features",
+    threads: int | None = None,
+) -> WalletSample:
+    """Load all matching wallets (no row cap) for 23 GB RAM full-frame execution."""
+    invalid_cohorts = [cohort for cohort in cohorts if cohort not in COHORT_ORDER]
+    if invalid_cohorts:
+        raise ValueError(
+            f"Unknown wallet_class cohorts {invalid_cohorts}. Choose from {COHORT_ORDER}."
+        )
+    requested_cohorts = tuple(dict.fromkeys(cohorts))
+    if not requested_cohorts:
+        raise ValueError("cohorts must be non-empty.")
+
+    requested_columns = list(columns)
+    for required_col in ("wallet_address", "wallet_class"):
+        if required_col not in requested_columns:
+            requested_columns.insert(0, required_col)
+    validated_columns = snapshot.validate_columns(table_name, requested_columns)
+
+    cohort_literals = ", ".join(f"'{cohort}'" for cohort in requested_cohorts)
+    filter_clauses = [f"wallet_class IN ({cohort_literals})"]
+    if where_sql and where_sql.strip():
+        filter_clauses.append(f"({where_sql.strip()})")
+    combined_where = " AND ".join(filter_clauses)
+
+    select_list = ", ".join(validated_columns)
+    conn = open_snapshot_duckdb(snapshot, threads=threads)
+    try:
+        full_frame = conn.execute(
+            f"""
+            SELECT {select_list}
+            FROM {table_name}
+            WHERE {combined_where}
+            ORDER BY wallet_class, wallet_address
+            """
+        ).fetch_df()
+    finally:
+        conn.close()
+
+    counts: dict[str, int] = {cohort: 0 for cohort in requested_cohorts}
+    if not full_frame.empty:
+        observed = full_frame["wallet_class"].value_counts()
+        for cohort in requested_cohorts:
+            counts[cohort] = int(observed.get(cohort, 0))
+    weights: dict[str, float] = {cohort: (1.0 if counts[cohort] > 0 else 0.0) for cohort in requested_cohorts}
+
+    return WalletSample(
+        wallets=full_frame,
+        snapshot_id=snapshot.snapshot_id,
+        seed=0,
+        strata_column="wallet_class",
+        illicit_census=True,
+        max_per_stratum=0,
+        full_counts_by_stratum=counts,
+        sample_counts_by_stratum=counts,
+        sampling_weights_by_stratum=weights,
+        where_sql=where_sql,
+        mode="full",
+    )
+
+
+def sample_wallets_for_mode(
+    snapshot: TransformedSnapshot,
+    columns: Sequence[str],
+    *,
+    mode: str = "capped",
+    seed: int = 42,
+    max_per_cohort: int = 15_000,
+    illicit_census: bool = True,
+    where_sql: str | None = None,
+    cohorts: Sequence[str] = COHORT_ORDER,
+    table_name: str = "wallet_features",
+    threads: int | None = None,
+) -> WalletSample:
+    """Dispatch between ``capped`` (HT-weighted stratified sample) and ``full`` (census)."""
+    if mode not in VALID_RUN_MODES:
+        raise ValueError(f"mode must be one of {VALID_RUN_MODES}, got {mode!r}")
+    if mode == "full":
+        return load_wallets_full_frame(
+            snapshot,
+            columns,
+            where_sql=where_sql,
+            cohorts=cohorts,
+            table_name=table_name,
+            threads=threads,
+        )
+    return sample_wallets_stratified(
+        snapshot,
+        columns,
+        seed=seed,
+        max_per_cohort=max_per_cohort,
+        illicit_census=illicit_census,
+        where_sql=where_sql,
+        cohorts=cohorts,
+        table_name=table_name,
+        threads=threads,
+    )
+
+
+def _clean_weighted_pair(
+    x: Sequence[float] | np.ndarray | pd.Series,
+    y: Sequence[float] | np.ndarray | pd.Series,
+    weights: Sequence[float] | np.ndarray | pd.Series | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    x_arr = np.asarray(x, dtype=float)
+    y_arr = np.asarray(y, dtype=float)
+    w_arr = np.ones_like(x_arr, dtype=float) if weights is None else np.asarray(weights, dtype=float)
+    mask = np.isfinite(x_arr) & np.isfinite(y_arr) & np.isfinite(w_arr) & (w_arr > 0)
+    return x_arr[mask], y_arr[mask], w_arr[mask]
+
+
+def weighted_pearsonr(
+    x: Sequence[float] | np.ndarray | pd.Series,
+    y: Sequence[float] | np.ndarray | pd.Series,
+    weights: Sequence[float] | np.ndarray | pd.Series | None = None,
+) -> float:
+    """Compute Horvitz-Thompson survey-weighted Pearson correlation."""
+    xv, yv, wv = _clean_weighted_pair(x, y, weights)
+    if xv.size < 3:
+        return float("nan")
+    w_sum = float(np.sum(wv))
+    if w_sum <= 0:
+        return float("nan")
+    mx = float(np.sum(wv * xv) / w_sum)
+    my = float(np.sum(wv * yv) / w_sum)
+    dx = xv - mx
+    dy = yv - my
+    vx = float(np.sum(wv * dx * dx))
+    vy = float(np.sum(wv * dy * dy))
+    if vx <= 1e-18 or vy <= 1e-18:
+        return float("nan")
+    return float(np.clip(np.sum(wv * dx * dy) / np.sqrt(vx * vy), -1.0, 1.0))
+
+
+def _weighted_midranks(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Compute survey-weighted fractional midranks for Spearman correlation."""
+    order = np.argsort(values, kind="mergesort")
+    sorted_vals = values[order]
+    sorted_w = weights[order]
+    ranks_sorted = np.empty_like(sorted_vals, dtype=float)
+    cum_w = 0.0
+    n = sorted_vals.size
+    i = 0
+    while i < n:
+        j = i + 1
+        while j < n and sorted_vals[j] == sorted_vals[i]:
+            j += 1
+        tie_w = float(np.sum(sorted_w[i:j]))
+        mid_rank = cum_w + 0.5 * tie_w
+        ranks_sorted[i:j] = mid_rank
+        cum_w += tie_w
+        i = j
+    out = np.empty_like(ranks_sorted)
+    out[order] = ranks_sorted
+    return out
+
+
+def weighted_spearmanr(
+    x: Sequence[float] | np.ndarray | pd.Series,
+    y: Sequence[float] | np.ndarray | pd.Series,
+    weights: Sequence[float] | np.ndarray | pd.Series | None = None,
+) -> float:
+    """Compute Horvitz-Thompson survey-weighted Spearman rank correlation."""
+    xv, yv, wv = _clean_weighted_pair(x, y, weights)
+    if xv.size < 3:
+        return float("nan")
+    rx = _weighted_midranks(xv, wv)
+    ry = _weighted_midranks(yv, wv)
+    return weighted_pearsonr(rx, ry, wv)
+
+
+def weighted_ols(
+    x: Sequence[float] | np.ndarray | pd.Series,
+    y: Sequence[float] | np.ndarray | pd.Series,
+    weights: Sequence[float] | np.ndarray | pd.Series | None = None,
+) -> tuple[float, float]:
+    """Compute survey-weighted OLS (slope, intercept)."""
+    xv, yv, wv = _clean_weighted_pair(x, y, weights)
+    if xv.size < 2:
+        return float("nan"), float("nan")
+    w_sum = float(np.sum(wv))
+    mx = float(np.sum(wv * xv) / w_sum)
+    my = float(np.sum(wv * yv) / w_sum)
+    dx = xv - mx
+    denom = float(np.sum(wv * dx * dx))
+    if denom <= 1e-18:
+        return 0.0, my
+    slope = float(np.sum(wv * dx * (yv - my)) / denom)
+    intercept = float(my - slope * mx)
+    return slope, intercept
+
+
+def weighted_corr_matrix(
+    frame: pd.DataFrame,
+    columns: Sequence[str],
+    weights: Sequence[float] | np.ndarray | pd.Series | None = None,
+) -> pd.DataFrame:
+    """Compute pairwise survey-weighted Pearson correlation matrix."""
+    cols = list(columns)
+    mat = np.eye(len(cols), dtype=float)
+    w_arr = None if weights is None else np.asarray(weights, dtype=float)
+    for i in range(len(cols)):
+        for j in range(i + 1, len(cols)):
+            r_val = weighted_pearsonr(frame[cols[i]], frame[cols[j]], w_arr)
+            val = 0.0 if np.isnan(r_val) else float(r_val)
+            mat[i, j] = val
+            mat[j, i] = val
+    return pd.DataFrame(mat, index=cols, columns=cols)
