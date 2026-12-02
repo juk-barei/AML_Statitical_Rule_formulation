@@ -13,7 +13,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from src.scripts.eda._shared.snapshot_io import VALID_RUN_MODES
+from src.scripts.eda._shared.snapshot_io import (
+    VALID_RUN_MODES,
+    load_transformed_snapshot,
+)
 from src.scripts.eda.additional.main import run_additional_eda
 from src.scripts.eda.bivariate.main import run_bivariate_eda
 from src.scripts.eda.multivariate.main import run_multivariate_eda
@@ -89,18 +92,19 @@ def run_pipeline(
         }
 
     if "ht" in selected:
+        ht_snapshot = load_transformed_snapshot(snapshot_dir)
         before_sampler = full_sampler(seed=seed) if mode == "full" else capped_sampler(seed=seed)
         ht_before_dir = (ht_out / "before_resampling" / mode) if ht_out is not None else None
         ht_results: dict[str, Any] = {
             "before_resampling": {
                 "h2": run_h2_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=before_sampler, out_dir=ht_before_dir / "h2" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=before_sampler, out_dir=ht_before_dir / "h2" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
                 "h4": run_h4_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=before_sampler, out_dir=ht_before_dir / "h4" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=before_sampler, out_dir=ht_before_dir / "h4" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
                 "h6": run_h6_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=before_sampler, out_dir=ht_before_dir / "h6" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=before_sampler, out_dir=ht_before_dir / "h6" if ht_before_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
             }
         }
@@ -109,13 +113,13 @@ def run_pipeline(
             ht_after_dir = (ht_out / "after_resampling") if ht_out is not None else None
             ht_results["after_resampling"] = {
                 "h2": run_h2_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
                 "h4": run_h4_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
                 "h6": run_h6_pipeline(
-                    snapshot_dir=snapshot_dir, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
                 ),
             }
         results["stages"]["ht"] = ht_results
