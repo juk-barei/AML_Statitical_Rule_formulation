@@ -38,22 +38,21 @@ Run everything from the repo root (`data_analysis`).
    - **Transformed Parquet snapshot** (`phase1_transformed_*` folder) -> `outputs/etl/load/`
    - **Resampled cohort export** (`shared/` folder containing `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv`) -> `outputs/hypothesis_testing/after_resampling/shared/`
 
-   If you received `.zip` archives, unpack them into those directories:
-
+   **Linux / macOS:**
+   Given you download the folder and got zip format downloaded to your laptop:
    ```bash
    mkdir -p outputs/etl/load outputs/hypothesis_testing/after_resampling/shared
    unzip -q path/to/phase1_transformed_snapshot.zip -d outputs/etl/load/
    unzip -q path/to/after_resampling_shared.zip -d outputs/hypothesis_testing/after_resampling/shared/
    ```
+   **Windows (PowerShell):**
+   Given you download the folder and got zip format downloaded to your laptop:
 
-   Or, if you already have the extracted folders, move them into place:
-
-   ```bash
-   mkdir -p outputs/etl/load outputs/hypothesis_testing/after_resampling
-   mv path/to/phase1_transformed_* outputs/etl/load/
-   mv path/to/shared outputs/hypothesis_testing/after_resampling/shared
+   ```powershell
+   New-Item -ItemType Directory -Force -Path outputs/etl/load, outputs/hypothesis_testing/after_resampling/shared | Out-Null
+   Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
+   Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
    ```
-
 4. Run the unified pipeline from `main.py` (outputs are gitignored and regenerated under `outputs/`):
 
    ```bash
