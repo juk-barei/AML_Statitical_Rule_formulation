@@ -1,9 +1,9 @@
 # Data and Statistical Analysis for Rule formulation for AML in Crypto
 <!-- Last updated: 2026-12-02 | Edit count: 4 -->
+## Description
+Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
 
 > **Contributors & AI Agents:** Read [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) before making changes.
-
-Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
 
 ## Prerequisites
 
@@ -28,10 +28,6 @@ Run everything from the repo root (`data_analysis`).
    uv pip install -e .
    ```
 
-   This registers `src` as an importable package in `.venv`, so modules run as
-   `python -m src.scripts...` from any working directory. The layout relies on
-   `src/__init__.py` and `src/scripts/__init__.py`; do not rename or delete them.
-
 3. Place the author-provided data folders into the default directories the
    pipeline reads from (no online DB or ETL run required):
 
@@ -53,7 +49,7 @@ Run everything from the repo root (`data_analysis`).
    Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
    Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
    ```
-4. Run the unified pipeline from `main.py` (outputs are gitignored and regenerated under `outputs/`):
+4. Run the unified pipeline from `main.py`
 
    ```bash
    # Start from EDA (no ETL) -> Hypothesis Testing (before & after resampling) -> Statistical Learning
@@ -61,13 +57,13 @@ Run everything from the repo root (`data_analysis`).
    # 1.1. Default (if available compute is limited):
    python main.py --mode capped
 
-   # 1.2. Full-frame (for high compute (16 GB RAM+), keeps 2D CEM for after_resampling):
+   # 1.2. Full-frame (for high compute, keeps 2D CEM for after_resampling):
    python main.py --mode full
    ```
 
-   Every stage/module (`src/scripts/eda/*/main.py`, `src/scripts/hypothesis_testing/{h2,h4,h6}/main.py`, `src/scripts/statistical_learning/main.py`) also remains runnable standalone with `--mode` / `--sampler`.
-
-   > **Running from the online DB / ETL?** If you are on the DEP team or reviewing the full stack from scratch, follow [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).
+## DEP, WA, or reviewer setup.
+- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).
+- **For WA team**: use [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md).
 
 ## Into development of this project? Start here:
 - [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md): organization of this project.
