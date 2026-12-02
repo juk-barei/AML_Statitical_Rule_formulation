@@ -1,7 +1,7 @@
-# Statistical Learning — Architecture, Reasoning, and Implementation Plan
-<!-- Created: 2026-12-02 | Last updated: 2026-12-02 | Edit count: 1 -->
+# Statistical Learning — Two-Track Architecture (Phase 1 Rule-Based & Phase 2 ML) and Math Audit
+<!-- Created: 2026-12-02 | Last updated: 2026-12-02 | Edit count: 2 -->
 
-- **Scope:** End-to-end statistical learning design for Phase-2 TRON AML wallet classification (`src/scripts/statistical_learning/`), grounded in the `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and blockchain AML literature (*Elliptic2*, Bellei et al., 2024).
+- **Scope:** Two-track statistical learning design (`src/scripts/statistical_learning/`) organized into `shared/` (common splitting, train-fold-only preprocessing, and evaluation), `rule_based/` (**Phase 1:** interpretable, activity-stratified rule formulation & weighted score $R(w)$ for backend/SQL deployment), and `ml/` (**Phase 2:** Tier-1 linear+interaction GLM & Tier-2 GBDT). Grounded in `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and *Elliptic2* (Bellei et al., 2024).
 - **Primary references:**
   - [`train-fold-scaling-and-model-gate.md`](train-fold-scaling-and-model-gate.md)
   - [`docs/context/final_report.md`](../../context/final_report.md)
@@ -89,24 +89,36 @@ ETL (`wallet_features.parquet`) already ships stateless `log1p_*` columns (`log1
 
 ---
 
-## 4. Two-Tier Model Progression (`models/`)
+## 4. Two-Track Progression (`rule_based/` vs. `ml/`)
 
-We intentionally pair an **interpretable parametric baseline** with a **non-linear tree benchmark** (ISLR Ch. 4, 7, 8) rather than jumping straight to black-box models:
+We separate **Phase 1 (Rule-Based Formulation)** from **Phase 2 (Machine Learning)** while evaluating both on the **exact same `shared/` CV folds** and true `1:304` population prior:
 
-### Tier 1: Interpretable Baseline — Regularized Logistic Regression (L1/L2 ElasticNet)
-- **Why:**
-  1. Produces a closed-form log-odds equation $\text{logit}(P(\text{illicit})) = \beta_0 + \sum \beta_j x_j$, directly auditing which hypothesis (`H1`–`H6`) drives risk and with what sign.
-  2. Regularization (`C` tuned inside inner CV) handles collinearity among `total_tx_count`, `usdt_volume`, and `in_degree_usdt`.
-  3. Maps naturally to the capstone's weighted score $S(A) = \sum w_i S_i$ (`overall_flow.md:50-60`).
-- **Required structure:** Must include `activity_band` interactions for `log1p_tx_lifetime_days` and `log1p_cv_delta_t_all` plus the `has_gas_overlap` hurdle indicator; otherwise `H6`'s sign flip cancels out.
+### 4.1 Track 1 — Phase 1: Rule-Based Formulation (`rule_based/`)
+Naive global binary rules (`S2`, `S4`, `S6`) returned `contradict` because `83.2%` of `licit` wallets are `0–1` tx dust and cadence flips sign across activity bands. A mathematically valid Phase-1 rule system requires:
+1. **Dust / Eligibility Gate:** Condition rules on `total_tx_count >= 2` (or `>= 5` for burst/cadence) and `has_usdt` so retail dust never triggers hub rules.
+2. **Activity-Stratified & Hurdle Sub-Rules ($S_i \in [0, 1]$ or $\{0, 1\}$):**
+   - `H1`: `elig_h1 AND min_passthrough_sec_usdt <= τ_1`
+   - `H2`: `elig_h2_ge5 AND tx_lifetime_days <= τ_{2,band} AND burst_ratio_usdt >= τ_{2b}` (band-conditioned)
+   - `H4`: `elig_h4 AND jaccard_index > 0` (hurdle indicator; `P(J > 0)` is 2.5× higher in `illicit`, whereas `>= 0.50` is diluted by hub degree)
+   - `H6`: `elig_h6_all` conditioned on `activity_band` (elevated CV in `tx_5_19`, depressed/robotic CV in `tx_100_plus`; Phase-2 intra-session CV `τ = 1h`).
+3. **Train-Fold-Only Calibration & Threshold Selection:** Fit rule weights $w_i \in [0, 3]$ (non-negative constrained logistic regression or $F_\beta$ sweep) **inside training folds only**—never tune thresholds on the full `9.88M` frame (threshold leakage). Export $R(w) = \min(10, \sum w_i S_i(w))$ and tier cutoffs (`Low / Medium / High`) for O(1) SQL/backend execution.
 
-### Tier 2: Non-Linear Benchmark — `HistGradientBoostingClassifier` / LightGBM
-- **Why:**
-  1. Native support for `NULL` eligibility values without median imputation artifacts.
-  2. Automatically discovers higher-order interactions (e.g., `tx_100_plus × cv_delta_t × has_gas_overlap`) and non-linear thresholds without manual spline specification.
-  3. Quantifies the **interpretability–performance gap**: if Tier 2 beats Tier 1 by `< 0.02` PR-AUC, the interpretable linear/interaction model is preferred for production transparency; if Tier 2 beats Tier 1 substantially, SHAP / partial-dependence inspection tells us which interaction Tier 1 is missing.
+### 4.2 Track 2 — Phase 2: Machine Learning (`ml/`)
+We pair an **interpretable parametric baseline** with a **non-linear tree benchmark** (ISLR Ch. 4, 7, 8):
+
+- **Tier 1 (Interpretable Linear + Interaction GLM):** Regularized Logistic Regression (`WeightedLogisticRegression` / ElasticNet) with `activity_band × log1p_tx_lifetime_days`, `activity_band × log1p_cv_delta_t_all`, and `has_gas_overlap` hurdle. Produces a closed-form log-odds equation $\text{logit}(P(\text{illicit})) = \beta_0 + \sum \beta_j x_j$ directly deployable in the backend without an ML runtime.
+- **Tier 2 (Non-Linear Benchmark — `HistGradientBoostingClassifier` / LightGBM):** Native `NULL` eligibility handling and automatic discovery of higher-order interactions. Quantifies the **interpretability–performance gap** ($\Delta \text{PR-AUC}$) over Phase 1 `rule_based/` and Phase 2 Tier 1.
 
 *(Optional Tier 1.5: Generalized Additive Model / spline logistic regression if smooth non-linear curves per feature are needed while retaining additivity.)*
+
+---
+
+## 4.5 Mathematical Audit of Current Implementation (`ml/` Baseline)
+
+Auditing the initial `WeightedLogisticRegression` baseline (`full` mode: `5,197,541` wallets, `PR-AUC = 0.6184`, `ROC-AUC = 0.9753`, `Recall@1%FPR = 85.73%`, `ECE = 0.00021`) identified **three mathematical gaps** to fix in the next code pass:
+1. **Non-Grouped CV Split:** `_stratified_fold_indices()` splits randomly within class without grouping by `COALESCE(primary_seed_address, wallet_address)`. Seeded `illicit` wallets sharing a crawl seed must be grouped via `StratifiedGroupKFold`.
+2. **Missing Interaction & Hurdle Terms:** Without `activity_band × log1p_cv_delta_t_all` and `has_gas_overlap = (jaccard_index > 0)`, `log1p_cv_delta_t_all` (`+0.052`) and `jaccard_index` (`+0.0079`) are attenuated by opposite-sign strata and 75–99% zero inflation.
+3. **Unweighted `FoldPreprocessor` in `capped` Mode:** In `capped` mode (`17,046` illicit + `50,000` licit, where `licit` has HT weight `~103.6`), `FoldPreprocessor` currently computes quantiles, medians, means, and SDs unweighted—biasing scaling parameters toward `illicit`. Weighted quantiles/moments are required whenever `sample_weight != 1`.
 
 ---
 
@@ -136,12 +148,14 @@ Following `AGENTS.md` (Hedgehog mode: mirror `src/scripts/`, `outputs/`, `docs/d
 ```text
 dev/data_analysis/
 ├── src/scripts/statistical_learning/
-│   ├── split/          # Seed-grouped, 2D-stratified CV splitter + leakage assertions
-│   ├── features/       # Train-fold-only Winsorizer, scalers, hurdle & interaction builders
-│   ├── models/         # Tier-1 LogisticRegression & Tier-2 HistGB/LightGBM runners
-│   └── calibration/    # OOF calibration, PR/FPR sweeps, rule-weight & score export
+│   ├── shared/         # DuckDB loader, StratifiedGroupKFold, weighted FoldPreprocessor, metrics/calibration
+│   ├── rule_based/     # Phase 1: activity-stratified & hurdle rules, calibrated R(w) scorer & SQL/JSON export
+│   ├── ml/             # Phase 2: Tier-1 Linear+Interaction GLM & Tier-2 HistGB/LightGBM runners
+│   └── tests/          # Unit & leakage tests across shared/, rule_based/, and ml/
 ├── outputs/statistical_learning/
-│   └── <experiment_or_hypothesis>/  # design_matrix.json, cv_metrics.csv, calibration.png, manifest.json
+│   ├── shared/         # Shared split manifests / diagnostics
+│   ├── rule_based/     # {capped,full}/ rule thresholds, weights, cv_metrics.csv, manifest.json
+│   └── ml/             # {capped,full}/ cv_metrics.csv, coefficients.csv, pr_and_calibration.png, manifest.json
 ├── docs/dev/statistical_learning/
 │   ├── train-fold-scaling-and-model-gate.md
 │   └── architecture-and-model-plan.md

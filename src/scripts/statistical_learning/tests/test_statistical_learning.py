@@ -10,13 +10,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from src.scripts.statistical_learning.main import main, run_statistical_learning
-from src.scripts.statistical_learning.model import (
+from src.scripts.statistical_learning.ml.main import main, run_statistical_learning
+from src.scripts.statistical_learning.ml.model import (
     WeightedLogisticRegression,
     calibrate_prior_odds,
     compute_pr_and_roc_auc,
 )
-from src.scripts.statistical_learning.preprocessing import (
+from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
     CONTINUOUS_FEATURES,
     ELIGIBILITY_FLAGS,
