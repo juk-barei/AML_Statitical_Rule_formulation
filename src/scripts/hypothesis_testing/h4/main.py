@@ -159,12 +159,16 @@ def run_h4_pipeline(
     p_nd = prop_rows[2]
     p_pos_base = prop_rows[1]
     p_pos_nd = prop_rows[3]
+    zero_shares = 1.0 - (h4_sens["n_pos_baseline"] / h4_sens["n_elig_baseline"].clip(lower=1))
+    zero_min_pct = float(zero_shares.min()) * 100.0
+    zero_max_pct = float(zero_shares.max()) * 100.0
+    verdict = "contradict" if (p_base["risk_diff_a_minus_b"] <= 0 or p_base["p_value_fisher"] >= 0.05) else "support"
     verdict_md = f"""# H4 Verdict — TRX Gas Co-Occurrence (`S4: Jaccard >= 0.50`)
-<!-- Last updated: 2026-11-29 | Edit count: 1 -->
+<!-- Last updated: 2026-12-02 | Edit count: 2 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet` + `clean_transactions.parquet`)
 - **Sample (conditional `jaccard_index > 0`):** sampler `{sampler.name}` → `{sampler.output_stage}`; {pos_sample.provenance_text()}. Baseline/no-dust pass rates and ICC denominators are full-frame.
-- **Test path:** Proportion / hurdle path only (`continuous mean ANOVA skipped` because `75.4%–98.6%` of eligible values are exact `0.0`).
+- **Test path:** Proportion / hurdle path only (`continuous mean ANOVA skipped` because `{zero_min_pct:.1f}%–{zero_max_pct:.1f}%` of eligible values are exact `0.0`).
 - **Baseline pass-rate contrast (`h4_pass >= 0.50`):**
   - `illicit = {p_base['pass_a']:,}/{p_base['n_a']:,} ({p_base['rate_a']*100:.2f}%, 95% CI [{p_base['ci_a_low']*100:.2f}%, {p_base['ci_a_high']*100:.2f}%])`
   - `licit = {p_base['pass_b']:,}/{p_base['n_b']:,} ({p_base['rate_b']*100:.2f}%, 95% CI [{p_base['ci_b_low']*100:.2f}%, {p_base['ci_b_high']*100:.2f}%])`
@@ -174,7 +178,7 @@ def run_h4_pipeline(
   - Non-zero overlap rate `P(J > 0)`: baseline `{p_pos_base['rate_a']*100:.2f}%` illicit vs. `{p_pos_base['rate_b']*100:.2f}%` licit; no-dust `{p_pos_nd['rate_a']*100:.2f}%` illicit vs. `{p_pos_nd['rate_b']*100:.2f}%` licit.
 - **Conditional positive-only effect size (`jaccard_index > 0`):** Cliff's `δ = {cd_pos['cliffs_delta']:+.3f}` (95% CI `[{cd_pos['ci_low']:+.3f}, {cd_pos['ci_high']:+.3f}]`, `{cd_pos['magnitude']}`).
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`.
-- **Rule Verdict:** **`contradict`** — `S4` (`Jaccard >= 0.50`) is **not supported as written** (illicit pass rate is significantly *lower* than licit under both baseline and no-dust TRX definitions, even though illicit wallets have a higher *any-overlap* `P(J > 0)` rate). Redesign around low-threshold / non-zero gas-funder overlap rather than `>= 0.50`.
+- **Rule Verdict:** **`{verdict}`** — `S4` (`Jaccard >= 0.50`) is **not supported as written** (illicit pass rate is significantly *lower* than licit under both baseline and no-dust TRX definitions, even though illicit wallets have a higher *any-overlap* `P(J > 0)` rate). Redesign around low-threshold / non-zero gas-funder overlap rather than `>= 0.50`.
 """
     (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
 
@@ -192,11 +196,11 @@ def run_h4_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "test_path": "proportion_hurdle_only", "test_seed": seed, **sampler.manifest_fields()},
+        extra={"verdict": verdict, "test_path": "proportion_hurdle_only", "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
-        print(f"[ht.h4] verdict=contradict base_rd={p_base['risk_diff_a_minus_b']*100:+.2f}pp nodust_rd={p_nd['risk_diff_a_minus_b']*100:+.2f}pp manifest={manifest_path}")
-    return {"verdict": "contradict", "proportions": prop_df, "effects": eff_df, "manifest_path": str(manifest_path)}
+        print(f"[ht.h4] verdict={verdict} base_rd={p_base['risk_diff_a_minus_b']*100:+.2f}pp nodust_rd={p_nd['risk_diff_a_minus_b']*100:+.2f}pp manifest={manifest_path}")
+    return {"verdict": verdict, "proportions": prop_df, "effects": eff_df, "manifest_path": str(manifest_path)}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
