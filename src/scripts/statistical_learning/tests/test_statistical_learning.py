@@ -104,6 +104,14 @@ class TestStatisticalLearning(unittest.TestCase):
         cal = calibrate_prior_odds(probs, train_prior=0.5, pop_prior=0.01)
         self.assertLess(float(np.mean(cal)), float(np.mean(probs)))
 
+        # Tied scores must produce identical metrics regardless of row order
+        y_tie = np.array([1, 0, 1, 0, 1, 0])
+        s_tie = np.array([0.9, 0.5, 0.5, 0.5, 0.5, 0.1])
+        m1 = compute_pr_and_roc_auc(y_tie, s_tie)
+        m2 = compute_pr_and_roc_auc(y_tie[::-1], s_tie[::-1])
+        self.assertAlmostEqual(m1["roc_auc"], m2["roc_auc"], places=12)
+        self.assertAlmostEqual(m1["pr_auc"], m2["pr_auc"], places=12)
+
     def test_end_to_end_capped_and_full_modes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
