@@ -126,10 +126,12 @@ def compute_numerical_summary(
     columns_needed = [spec.column for spec in specs]
     snapshot.validate_columns("wallet_features", columns_needed)
 
+    elig_by_col: dict[str, str] = {}
     union_queries: list[str] = []
     for spec in specs:
         col = spec.column
         elig_predicate = f"({spec.eligibility_sql}) AND {col} IS NOT NULL" if spec.eligibility_sql else f"{col} IS NOT NULL"
+        elig_by_col[col] = elig_predicate
         union_queries.append(
             f"""
             SELECT
@@ -169,11 +171,12 @@ def compute_numerical_summary(
         if pd.isna(fence):
             outlier_queries.append(f"SELECT '{col}' AS feature, 0::BIGINT AS tukey_outlier_count")
         else:
+            elig_predicate = elig_by_col[col]
             outlier_queries.append(
                 f"""
                 SELECT
                     '{col}' AS feature,
-                    COUNT(*) FILTER (WHERE {col} IS NOT NULL AND {col} > {float(fence)})::BIGINT AS tukey_outlier_count
+                    COUNT(*) FILTER (WHERE {elig_predicate} AND {col} > {float(fence)})::BIGINT AS tukey_outlier_count
                 FROM wallet_features
                 """
             )

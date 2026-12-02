@@ -35,6 +35,7 @@ class WeightedLogisticRegression:
             probs = expit(logits)
             eps = 1e-12
             bce = -np.sum(sw * (y_arr * np.log(probs + eps) + (1.0 - y_arr) * np.log(1.0 - probs + eps)))
+            # Scale L2 penalty by 1/n_samples to match sum-of-losses regularization (C = 1/l2_reg) on mean BCE
             reg = 0.5 * self.l2_reg * float(np.sum(w * w)) / max(n_samples, 1)
             diff = sw * (probs - y_arr)
             grad_w = (X.T @ diff) + (self.l2_reg * w / max(n_samples, 1))
@@ -86,6 +87,7 @@ def compute_pr_and_roc_auc(
     w = np.ones_like(y, dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
 
     order = np.argsort(-s, kind="mergesort")
+    s_ord = s[order]
     y_ord = y[order]
     w_ord = w[order]
 
@@ -101,8 +103,11 @@ def compute_pr_and_roc_auc(
             "ece": float("nan"),
         }
 
-    tp = np.cumsum(w_ord * y_ord)
-    fp = np.cumsum(w_ord * (1.0 - y_ord))
+    # Aggregate at unique score thresholds so tied scores are order-invariant
+    distinct_idx = np.where(np.diff(s_ord) != 0.0)[0]
+    threshold_idxs = np.r_[distinct_idx, s_ord.size - 1]
+    tp = np.cumsum(w_ord * y_ord)[threshold_idxs]
+    fp = np.cumsum(w_ord * (1.0 - y_ord))[threshold_idxs]
     tpr = tp / pos_total
     fpr = fp / neg_total
     prec = tp / np.maximum(tp + fp, 1e-12)
