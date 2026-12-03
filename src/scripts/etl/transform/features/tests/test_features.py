@@ -104,6 +104,7 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
                 ('W_ACTIVE', 'illicit',    NULL, NULL, 0, 0, NULL,  TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE),
                 ('W_TIE_TS', 'suspicious', 2,    2,    1, 1, 'S1',  TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE),
                 ('W_4444',   'licit',      NULL, NULL, 0, 0, NULL,  TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE),
+                ('W_SELF',   'licit',      NULL, NULL, 0, 0, NULL,  TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE),
                 ('W_EMPTY',  'suspicious', 1,    1,    1, 1, 'S1',  FALSE, FALSE, FALSE, FALSE, FALSE, FALSE);
 
             INSERT INTO transform.clean_transactions VALUES
@@ -123,7 +124,10 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
                 ('u5', TIMESTAMPTZ '2026-01-05 00:00:00+00', 'W_TIE_TS', 'R8',       'USDT', 50.0,  'ok',   'ok', FALSE, FALSE, TRUE),
                 -- W_4444: 1 artifact TRX row + 1 normal TRX dust row -> verify sensitivity columns
                 ('v1', TIMESTAMPTZ '2026-07-20 00:00:00+00', 'S_SPAM',   'W_4444',   'TRX',  4444.444444, 'ok',   'ok', FALSE, TRUE,  TRUE),
-                ('v2', TIMESTAMPTZ '2026-07-21 00:00:00+00', 'S_DUST',   'W_4444',   'TRX',  0.000001,    'dust', 'ok', TRUE,  FALSE, TRUE);
+                ('v2', TIMESTAMPTZ '2026-07-21 00:00:00+00', 'S_DUST',   'W_4444',   'TRX',  0.000001,    'dust', 'ok', TRUE,  FALSE, TRUE),
+                -- W_SELF: self-transfers must be excluded from counterparty degrees and H4 Jaccard
+                ('s1', TIMESTAMPTZ '2026-07-22 00:00:00+00', 'W_SELF',   'W_SELF',   'TRX',  10.0,  'ok',   'ok', FALSE, FALSE, TRUE),
+                ('s2', TIMESTAMPTZ '2026-07-22 00:05:00+00', 'W_SELF',   'W_SELF',   'USDT', 25.0,  'ok',   'ok', FALSE, FALSE, TRUE);
             """
         )
 
@@ -144,13 +148,13 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
                    trx_tx_count_nodust, trx_volume_excl_4444, tx_lifetime_days,
                    burst_ratio_usdt, h2_pass_ge5, min_passthrough_sec_usdt, h1_pass_15m,
                    jaccard_index, h4_pass, cv_delta_t_all, log1p_tx_lifetime_days,
-                   elig_h1, elig_h2_ge5, elig_h4, elig_h6_all
+                   elig_h1, elig_h2_ge5, elig_h4, elig_h6_all, first_tx_ts
             FROM transform.wallet_features
             ORDER BY wallet_address
             """
         ).fetchall()
 
-        assert len(rows) == 4  # Exact 1-to-1 parity with cohort_wallet (never drops W_EMPTY!)
+        assert len(rows) == 5  # Exact 1-to-1 parity with cohort_wallet (never drops W_EMPTY!)
         by_w = {r[0]: r for r in rows}
 
         # W_ACTIVE assertions
@@ -158,6 +162,7 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
         assert wa[1] == 6  # 6 non-zero events
         assert wa[2] == 1  # 1 zero-USDT event preserved in zero_tx_count
         assert math.isclose(wa[6], 1.0)  # exactly 1 day span
+        assert wa[19] is not None and math.isclose(wa[19], 1767225600.0)  # 2026-01-01T00:00:00Z
         assert math.isclose(wa[7], 0.8)  # 400/500 USDT within 1h window
         assert wa[8] == 1.0  # lifetime <= 7d AND burst >= 0.75
         assert math.isclose(wa[9], 60.0)  # t2 IN 00:10 -> t3 OUT 00:11 = 60s
@@ -181,10 +186,17 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
         assert w4[4] == 1  # trx_tx_count_nodust
         assert math.isclose(w4[5], 0.000001)  # trx_volume_excl_4444
 
+        # W_SELF: self-transfers must never count toward H4 gas overlap
+        ws = by_w["W_SELF"]
+        assert ws[11] is None
+        assert ws[17] is False
+        assert ws[19] is not None
+
         # W_EMPTY (hop-only wallet): retained with 0 tx counts and NULL features
         we = by_w["W_EMPTY"]
         assert we[1] == 0
         assert we[6] is None
+        assert we[19] is None
         assert (we[15], we[16], we[17], we[18]) == (False, False, False, False)
     finally:
         con.close()

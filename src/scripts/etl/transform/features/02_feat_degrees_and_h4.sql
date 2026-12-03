@@ -23,6 +23,7 @@ SELECT
     BOOL_OR(token_symbol = 'TRX' AND amount_flag <> 'dust') AS has_trx_nodust
 FROM transform.clean_transactions
 WHERE is_valid_for_features
+  AND from_address <> to_address
 GROUP BY from_address, to_address;
 
 CREATE TABLE transform._stg_feat_degrees AS

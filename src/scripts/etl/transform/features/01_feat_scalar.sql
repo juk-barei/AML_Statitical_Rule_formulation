@@ -57,6 +57,7 @@ SELECT
     SUM(amount) FILTER (WHERE is_valid_for_features AND token_symbol = 'USDT' AND direction = 'OUT') AS usdt_out_volume,
     SUM(amount) FILTER (WHERE is_valid_for_features AND token_symbol = 'TRX') AS trx_volume,
     SUM(amount) FILTER (WHERE is_valid_for_features AND token_symbol = 'TRX' AND NOT is_trx_4444_artifact) AS trx_volume_excl_4444,
+    EXTRACT(EPOCH FROM MIN(block_timestamp) FILTER (WHERE is_valid_for_features))::DOUBLE PRECISION AS first_tx_ts,
     CASE
         WHEN COUNT(*) FILTER (WHERE is_valid_for_features) >= 2
         THEN EXTRACT(EPOCH FROM (

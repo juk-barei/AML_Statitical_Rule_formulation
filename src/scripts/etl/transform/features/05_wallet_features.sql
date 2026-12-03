@@ -71,7 +71,8 @@ SELECT
         ELSE NULL
     END AS h1_pass_15m,
 
-    -- H2 lifetime & USDT burst ratio (both >=5 gate and >=1 sensitivity)
+    -- H2 lifetime, first valid tx epoch, & USDT burst ratio (both >=5 gate and >=1 sensitivity)
+    s.first_tx_ts,
     s.tx_lifetime_days,
     u.burst_ratio_usdt,
     u.burst_ratio_usdt_any,
