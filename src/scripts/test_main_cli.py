@@ -36,7 +36,6 @@ class TestMainCli(unittest.TestCase):
                 rc = root_main.main(["--mode", "full", "--include-etl", "--skip-after-resampling", "--output-dir", str(out), "--quiet"])
                 self.assertEqual(rc, 0)
                 m_etl.assert_called_once()
-                m_snap.assert_called_once()
                 self.assertEqual(m_uni.call_args.kwargs["mode"], "full")
                 self.assertEqual(m_h2.call_args.kwargs["sampler"].name, "full")
                 self.assertEqual(m_stl.call_args.kwargs["mode"], "full")

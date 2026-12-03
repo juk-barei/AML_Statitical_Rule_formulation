@@ -509,6 +509,11 @@ notebooks = [
     { name = "jupyterlab" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
@@ -530,6 +535,9 @@ requires-dist = [
     { name = "varname", marker = "extra == 'debug'", specifier = ">=1.0.0" },
 ]
 provides-extras = ["dev", "notebooks", "jupyter-vim", "debug"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.2.0" }]
 
 [[package]]
 name = "debugpy"
