@@ -339,10 +339,10 @@ def write_checks(rows: list[dict[str, Any]], output_dir: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schemas", default="illicit,licit", help='Specify schemas.')
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--schemas", default="illicit,licit", help="Comma-separated schemas to check quality for (e.g., illicit,licit).")
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help="Data stage to check quality for (raw or transformed).")
     parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
-    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
+    parser.add_argument("--snapshot-id", default="", help="Optional snapshot identifier to tag output files.")
     args = parser.parse_args(argv)
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()
