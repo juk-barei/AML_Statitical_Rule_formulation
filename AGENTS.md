@@ -126,7 +126,8 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - **Mark history as history.** Do not present stale line numbers or pre-refactor behavior as current.
 - **Documentation freshness and drift trigger.** Documentation must never lag behind code state. After any series of updates (e.g., module renames, stage migrations, database ingestion completion, or schema adjustments), the agent triggers an audit state: scan `AGENTS.md`, `README.md`, and `docs/` for stale references and explicitly remind the user to update their documentation to reflect current reality.
 - Have date of edit and write. Has edit count on it as well. Write a new files has edit counts of 1 next time it is 2, and so on.
-
+## `docs/context` notes
+- if there is a new terminology or abbreviations introduced in this project, please updated to `docs/context/GLOSSARY.md`
 ## `docs/dev/` notes
 
 `docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is not an API reference, a usage guide, or a copy of the code.
