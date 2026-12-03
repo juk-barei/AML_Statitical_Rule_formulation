@@ -26,6 +26,7 @@ from src.scripts.hypothesis_testing.shared import (
     cohens_d_welch,
     dunn_posthoc,
     eta_and_omega_squared,
+    frame_proportion_contrast,
     games_howell_posthoc,
     kruskal_wallis_test,
     plot_assumption_diagnostics,
@@ -45,6 +46,11 @@ H2_REQUEST = SampleRequest(
     columns=("log1p_tx_lifetime_days", "burst_ratio_usdt", "total_tx_count", "primary_seed_address"),
     where_sql="log1p_tx_lifetime_days IS NOT NULL",
     cohorts=ARMS_3,
+)
+H2_PROP_REQUEST = SampleRequest(
+    columns=("elig_h2_ge5", "h2_pass_ge5", "elig_h2_any", "h2_pass_any_usdt"),
+    where_sql="elig_h2_ge5 = TRUE OR elig_h2_any = TRUE",
+    cohorts=("illicit", "licit"),
 )
 
 
@@ -191,14 +197,15 @@ def run_h2_pipeline(
     )
     effects_csv = write_ht_csv(out_dir, "effects", effects_df)
 
-    # Full-frame binary pass-rate contrasts (ge5 AND any_usdt floor sensitivity)
-    prop_rows = [
+    # Binary pass-rate contrasts: full-frame always + matched sample in after_resampling
+    full_prop_rows = [
         two_proportion_contrast(
             int(full_stats.loc["illicit", "n_pass_ge5"]),
             int(full_stats.loc["illicit", "n_elig_ge5"]),
             int(full_stats.loc["licit", "n_pass_ge5"]),
             int(full_stats.loc["licit", "n_elig_ge5"]),
             rule_name="h2_pass_ge5",
+            scope="full_frame",
         ),
         two_proportion_contrast(
             int(full_stats.loc["illicit", "n_pass_any"]),
@@ -206,8 +213,29 @@ def run_h2_pipeline(
             int(full_stats.loc["licit", "n_pass_any"]),
             int(full_stats.loc["licit", "n_elig_any"]),
             rule_name="h2_pass_any_usdt",
+            scope="full_frame",
         ),
     ]
+    matched_prop_rows: list[dict[str, Any]] = []
+    if sampler.output_stage == "after_resampling":
+        prop_sample = sampler.draw(snapshot, H2_PROP_REQUEST)
+        matched_prop_rows = [
+            frame_proportion_contrast(
+                prop_sample.wallets,
+                "h2_pass_ge5",
+                "elig_h2_ge5",
+                rule_name="h2_pass_ge5",
+                scope="matched",
+            ),
+            frame_proportion_contrast(
+                prop_sample.wallets,
+                "h2_pass_any_usdt",
+                "elig_h2_any",
+                rule_name="h2_pass_any_usdt",
+                scope="matched",
+            ),
+        ]
+    prop_rows = [*matched_prop_rows, *full_prop_rows]
     prop_df = pd.DataFrame(prop_rows)
     prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
@@ -242,8 +270,10 @@ def run_h2_pipeline(
 
     # Step 8: Rule-level verdict report
     w2 = omnibus_rows[0]
-    p_ge5 = prop_rows[0]
-    p_any = prop_rows[1]
+    p_ge5 = matched_prop_rows[0] if matched_prop_rows else full_prop_rows[0]
+    p_any = matched_prop_rows[1] if matched_prop_rows else full_prop_rows[1]
+    p_ge5_full = full_prop_rows[0]
+    p_any_full = full_prop_rows[1]
     sample_mean_il = float(np.mean(groups_2arm["illicit"])) if groups_2arm["illicit"].size else float("nan")
     sample_mean_li = float(np.mean(groups_2arm["licit"])) if groups_2arm["licit"].size else float("nan")
     if d_il_li > 0:
@@ -274,19 +304,28 @@ def run_h2_pipeline(
         if sampler.name == "capped"
         else ""
     )
+    matched_prop_section = (
+        f"""- **Binary conjunction rule pass-rate contrasts (`matched` sample):**
+  - `h2_pass_ge5` (`≥5` USDT tx): `illicit = {p_ge5['pass_a']:,}/{p_ge5['n_a']:,} ({p_ge5['rate_a']*100:.2f}%)` vs. `licit = {p_ge5['pass_b']:,}/{p_ge5['n_b']:,} ({p_ge5['rate_b']*100:.2f}%)`, RD = `{p_ge5['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_ge5['p_value_fisher']:.3e}`.
+  - `h2_pass_any_usdt` (`≥1` USDT tx floor sensitivity): `illicit = {p_any['pass_a']:,}/{p_any['n_a']:,} ({p_any['rate_a']*100:.2f}%)` vs. `licit = {p_any['pass_b']:,}/{p_any['n_b']:,} ({p_any['rate_b']*100:.2f}%)`, RD = `{p_any['risk_diff_a_minus_b']*100:+.2f}pp`.
+"""
+        if matched_prop_rows
+        else ""
+    )
+    cap_note = f" *(boot CI capped at n={cd_il_li['boot_cap']:,})*" if cd_il_li.get("boot_capped") else ""
     verdict_md = f"""# H2 Verdict — Temporal Burstiness (`S2: lifetime <= 7d AND burst >= 0.75`)
-<!-- Last updated: 2026-12-02 | Edit count: 3 -->
+<!-- Last updated: 2026-12-03 | Edit count: 4 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
-- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; {sample.provenance_text()}. Pass-rate and ICC denominators are full-frame.
+- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; {sample.provenance_text()}. Full-frame denominators and ICC are also reported.
 - **Primary clean contrast (`H0_L: μ_illicit = μ_licit` on `log1p_tx_lifetime_days`):**
   - Full-frame eligible: `illicit = {int(full_stats.loc['illicit', 'n_lifetime']):,}` (median `{full_stats.loc['illicit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['illicit', 'mean_log1p_lifetime']:.3f}`), `licit = {int(full_stats.loc['licit', 'n_lifetime']):,}` (median `{full_stats.loc['licit', 'median_lifetime_days']:.2f}d`, mean log1p `{full_stats.loc['licit', 'mean_log1p_lifetime']:.3f}`).
   - **Welch ANOVA (primary):** `F = {w2['statistic']:.2f}`, `df2 = {w2['df2']:.1f}`, `p = {w2['p_value']:.3e}`.
-  - **Effect size:** `ω² = {eff_2['omega_squared']:.4f}` (`{eff_2['magnitude']}`), Cliff's `δ = {cd_il_li['cliffs_delta']:+.3f}` (95% CI `[{cd_il_li['ci_low']:+.3f}, {cd_il_li['ci_high']:+.3f}]`, `{cd_il_li['magnitude']}`), Welch `d = {d_il_li:+.3f}`.
+  - **Effect size:** `ω² = {eff_2['omega_squared']:.4f}` (`{eff_2['magnitude']}`), Cliff's `δ = {cd_il_li['cliffs_delta']:+.3f}` (95% CI `[{cd_il_li['ci_low']:+.3f}, {cd_il_li['ci_high']:+.3f}]`, `{cd_il_li['magnitude']}`){cap_note}, Welch `d = {d_il_li:+.3f}`.
   - **Direction:** {direction_line}
-- **Binary conjunction rule pass-rate contrasts (full frame):**
-  - `h2_pass_ge5` (`≥5` USDT tx): `illicit = {p_ge5['pass_a']:,}/{p_ge5['n_a']:,} ({p_ge5['rate_a']*100:.2f}%)` vs. `licit = {p_ge5['pass_b']:,}/{p_ge5['n_b']:,} ({p_ge5['rate_b']*100:.2f}%)`, RD = `{p_ge5['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_ge5['p_value_fisher']:.3e}`.
-  - `h2_pass_any_usdt` (`≥1` USDT tx floor sensitivity): `illicit = {p_any['pass_a']:,}/{p_any['n_a']:,} ({p_any['rate_a']*100:.2f}%)` vs. `licit = {p_any['pass_b']:,}/{p_any['n_b']:,} ({p_any['rate_b']*100:.2f}%)`, RD = `{p_any['risk_diff_a_minus_b']*100:+.2f}pp`.
+{matched_prop_section}- **Binary conjunction rule pass-rate contrasts (full frame):**
+  - `h2_pass_ge5` (`≥5` USDT tx): `illicit = {p_ge5_full['pass_a']:,}/{p_ge5_full['n_a']:,} ({p_ge5_full['rate_a']*100:.2f}%)` vs. `licit = {p_ge5_full['pass_b']:,}/{p_ge5_full['n_b']:,} ({p_ge5_full['rate_b']*100:.2f}%)`, RD = `{p_ge5_full['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_ge5_full['p_value_fisher']:.3e}`.
+  - `h2_pass_any_usdt` (`≥1` USDT tx floor sensitivity): `illicit = {p_any_full['pass_a']:,}/{p_any_full['n_a']:,} ({p_any_full['rate_a']*100:.2f}%)` vs. `licit = {p_any_full['pass_b']:,}/{p_any_full['n_b']:,} ({p_any_full['rate_b']*100:.2f}%)`, RD = `{p_any_full['risk_diff_a_minus_b']*100:+.2f}pp`.
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{cluster_note}
 - **Rule Verdict:** **`{verdict}`** — {verdict_reason}
 """

@@ -12,7 +12,7 @@ import duckdb
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
-from src.scripts.hypothesis_testing.h2.main import H2_REQUEST, main, run_h2_pipeline
+from src.scripts.hypothesis_testing.h2.main import H2_PROP_REQUEST, H2_REQUEST, main, run_h2_pipeline
 from src.scripts.hypothesis_testing.shared import Sampler, capped_sampler
 
 
@@ -103,8 +103,12 @@ class TestH2Pipeline(unittest.TestCase):
             res_cap = run_h2_pipeline(snapshot=snapshot, sampler=base, out_dir=root / "a", n_boot=20, verbose=False)
             res_alt = run_h2_pipeline(snapshot=snapshot, sampler=stub, out_dir=root / "b", n_boot=20, verbose=False)
 
-            self.assertEqual(seen, [H2_REQUEST])
-            pd.testing.assert_frame_equal(res_cap["proportions"], res_alt["proportions"])
+            self.assertEqual(seen, [H2_REQUEST, H2_PROP_REQUEST])
+            alt_full = res_alt["proportions"][res_alt["proportions"]["scope"] == "full_frame"].reset_index(drop=True)
+            pd.testing.assert_frame_equal(res_cap["proportions"].reset_index(drop=True), alt_full)
+            alt_matched = res_alt["proportions"][res_alt["proportions"]["scope"] == "matched"]
+            self.assertEqual(len(alt_matched), 2)
+            self.assertNotEqual(int(alt_matched["n_b"].iloc[0]), int(alt_full["n_b"].iloc[0]))
             self.assertNotEqual(res_cap["omnibus"]["n_total"].iloc[0], res_alt["omnibus"]["n_total"].iloc[0])
             self.assertEqual(json.loads(Path(res_alt["manifest_path"]).read_text())["sampler"], "even_only")
 

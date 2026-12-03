@@ -22,6 +22,7 @@ from src.scripts.hypothesis_testing.shared.posthoc import (
 )
 from src.scripts.hypothesis_testing.shared.proportions import (
     OUTPUT_STAGES,
+    frame_proportion_contrast,
     resolve_ht_output_dir,
     two_proportion_contrast,
     write_ht_csv,
@@ -52,6 +53,7 @@ __all__ = [
     "games_howell_posthoc",
     "holm_adjust",
     "resolve_ht_output_dir",
+    "frame_proportion_contrast",
     "two_proportion_contrast",
     "write_ht_csv",
     "write_ht_manifest",

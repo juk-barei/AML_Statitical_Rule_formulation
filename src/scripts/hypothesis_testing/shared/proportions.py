@@ -30,6 +30,7 @@ def two_proportion_contrast(
     label_a: str = "illicit",
     label_b: str = "licit",
     rule_name: str = "",
+    scope: str = "full_frame",
 ) -> dict[str, Any]:
     """Compare binary rule pass rates between two independent arms with exact & asymptotic tests."""
     rate_a = pass_a / n_a if n_a > 0 else 0.0
@@ -54,6 +55,7 @@ def two_proportion_contrast(
     odds_ratio, p_fisher = stats.fisher_exact(table, alternative="two-sided")
 
     return {
+        "scope": scope,
         "rule_name": rule_name,
         "arm_a": label_a,
         "arm_b": label_b,
@@ -76,6 +78,33 @@ def two_proportion_contrast(
         "p_value_z": p_z,
         "p_value_fisher": float(p_fisher),
     }
+
+
+def frame_proportion_contrast(
+    frame: pd.DataFrame,
+    pass_col: str,
+    elig_col: str,
+    *,
+    label_a: str = "illicit",
+    label_b: str = "licit",
+    rule_name: str = "",
+    scope: str = "matched",
+) -> dict[str, Any]:
+    """Compute ``two_proportion_contrast`` directly from an in-memory wallet DataFrame."""
+    elig_mask = frame[elig_col].fillna(False).astype(bool)
+    pass_vals = pd.to_numeric(frame[pass_col], errors="coerce").fillna(0.0) >= 1.0
+    mask_a = (frame["wallet_class"] == label_a) & elig_mask
+    mask_b = (frame["wallet_class"] == label_b) & elig_mask
+    return two_proportion_contrast(
+        int((mask_a & pass_vals).sum()),
+        int(mask_a.sum()),
+        int((mask_b & pass_vals).sum()),
+        int(mask_b.sum()),
+        label_a=label_a,
+        label_b=label_b,
+        rule_name=rule_name,
+        scope=scope,
+    )
 
 
 OUTPUT_STAGES: tuple[str, ...] = ("before_resampling", "after_resampling")

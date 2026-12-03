@@ -280,11 +280,16 @@ def plot_assumption_diagnostics(
     ax1.grid(axis="x", visible=False)
     if not variance_df.empty:
         v0 = variance_df.iloc[0]
+        rec_note = (
+            "Welch ANOVA required"
+            if not bool(v0["equal_var_at_005"])
+            else "Equal variance holds (Welch safe)"
+        )
         ax1.text(
             0.98,
             0.95,
             f"Primary 2-arm BF F={v0['brown_forsythe_stat']:.2f}, p={v0['brown_forsythe_p']:.2e}\n"
-            f"Var ratio (max/min)={v0['variance_ratio_max_min']:.2f} -> Welch ANOVA required",
+            f"Var ratio (max/min)={v0['variance_ratio_max_min']:.2f} -> {rec_note}",
             transform=ax1.transAxes,
             ha="right",
             va="top",
