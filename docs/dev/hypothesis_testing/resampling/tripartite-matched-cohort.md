@@ -1,5 +1,5 @@
 # Tripartite Matched-Cohort Engine (`hypothesis_testing/resampling`)
-<!-- Created: 2026-12-01 | Last updated: 2026-12-01 | Edit count: 1 -->
+<!-- Created: 2026-12-01 | Last updated: 2026-12-03 | Edit count: 2 -->
 
 ## Why Resampling Lives in `hypothesis_testing/resampling/`, Not `etl/transform/`
 

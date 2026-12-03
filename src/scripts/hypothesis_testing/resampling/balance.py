@@ -247,38 +247,77 @@ def _resolve_tabular_csv(directory: Path, stem: str) -> Path | None:
     return legacy if legacy.exists() else None
 
 
-def build_before_after_contrast(ht_root: Path) -> pd.DataFrame:
-    """Thin join of ``before_resampling`` vs. ``after_resampling`` ``effects*.csv``."""
+def _before_dirs_for_hyp(ht_root: Path, hyp: str, before_mode: str | None) -> list[tuple[str, Path]]:
+    """Return ``(before_mode, dir_path)`` candidates for ``before_resampling``."""
+    base = ht_root / "before_resampling"
+    if before_mode is not None:
+        return [(before_mode, base / before_mode / hyp)]
+    candidates: list[tuple[str, Path]] = []
+    for mode_name in ("full", "capped"):
+        cand = base / mode_name / hyp
+        if cand.exists():
+            candidates.append((mode_name, cand))
+    if not candidates and (base / hyp).exists():
+        candidates.append(("default", base / hyp))
+    return candidates
+
+
+def _contrast_join_keys(dfb: pd.DataFrame, dfa: pd.DataFrame) -> str | list[str]:
+    """Select the semantic row key (never timestamp/username metadata)."""
+    if "metric" in dfb.columns and "metric" in dfa.columns:
+        return "metric"
+    if "contrast" in dfb.columns and "contrast" in dfa.columns:
+        if "response" in dfb.columns and "response" in dfa.columns:
+            return ["contrast", "response"]
+        return "contrast"
+    meta_cols = {"timestamp", "username", "overwritten"}
+    non_meta = [c for c in dfb.columns if c not in meta_cols and c in dfa.columns]
+    return non_meta[0] if non_meta else dfb.columns[0]
+
+
+def build_before_after_contrast(
+    ht_root: Path,
+    *,
+    before_mode: str | None = None,
+) -> pd.DataFrame:
+    """Join ``before_resampling/{full,capped}/<h>`` vs. ``after_resampling/<h>`` ``effects*.csv``."""
     rows: list[dict[str, Any]] = []
     for hyp in ("h2", "h4", "h6"):
-        bef_dir = ht_root / "before_resampling" / hyp
         aft_dir = ht_root / "after_resampling" / hyp
-        for fname in ("effects.csv", "effects_conditional_positive.csv"):
-            stem = Path(fname).stem
-            bp = _resolve_tabular_csv(bef_dir, stem)
-            ap = _resolve_tabular_csv(aft_dir, stem)
-            if bp is None or ap is None:
-                continue
-            dfb, dfa = pd.read_csv(bp), pd.read_csv(ap)
-            if "overwritten" in dfb.columns:
-                dfb = dfb[dfb["overwritten"].astype(str).str.lower() != "true"]
-            if "overwritten" in dfa.columns:
-                dfa = dfa[dfa["overwritten"].astype(str).str.lower() != "true"]
-            key_col = "metric" if "metric" in dfb.columns else dfb.columns[0]
-            merged = dfb.merge(dfa, on=key_col, suffixes=("_before", "_after"))
-            for _, r in merged.iterrows():
-                rows.append(
-                    {
-                        "hypothesis": hyp.upper(),
-                        "source_file": fname,
-                        "metric": r[key_col],
-                        "cliffs_delta_before": r.get("cliffs_delta_before", np.nan),
-                        "cliffs_delta_after": r.get("cliffs_delta_after", np.nan),
-                        "omega2_before": r.get("omega2_before", np.nan),
-                        "omega2_after": r.get("omega2_after", np.nan),
-                        "estimand_after": "ATT (unweighted matched sample)",
-                    }
-                )
+        before_dirs = _before_dirs_for_hyp(ht_root, hyp, before_mode)
+        for mode_label, bef_dir in before_dirs:
+            for fname in ("effects.csv", "effects_conditional_positive.csv"):
+                stem = Path(fname).stem
+                bp = _resolve_tabular_csv(bef_dir, stem)
+                ap = _resolve_tabular_csv(aft_dir, stem)
+                if bp is None or ap is None:
+                    continue
+                dfb, dfa = pd.read_csv(bp), pd.read_csv(ap)
+                if "overwritten" in dfb.columns:
+                    dfb = dfb[dfb["overwritten"].astype(str).str.lower() != "true"]
+                if "overwritten" in dfa.columns:
+                    dfa = dfa[dfa["overwritten"].astype(str).str.lower() != "true"]
+                if dfb.empty or dfa.empty:
+                    continue
+                join_keys = _contrast_join_keys(dfb, dfa)
+                merged = dfb.merge(dfa, on=join_keys, suffixes=("_before", "_after"))
+                primary_key = join_keys[0] if isinstance(join_keys, list) else join_keys
+                for _, r in merged.iterrows():
+                    resp = r.get("response", "")
+                    metric_label = f"{r[primary_key]} ({resp})" if resp else str(r[primary_key])
+                    rows.append(
+                        {
+                            "hypothesis": hyp.upper(),
+                            "before_mode": mode_label,
+                            "source_file": fname,
+                            "metric": metric_label,
+                            "cliffs_delta_before": r.get("cliffs_delta_before", np.nan),
+                            "cliffs_delta_after": r.get("cliffs_delta_after", np.nan),
+                            "omega2_before": r.get("omega_squared_before", r.get("omega2_before", np.nan)),
+                            "omega2_after": r.get("omega_squared_after", r.get("omega2_after", np.nan)),
+                            "estimand_after": "ATT (unweighted matched sample)",
+                        }
+                    )
     return pd.DataFrame(rows)
 
 
