@@ -3,3 +3,7 @@ timestamp,username,rule,mean_weight,std_weight,overwritten
 2026-12-03_19-00-39,layhok14,rule_h1_burst,3.7190431659328866,0.07133502223918867,False
 2026-12-03_19-00-39,layhok14,rule_h2_short_lifetime_ge5,0.0,0.0,False
 2026-12-03_19-00-39,layhok14,rule_h6_band_cv_delta_t,0.0,0.0,False
+2026-12-03_21-23-58,layhok14,rule_h4_gas_overlap,3.9278155172343263,0.04573344490103619,False
+2026-12-03_21-23-58,layhok14,rule_h1_burst,2.662420346561884,0.21712912139212948,False
+2026-12-03_21-23-58,layhok14,rule_h6_band_cv_delta_t,1.6910919820636117,0.06864231239172969,False
+2026-12-03_21-23-58,layhok14,rule_h2_short_lifetime_ge5,0.7684273439014474,0.07643895099475699,False

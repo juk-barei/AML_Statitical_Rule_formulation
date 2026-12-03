@@ -9,3 +9,8 @@ omnibus_3arm_nested_caveat,kruskal_wallis,distributional_sensitivity,"illicit,su
 2026-12-03_18-12-35,layhok14,primary_2arm_illicit_vs_licit,classic_anova,reference_only,"illicit,licit",887282,10607.003966905584,1.0,887280.0,0.0,False
 2026-12-03_18-12-35,layhok14,omnibus_3arm_nested_caveat,welch_anova,primary,"illicit,suspicious,licit",3403158,119935.50935593947,2.0,42616.72570491643,0.0,False
 2026-12-03_18-12-35,layhok14,omnibus_3arm_nested_caveat,kruskal_wallis,distributional_sensitivity,"illicit,suspicious,licit",3403158,228908.72310125228,2.0,nan,0.0,False
+2026-12-03_21-37-57,layhok14,primary_2arm_illicit_vs_licit,welch_anova,primary,"illicit,licit",887282,11414.186511832997,1.0,16683.5566603515,0.0,False
+2026-12-03_21-37-57,layhok14,primary_2arm_illicit_vs_licit,kruskal_wallis,distributional_sensitivity,"illicit,licit",887282,10062.199192297481,1.0,nan,0.0,False
+2026-12-03_21-37-57,layhok14,primary_2arm_illicit_vs_licit,classic_anova,reference_only,"illicit,licit",887282,10607.003966905584,1.0,887280.0,0.0,False
+2026-12-03_21-37-57,layhok14,omnibus_3arm_nested_caveat,welch_anova,primary,"illicit,suspicious,licit",3403158,119935.50935593947,2.0,42616.72570491643,0.0,False
+2026-12-03_21-37-57,layhok14,omnibus_3arm_nested_caveat,kruskal_wallis,distributional_sensitivity,"illicit,suspicious,licit",3403158,228908.72310125228,2.0,nan,0.0,False

@@ -1,0 +1,35 @@
+{
+  "timestamp": "2026-12-03_21-22-15",
+  "username": "layhok14",
+  "section": "bivariate",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-03T14:22:15Z",
+  "generated": [
+    {
+      "figure": "2026-12-03_21-22-02_layhok14_01_bivariate_num_num_relationships.png",
+      "table": "layhok14_01_bivariate_num_num_relationships.csv",
+      "summary_rows": 3
+    },
+    {
+      "figure": "2026-12-03_21-22-07_layhok14_02_bivariate_4arm_comparison.png",
+      "table": "layhok14_02_bivariate_4arm_comparison.csv",
+      "summary_rows": 12
+    },
+    {
+      "figure": "2026-12-03_21-22-11_layhok14_03_bivariate_h4_hurdle_and_hops.png",
+      "table": "layhok14_03_bivariate_h4_hurdle_and_hops.csv",
+      "summary_rows": 14
+    },
+    {
+      "figure": "2026-12-03_21-22-13_layhok14_04_bivariate_cat_cat_rule_passes.png",
+      "table": "layhok14_04_bivariate_cat_cat_rule_passes.csv",
+      "summary_rows": 20
+    }
+  ],
+  "skipped": [],
+  "mode": "capped",
+  "seed": 42,
+  "max_per_cohort": 12000
+}
