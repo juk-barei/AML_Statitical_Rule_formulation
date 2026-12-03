@@ -37,6 +37,7 @@ debug = [
 [project.scripts]
 extract = "src.scripts.etl.extract.main:main"
 load = "src.scripts.etl.load.main:main"
+init-env = "src.scripts.init_env:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["src", "src.*"]

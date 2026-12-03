@@ -12,6 +12,7 @@ from types import MappingProxyType
 
 # Canonical repository and output directories (mirrors AGENTS.md layout)
 ROOT: Path = Path(__file__).resolve().parents[2]
+USER_CONFIG_PATH: Path = ROOT / ".user_config.toml"
 OUTPUT: Path = ROOT / "outputs"
 ETL_OUTPUT_DIR: Path = OUTPUT / "etl"
 LOAD_EXPORT_DIR: Path = ETL_OUTPUT_DIR / "load"

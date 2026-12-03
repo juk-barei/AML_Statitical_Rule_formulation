@@ -28,6 +28,12 @@ Run everything from the repo root (`data_analysis`).
    uv pip install -e .
    ```
 
+3. Initialize your local username (saved to gitignored `.user_config.toml` for user-scoped outputs):
+
+   ```bash
+   uv run init-env
+   ```
+
 3. Place the author-provided data folders into the default directories the
    pipeline reads from (no online DB or ETL run required):
 
@@ -59,6 +65,9 @@ Run everything from the repo root (`data_analysis`).
 
    # 1.2. Full-frame (for high compute, keeps 2D CEM for after_resampling):
    python main.py --mode full
+
+   # 1.3. Parallel ML CV + benchmark recording options (see src/scripts/benchmark/README.md):
+   python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
    ```
 
 ## DEP, WA, or reviewer setup.
