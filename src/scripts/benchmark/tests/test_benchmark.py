@@ -134,6 +134,26 @@ class TestBenchmark(unittest.TestCase):
                     (bench_dir / "plots" / f"2026-12-03_00-00-03_{user}_benchmark_parallelism_compare.png").exists()
                 )
 
+            # 5. Auto-compare (empty compare_paths) finds *_benchmark_records.json files
+            with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-04"):
+                auto_recs = run_benchmark(
+                    benchmark_dir=bench_dir,
+                    compare_paths=[],
+                    quiet=True,
+                )
+            self.assertTrue(len(auto_recs) > 0)
+            self.assertTrue(
+                (bench_dir / "reports" / f"2026-12-03_00-00-04_{user}_benchmark_summary_compare.md").exists()
+            )
+
+            # 6. Missing explicit compare path raises FileNotFoundError instead of empty plot
+            with self.assertRaises(FileNotFoundError):
+                run_benchmark(
+                    benchmark_dir=bench_dir,
+                    compare_paths=[bench_dir / "records" / "does_not_exist.json"],
+                    quiet=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
