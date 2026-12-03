@@ -29,10 +29,12 @@ from src.scripts.statistical_learning.ml.model import (
     PlattCalibrator,
     WeightedGBDT,
     WeightedLogisticRegression,
+    check_suspicious_monotonicity,
     compute_pr_and_roc_auc,
     compute_stratified_metrics,
     export_ml_model,
     out_of_fold_platt_calibrate,
+    outer_holdout_split,
 )
 from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
@@ -231,6 +233,21 @@ def run_statistical_learning(
         tm = compute_pr_and_roc_auc(y[va_t], clf_t.predict_proba(X_va_t), sample_weight=weights[va_t])
         extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
 
+    # Locked 20% outer holdout evaluation
+    groups = (
+        df["primary_seed_address"].fillna(df["wallet_address"]).astype(str).to_numpy()
+        if "primary_seed_address" in df.columns and "wallet_address" in df.columns
+        else np.arange(len(df)).astype(str)
+    )
+    dev_mask, holdout_mask = outer_holdout_split(groups, holdout_frac=0.2, seed=seed)
+    if np.any(dev_mask) and np.any(holdout_mask) and len(np.unique(y[holdout_mask])) > 1:
+        pre_h = FoldPreprocessor()
+        X_dev = pre_h.fit_transform(df.loc[dev_mask], sample_weight=weights[dev_mask])
+        X_hold = pre_h.transform(df.loc[holdout_mask])
+        clf_h = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_dev, y[dev_mask], sample_weight=weights[dev_mask])
+        hm = compute_pr_and_roc_auc(y[holdout_mask], clf_h.predict_proba(X_hold), sample_weight=weights[holdout_mask])
+        extra_rows.append({"fold": "outer_holdout_20pct", "n_val": int(np.sum(holdout_mask)), **hm})
+
     metrics_df = pd.DataFrame(fold_rows + extra_rows)
     metrics_df.to_csv(out_dir / "cv_metrics.csv", index=False)
 
@@ -259,6 +276,28 @@ def run_statistical_learning(
         platt_intercept=full_cal.intercept_,
     )
     (out_dir / "ml_model.json").write_text(json.dumps(ml_artifact, indent=2), encoding="utf-8")
+
+    # Out-of-sample suspicious (min_hop_level 1..5) monotonicity check if available
+    suspicious_mono: dict[str, float] | None = None
+    try:
+        susp_sample = sample_wallets_for_mode(
+            snapshot,
+            list(CONTINUOUS_FEATURES[:12] + ELIGIBILITY_FLAGS),
+            mode=mode,
+            seed=seed,
+            max_per_cohort=max_per_cohort,
+            illicit_census=False,
+            cohorts=("suspicious",),
+        )
+        susp_df = susp_sample.wallets
+        if len(susp_df) >= 5 and "min_hop_level" in susp_df.columns:
+            X_susp = full_pre.transform(susp_df)
+            s_scores = full_glm.predict_proba(X_susp)
+            suspicious_mono = check_suspicious_monotonicity(
+                s_scores, pd.to_numeric(susp_df["min_hop_level"], errors="coerce").to_numpy()
+            )
+    except Exception:
+        suspicious_mono = None
 
     n_il = int(sample.sample_counts_by_stratum.get("illicit", 0))
     n_li = int(sample.sample_counts_by_stratum.get("licit", 0))
