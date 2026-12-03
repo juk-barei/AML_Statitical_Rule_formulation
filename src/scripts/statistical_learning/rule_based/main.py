@@ -20,11 +20,12 @@ from src.scripts.eda._shared.snapshot_io import (
     sample_wallets_for_mode,
 )
 from src.scripts.statistical_learning.ml.model import (
+    PlattCalibrator,
     compute_pr_and_roc_auc,
     compute_stratified_metrics,
     out_of_fold_platt_calibrate,
 )
-from src.scripts.statistical_learning.rule_based.model import RULE_NAMES, RuleBasedScorer
+from src.scripts.statistical_learning.rule_based.model import RULE_NAMES, RuleBasedScorer, export_rule_config
 from src.scripts.statistical_learning.shared.preprocessing import (
     stratified_group_kfold_indices,
     temporal_era_split,
@@ -115,6 +116,15 @@ def run_rule_based(
     ).sort_values("mean_weight", ascending=False)
     weights_df.to_csv(out_dir / "rule_weights.csv", index=False)
 
+    full_scorer = RuleBasedScorer().fit(df, y, sample_weight=weights, l2_reg=l2_reg)
+    full_cal = PlattCalibrator().fit(oof_probs, y, sample_weight=weights)
+    rule_config = export_rule_config(
+        full_scorer,
+        platt_slope=full_cal.slope_,
+        platt_intercept=full_cal.intercept_,
+    )
+    (out_dir / "rule_config.json").write_text(json.dumps(rule_config, indent=2), encoding="utf-8")
+
     manifest = {
         "snapshot_id": snapshot.snapshot_id,
         "mode": mode,
@@ -135,15 +145,19 @@ def run_rule_based(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Phase 1 rule-based AML baseline CV.")
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--mode", choices=("capped", "full"), default="capped")
-    parser.add_argument("--max-per-cohort", type=int, default=50_000)
-    parser.add_argument("--k-folds", type=int, default=5)
-    parser.add_argument("--l2-reg", type=float, default=1.0)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help="Path to frozen ETL snapshot directory (default: latest).")
+    parser.add_argument("--output-dir", type=Path, default=None, help="Base output directory for rule-based artifacts (default: outputs/statistical_learning/rule_based).")
+    parser.add_argument("--mode", choices=("capped", "full"), default="capped", help="Sampling mode: 'capped' (HT-weighted) or 'full' (default: capped).")
+    parser.add_argument("--max-per-cohort", type=int, default=50_000, help="Max licit wallets per cohort in capped mode (default: 50000).")
+    parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
+    parser.add_argument("--l2-reg", type=float, default=1.0, help="L2 regularization strength for rule-weight calibration (default: 1.0).")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
+    parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
     args = parser.parse_args(argv)
+
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[rule_based] Options: {opts}")
 
     run_rule_based(
         snapshot_dir=args.snapshot_dir,

@@ -1,0 +1,14 @@
+{
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "mode": "full",
+  "k_folds": 5,
+  "l2_reg": 1.0,
+  "oof_metrics": {
+    "pr_auc": 0.06535951128172686,
+    "roc_auc": 0.6449628678346019,
+    "recall_at_1pct_fpr": 0.29854511322304356,
+    "recall_at_5pct_fpr": 0.29854511322304356,
+    "brier": 0.0031361839327238706,
+    "ece": 0.0002971854372622344
+  }
+}
