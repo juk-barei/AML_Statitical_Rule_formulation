@@ -2170,11 +2170,11 @@ def run_stage_profile(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw")
-    parser.add_argument("--load-dir", default=str(ETL_OUTPUT_DIR / "load"))
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--memory-limit", default="6GB")
-    parser.add_argument("--skip-columns-refresh", action="store_true")
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--load-dir", default=str(ETL_OUTPUT_DIR / "load"), help='Specify load dir.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--memory-limit", default="6GB", help='Specify memory limit.')
+    parser.add_argument("--skip-columns-refresh", action="store_true", help='Specify skip columns refresh.')
     args = parser.parse_args(argv)
     paths = run_stage_profile(
         load_dir=Path(args.load_dir),

@@ -409,14 +409,14 @@ def write_benchmarks(rows: list[dict[str, Any]], output_dir: Path) -> Path:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", required=True)
-    parser.add_argument("--queries", default="all")
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw")
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--snapshot-id", default="")
+    parser.add_argument("--schema", required=True, help='Specify schema.')
+    parser.add_argument("--queries", default="all", help='Specify queries.')
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--repeat", type=int, default=1, help='Specify repeat.')
+    parser.add_argument("--limit", type=int, default=None, help='Maximum number of rows or items to process.')
+    parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
+    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")

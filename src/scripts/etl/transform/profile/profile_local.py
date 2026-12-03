@@ -247,12 +247,12 @@ def profile_schema(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schemas", default="illicit,licit")
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw")
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--mode", choices=("quick", "full"), default="quick")
-    parser.add_argument("--sample-percent", type=float, default=2.0)
-    parser.add_argument("--snapshot-id", default="")
+    parser.add_argument("--schemas", default="illicit,licit", help='Specify schemas.')
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--mode", choices=("quick", "full"), default="quick", help='Sampling mode: capped (HT-weighted) or full.')
+    parser.add_argument("--sample-percent", type=float, default=2.0, help='Specify sample percent.')
+    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
     args = parser.parse_args(argv)
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()

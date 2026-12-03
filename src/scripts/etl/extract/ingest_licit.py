@@ -33,10 +33,10 @@ def _run(command: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int)
-    parser.add_argument("--batch-size", type=int)
-    parser.add_argument("--shards-per-table", type=int)
-    parser.add_argument("--tables")
+    parser.add_argument("--workers", type=int, help='Specify workers.')
+    parser.add_argument("--batch-size", type=int, help='Number of records per processing batch.')
+    parser.add_argument("--shards-per-table", type=int, help='Specify shards per table.')
+    parser.add_argument("--tables", help='Specify tables.')
     parser.add_argument(
         "--status-only",
         action="store_true",

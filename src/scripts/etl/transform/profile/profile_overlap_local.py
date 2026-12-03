@@ -319,11 +319,11 @@ def profile_overlap(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--illicit-schema", default="illicit")
-    parser.add_argument("--licit-schema", default="licit")
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw")
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--snapshot-id", default="")
+    parser.add_argument("--illicit-schema", default="illicit", help='Specify illicit schema.')
+    parser.add_argument("--licit-schema", default="licit", help='Specify licit schema.')
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
     args = parser.parse_args(argv)
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()

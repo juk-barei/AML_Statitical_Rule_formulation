@@ -111,9 +111,9 @@ def row(label: str, left: int, right: int, overlap: int, method: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", default="public")
-    parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
-    parser.add_argument("--suspicious-sample", type=int, default=5000)
+    parser.add_argument("--schema", default="public", help='Specify schema.')
+    parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--suspicious-sample", type=int, default=5000, help='Specify suspicious sample.')
     args = parser.parse_args()
     load_environment()
     schema = validate_schema_name(args.schema)

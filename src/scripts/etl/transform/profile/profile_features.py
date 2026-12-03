@@ -995,12 +995,12 @@ def profile_features(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schemas", default="illicit,licit")
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw")
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--snapshot-id", default="")
-    parser.add_argument("--limit-wallets", type=int, default=None)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--schemas", default="illicit,licit", help='Specify schemas.')
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
+    parser.add_argument("--limit-wallets", type=int, default=None, help='Specify limit wallets.')
+    parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
     args = parser.parse_args(argv)
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()
