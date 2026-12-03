@@ -16,6 +16,14 @@ Two-track modeling and rule-formulation pipeline downstream of `after_resampling
 - Group CV splits by `COALESCE(primary_seed_address, wallet_address)` so no laundering cluster spans train and validation.
 - Keep `illicit`, `licit`, `suspicious`, and `unlabeled` separate; train/evaluate binary models on `illicit` vs. `licit` (`1:304` true prior), and audit `suspicious` / `unlabeled` out-of-sample.
 - Fit all stateful preprocessing (Winsorization, imputation, scaling, rule weights/thresholds) strictly inside training folds (weighted when `mode="capped"`).
+- Every CLI entry point must define explicit `help` descriptions for all flags and print the resolved options (including defaults) when executed (unless `--quiet` is passed).
+
+## Web App Serving Artifacts
+
+Each track exports a self-contained JSON formula artifact for the web app backend/API:
+
+- **Phase 1 (`rule_based/{capped,full}/rule_config.json`)**: Contains thresholds, calibrated rule weights, intercept, and Platt calibration (`slope`, `intercept`). Score any wallet dict via `predict_wallet_from_rule_config(features, config)`.
+- **Phase 2 (`ml/{capped,full}/ml_model.json`)**: Contains `FoldPreprocessor` clip bounds/medians/means/stds, Tier-1 GLM weights/intercept, Tier-2 GBDT stumps, and Platt calibration. Score any wallet dict via `predict_wallet_from_ml_model(features, artifact, tier="glm" | "gbdt")`.
 
 Architecture, math audit, and roadmap: [`docs/dev/statistical_learning/architecture-and-model-plan.md`](../../../docs/dev/statistical_learning/architecture-and-model-plan.md).
 Data and inference contract: [`AGENTS.md`](../../../AGENTS.md).
