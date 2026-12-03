@@ -134,7 +134,7 @@ def run_benchmark(
     *,
     stages: Sequence[str] = ("eda", "ht", "stl"),
     modes: Sequence[str] = ("capped", "full"),
-    stl_mode: str = "ml",
+    stl_mode: str = "both",
     n_jobs: str | int = 1,
     no_cpu_margin: bool = False,
     benchmark_dir: Path | None = None,
@@ -278,7 +278,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stages", nargs="+", choices=("eda", "ht", "stl"), default=["eda", "ht", "stl"], help="Pipeline stages to benchmark (default: eda ht stl).")
     parser.add_argument("--modes", nargs="+", choices=("capped", "full"), default=["capped", "full"], help="Sampling modes to benchmark (default: capped full).")
-    parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="ml", help="Statistical learning sub-stage (ml, rule_based, or both).")
+    parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="both", help="Statistical learning sub-stage (ml, rule_based, or both; default: both).")
     parser.add_argument(
         "--n-jobs",
         default="1",

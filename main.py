@@ -61,7 +61,7 @@ def run_pipeline(
     mode: str = "capped",
     include_etl: bool = False,
     stages: Sequence[str] = ("eda", "ht", "stl"),
-    stl_mode: str = "ml",
+    stl_mode: str = "both",
     n_jobs: str | int = 1,
     no_cpu_margin: bool = False,
     include_after_resampling: bool = True,
@@ -216,7 +216,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=["eda", "ht", "stl"],
         help="Pipeline stages to run (default: eda ht stl).",
     )
-    parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="ml", help="Statistical learning sub-stage (ml, rule_based, or both).")
+    parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="both", help="Statistical learning sub-stage (ml, rule_based, or both; default: both).")
     parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
     parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")
     parser.add_argument("--skip-after-resampling", action="store_true", help="Skip 2D-CEM after_resampling HT runs.")
