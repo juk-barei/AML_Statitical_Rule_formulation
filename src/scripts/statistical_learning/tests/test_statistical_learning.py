@@ -34,9 +34,14 @@ def _write_synthetic_stl_snapshot(base_dir: Path) -> Path:
     rows: list[dict[str, object]] = []
     for cohort, n_rows, shift in (("illicit", 30, 1.8), ("licit", 90, 0.0), ("suspicious", 20, 0.9)):
         for i in range(n_rows):
+            band_tx = (0, 3, 10, 40)[i % 4]
             row: dict[str, object] = {
                 "wallet_address": f"T{cohort[:2].upper()}{i:04d}",
                 "wallet_class": cohort,
+                "total_tx_count": band_tx,
+                "usdt_tx_count": band_tx if i % 3 != 0 else 0,
+                "primary_seed_address": f"TSEED{i % 5:02d}" if cohort != "licit" else None,
+                "min_hop_level": float((i % 5) + 1) if cohort == "suspicious" else None,
             }
             for col in CONTINUOUS_FEATURES:
                 val = float(rng.normal(loc=shift, scale=0.6))
@@ -73,6 +78,19 @@ def _write_synthetic_stl_snapshot(base_dir: Path) -> Path:
 
 
 class TestStatisticalLearning(unittest.TestCase):
+    def test_derive_stl_stratification_columns(self) -> None:
+        from src.scripts.statistical_learning.shared.preprocessing import derive_stl_stratification_columns
+
+        df_in = pd.DataFrame({"total_tx_count": [0, 1, 2, 4, 5, 19, 20, 150], "usdt_tx_count": [0, 1, 0, 2, 5, 0, 10, 50]})
+        out = derive_stl_stratification_columns(df_in)
+        self.assertEqual(
+            out["activity_band"].tolist(),
+            ["tx_0_1", "tx_0_1", "tx_2_4", "tx_2_4", "tx_5_19", "tx_5_19", "tx_20_plus", "tx_20_plus"],
+        )
+        self.assertEqual(out["has_usdt"].tolist(), [False, True, False, True, True, False, True, True])
+        with self.assertRaises(ValueError):
+            derive_stl_stratification_columns(pd.DataFrame({"usdt_tx_count": [1]}))
+
     def test_fold_preprocessor_zero_leakage(self) -> None:
         train_df = pd.DataFrame(
             {
