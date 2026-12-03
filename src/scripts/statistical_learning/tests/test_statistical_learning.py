@@ -129,10 +129,10 @@ class TestStatisticalLearning(unittest.TestCase):
                 )
                 self.assertEqual(res["mode"], run_mode)
                 mode_dir = out_dir / run_mode
-                self.assertTrue((mode_dir / "cv_metrics.csv").exists())
-                self.assertTrue((mode_dir / "coefficients.csv").exists())
-                self.assertTrue((mode_dir / "pr_and_calibration.png").exists())
-                manifest = json.loads((mode_dir / "manifest.json").read_text(encoding="utf-8"))
+                self.assertTrue(any(mode_dir.glob("*_cv_metrics.csv")))
+                self.assertTrue(any(mode_dir.glob("*_coefficients.csv")))
+                self.assertTrue(any(mode_dir.glob("*_pr_and_calibration.png")))
+                manifest = json.loads(Path(res["manifest_path"]).read_text(encoding="utf-8"))
                 self.assertEqual(manifest["mode"], run_mode)
                 self.assertGreater(manifest["oof_metrics"]["roc_auc"], 0.80)
 
@@ -250,14 +250,15 @@ class TestStatisticalLearning(unittest.TestCase):
                 verbose=False,
             )
             self.assertEqual(manifest["mode"], "capped")
-            self.assertTrue((out_dir / "capped" / "cv_metrics.csv").exists())
-            self.assertTrue((out_dir / "capped" / "rule_weights.csv").exists())
-            self.assertTrue((out_dir / "capped" / "rule_config.json").exists())
-            self.assertTrue((out_dir / "capped" / "manifest.json").exists())
+            self.assertTrue(any((out_dir / "capped").glob("*_cv_metrics.csv")))
+            self.assertTrue(any((out_dir / "capped").glob("*_rule_weights.csv")))
+            rule_cfg_files = list((out_dir / "capped").glob("*_rule_config.json"))
+            self.assertEqual(len(rule_cfg_files), 1)
+            self.assertTrue(any((out_dir / "capped").glob("*_manifest.json")))
 
             from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
 
-            rule_cfg = json.loads((out_dir / "capped" / "rule_config.json").read_text(encoding="utf-8"))
+            rule_cfg = json.loads(rule_cfg_files[0].read_text(encoding="utf-8"))
             p_rb = predict_wallet_from_rule_config(
                 {"burst_ratio_usdt": 0.9, "activity_band": "tx_5_19", "log1p_tx_lifetime_days": 0.5, "jaccard_index": 0.3, "log1p_cv_delta_t_all": 1.5},
                 rule_cfg,
@@ -280,9 +281,9 @@ class TestStatisticalLearning(unittest.TestCase):
                 k_folds=3,
                 verbose=False,
             )
-            ml_path = out_dir / "capped" / "ml_model.json"
-            self.assertTrue(ml_path.exists())
-            artifact = json.loads(ml_path.read_text(encoding="utf-8"))
+            ml_files = list((out_dir / "capped").glob("*_ml_model.json"))
+            self.assertEqual(len(ml_files), 1)
+            artifact = json.loads(ml_files[0].read_text(encoding="utf-8"))
             sample_feat = {"log1p_total_tx_count": 2.0, "burst_ratio_usdt": 0.8, "activity_band": "tx_5_19"}
             p_glm = predict_wallet_from_ml_model(sample_feat, artifact, tier="glm")
             p_gbdt = predict_wallet_from_ml_model(sample_feat, artifact, tier="gbdt")
