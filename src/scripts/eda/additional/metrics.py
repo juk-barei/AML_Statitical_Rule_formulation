@@ -437,7 +437,7 @@ def compute_h6_sessionization_metrics(
         sessions AS (
             SELECT
                 tau_sec, tau_label, wallet_address, wallet_class, delta_t,
-                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts) AS session_id
+                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts, delta_t DESC) AS session_id
             FROM tau_runs
         ),
         session_stats AS (
