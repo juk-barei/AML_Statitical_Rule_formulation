@@ -1,42 +1,44 @@
 {
+  "timestamp": "2026-12-03_19-01-32",
+  "username": "layhok14",
   "hypothesis": "h2",
   "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
-  "generated_at_utc": "2026-12-03T02:24:18Z",
+  "generated_at_utc": "2026-12-03T12:01:32Z",
   "artifacts": [
     {
-      "file": "assumptions_log1p_tx_lifetime_days.png",
+      "file": "2026-12-03_19-01-27_layhok14_assumptions_log1p_tx_lifetime_days.png",
       "step": 4
     },
     {
-      "file": "assumptions_log1p_tx_lifetime_days.csv",
+      "file": "layhok14_assumptions_log1p_tx_lifetime_days.csv",
       "step": 4
     },
     {
-      "file": "seed_dependence.csv",
+      "file": "layhok14_seed_dependence.csv",
       "step": 4
     },
     {
-      "file": "omnibus.csv",
+      "file": "layhok14_omnibus.csv",
       "step": 5
     },
     {
-      "file": "posthoc.csv",
+      "file": "layhok14_posthoc.csv",
       "step": 6
     },
     {
-      "file": "effects.csv",
+      "file": "layhok14_effects.csv",
       "step": 7
     },
     {
-      "file": "proportions.csv",
+      "file": "layhok14_proportions.csv",
       "step": 7
     },
     {
-      "file": "activity_stratified.csv",
+      "file": "layhok14_activity_stratified.csv",
       "step": 7
     },
     {
-      "file": "verdict.md",
+      "file": "2026-12-03_19-01-32_layhok14_verdict.md",
       "step": 8
     }
   ],

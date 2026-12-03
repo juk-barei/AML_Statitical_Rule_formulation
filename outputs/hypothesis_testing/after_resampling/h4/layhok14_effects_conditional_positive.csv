@@ -1,2 +1,4 @@
-contrast,cliffs_delta,ci_low,ci_high,magnitude,n_a,n_b
-illicit_vs_licit_conditional_positive_jaccard,-0.18567955827374905,-0.22251870739202018,-0.14975144478322802,small,3299,1530
+contrast,cliffs_delta,ci_low,ci_high,magnitude,n_a,n_b,timestamp,username,overwritten
+illicit_vs_licit_conditional_positive_jaccard,-0.18567955827374905,-0.22251870739202018,-0.14975144478322802,small,3299,1530,,,True
+illicit_vs_licit_conditional_positive_jaccard,-0.18567955827374905,-0.22251870739202018,-0.14975144478322802,small,3299,1530,2026-12-03_18-55-30,layhok14,True
+illicit_vs_licit_conditional_positive_jaccard,-0.18567955827374905,-0.22251870739202018,-0.14975144478322802,small,3299,1530,2026-12-03_19-01-39,layhok14,False
