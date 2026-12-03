@@ -1,5 +1,8 @@
 # Statistical Learning — Gate, Scaling Boundary, and Feature Plan
-<!-- Created: 2026-11-30 | Last updated: 2026-11-30 | Edit count: 1 -->
+<!-- Created: 2026-11-30 | Last updated: 2026-12-03 | Edit count: 2 -->
+
+> [!NOTE]
+> **Status (2026-12-03):** The gate described below is now **open and implemented** downstream of `after_resampling` (`outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/`). See [`architecture-and-model-plan.md`](architecture-and-model-plan.md) and [`src/scripts/statistical_learning/README.md`](../../../src/scripts/statistical_learning/README.md) for the implemented `shared/`, `rule_based/`, and `ml/` modules. This document is preserved for the stateless/stateful scaling boundary and design rationale.
 
 - **Scope:** What `src/scripts/statistical_learning/` is for, why it is currently blocked, the stateless/stateful transform boundary with ETL, and the model-design inputs already fixed by hypothesis testing. First note in `docs/dev/statistical_learning/`.
 - **Primary references:** `src/scripts/statistical_learning/README.md`, `tasks/statistical_learning/README.md`, `docs/dev/hypothesis_testing/general/workflow-and-hypothesis-boundary.md` §3–4, `docs/context/final_report.md`.
