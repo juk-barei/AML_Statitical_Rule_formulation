@@ -1,5 +1,5 @@
 # Data and Statistical Analysis for Rule formulation for AML in Crypto
-<!-- Last updated: 2026-12-02 | Edit count: 4 -->
+<!-- Last updated: 2026-12-03 | Edit count: 5 -->
 ## Description
 Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
 
@@ -55,7 +55,7 @@ Run everything from the repo root (`data_analysis`).
    Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
    Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
    ```
-4. Run the unified pipeline from `main.py`
+4. Run the unified pipeline from `main.py` (`--stages ht` automatically refreshes `after_resampling/shared/` via `run_resampling_pipeline()` before running H2/H4/H6; pass `--include-etl` to extract `illicit` & `licit` from `online_db`, run `clean`/`cohort`/`features`, and export `--schema transform --stage transformed`)
 
    ```bash
    # Start from EDA (no ETL) -> Hypothesis Testing (before & after resampling) -> Statistical Learning

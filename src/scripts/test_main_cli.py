@@ -43,6 +43,58 @@ class TestMainCli(unittest.TestCase):
                 self.assertEqual(m_rb.call_args.kwargs["mode"], "full")
                 self.assertEqual(m_stl.call_args.kwargs["mode"], "full")
 
+    def test_run_etl_pipeline_passes_required_cli_flags(self) -> None:
+        with patch.object(root_main.subprocess, "run", autospec=True) as m_sub:
+            root_main.run_etl_pipeline(verbose=False)
+        cmds = [call.args[0][2:] for call in m_sub.call_args_list]
+        self.assertEqual(len(cmds), 6)
+        self.assertEqual(
+            cmds[0],
+            ["src.scripts.etl.extract.main", "--source", "online_db", "--pos-db-type", "illicit", "--schema", "illicit", "--resume"],
+        )
+        self.assertEqual(
+            cmds[1],
+            ["src.scripts.etl.extract.main", "--source", "online_db", "--pos-db-type", "licit", "--schema", "licit", "--resume"],
+        )
+        self.assertEqual(cmds[2], ["src.scripts.etl.transform.clean.main"])
+        self.assertEqual(cmds[3], ["src.scripts.etl.transform.cohort.main"])
+        self.assertEqual(cmds[4], ["src.scripts.etl.transform.features.main"])
+        self.assertEqual(
+            cmds[5],
+            ["src.scripts.etl.load.main", "--schema", "transform", "--stage", "transformed"],
+        )
+
+    def test_after_resampling_runs_resampling_before_h2_h4_h6(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            call_order: list[str] = []
+            with (
+                patch.object(root_main, "load_transformed_snapshot", autospec=True, return_value=object()),
+                patch.object(
+                    root_main,
+                    "run_resampling_pipeline",
+                    autospec=True,
+                    side_effect=lambda **kw: call_order.append("resampling") or {"paths": {}},
+                ) as m_resamp,
+                patch.object(root_main, "matched_sampler", autospec=True, return_value=lambda *a, **k: None) as m_sampler,
+                patch.object(
+                    root_main,
+                    "run_h2_pipeline",
+                    autospec=True,
+                    side_effect=lambda **kw: call_order.append("h2") or {"ok": 1},
+                ),
+                patch.object(root_main, "run_h4_pipeline", autospec=True, return_value={"ok": 1}),
+                patch.object(root_main, "run_h6_pipeline", autospec=True, return_value={"ok": 1}),
+            ):
+                rc = root_main.main(["--stages", "ht", "--benchmark_report", "False", "--output-dir", str(out), "--quiet"])
+            self.assertEqual(rc, 0)
+            m_resamp.assert_called_once()
+            expected_shared = out / "hypothesis_testing" / "after_resampling" / "shared"
+            self.assertEqual(m_resamp.call_args.kwargs["output_dir"], expected_shared)
+            self.assertEqual(m_sampler.call_args.kwargs["cohort_dir"], expected_shared)
+            # First h2 call is before_resampling; second h2 call is after_resampling after resampling
+            self.assertEqual(call_order, ["h2", "resampling", "h2"])
+
     def test_overwrite_artifact_and_csv_rows(self) -> None:
         import csv
         from src.scripts.output_utils import append_csv_rows, get_artifact_output_path
