@@ -78,8 +78,6 @@ Run everything from the repo root (`data_analysis`).
 - [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md): organization of this project.
 - [`AGENTS.md`](AGENTS.md): project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
 - [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
-- [`tasks/hypothesis_testing/README.md`](tasks/hypothesis_testing/README.md): the live 8-step ANOVA tracker for H2/H4/H6.
-- [`tasks/etl/README.md`](tasks/etl/README.md): the shared data gate every hypothesis depends on.
 - [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md): Data Engineering & Pipeline (DEP) team setup, online DB ETL guide, and handoff notes.
 - [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md): Web Application (WA) team setup, `wallet_serving` contract, and handoff notes.
 
