@@ -81,7 +81,9 @@ class TestEdaMultivariate(unittest.TestCase):
                 for item in result["generated"]:
                     self.assertTrue((out_base / "multivariate" / run_mode / item["figure"]).exists())
                     self.assertTrue((out_base / "multivariate" / run_mode / item["table"]).exists())
-                manifest = json.loads((out_base / "multivariate" / run_mode / "manifest.json").read_text(encoding="utf-8"))
+                manifest_path = Path(result["manifest_path"])
+                self.assertTrue(manifest_path.exists())
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 self.assertTrue(manifest["exploratory_only"])
                 self.assertEqual(manifest["mode"], run_mode)
 

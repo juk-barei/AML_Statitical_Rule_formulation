@@ -12,6 +12,7 @@ from src.scripts.eda._shared.export import (
     resolve_eda_section_output_dir,
     write_section_manifest,
 )
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 from src.scripts.eda._shared.snapshot_io import (
     VALID_RUN_MODES,
     load_transformed_snapshot,
@@ -59,13 +60,14 @@ def run_bivariate_eda(
     )
     generated: list[dict[str, Any]] = []
     for filename, plot_fn, extra_kwargs in jobs:
-        out_path = out_dir / filename
+        stem = Path(filename).stem
+        out_path = get_artifact_output_path(out_dir, stem, "png")
         fig, _, summary = plot_fn(snapshot, out_path=out_path, verbose=verbose, **extra_kwargs)
         plt.close(fig)
         generated.append(
             {
                 "figure": out_path.name,
-                "table": out_path.with_suffix(".csv").name,
+                "table": get_tabular_output_path(out_dir, stem).name,
                 "summary_rows": int(len(summary)),
             }
         )

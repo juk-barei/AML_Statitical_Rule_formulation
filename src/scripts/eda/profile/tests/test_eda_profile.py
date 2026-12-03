@@ -311,17 +311,19 @@ class TestEdaProfile(unittest.TestCase):
 
             tr_manifest = run_stage_plots("transformed", profile_base_dir=prof, output_base_dir=out, verbose=False)
             self.assertGreaterEqual(len(tr_manifest["generated"]), 8)
-            self.assertTrue((out / "transformed" / "manifest.json").exists())
-            parsed = json.loads((out / "transformed" / "manifest.json").read_text(encoding="utf-8"))
+            tr_manifests = list((out / "transformed").glob("*_manifest.json"))
+            self.assertEqual(len(tr_manifests), 1)
+            parsed = json.loads(tr_manifests[0].read_text(encoding="utf-8"))
             self.assertEqual(parsed["stage"], "transformed")
 
             cmp_manifest = run_stage_plots("compare", profile_base_dir=prof, output_base_dir=out, verbose=False)
             self.assertEqual(len(cmp_manifest["generated"]), 1)
-            self.assertTrue((out / "compare" / "12_raw_vs_transformed_shift.png").exists())
-            self.assertTrue((out / "compare" / "12_raw_vs_transformed_shift.csv").exists())
+            self.assertEqual(len(list((out / "compare").glob("*_12_raw_vs_transformed_shift.png"))), 1)
+            self.assertEqual(len(list((out / "compare").glob("*_12_raw_vs_transformed_shift.csv"))), 1)
 
             # Plot 09 must keep min_passthrough_sec_usdt and exclude h1_pass_15m
-            skew_df = pd.read_csv(out / "raw" / "09_feature_skew_zero_tail.csv")
+            skew_csv = next((out / "raw").glob("*_09_feature_skew_zero_tail.csv"))
+            skew_df = pd.read_csv(skew_csv)
             self.assertIn("min_passthrough_sec_usdt", set(skew_df["feature"]))
             self.assertNotIn("h1_pass_15m", set(skew_df["feature"]))
 
@@ -477,11 +479,11 @@ class TestEdaProfile(unittest.TestCase):
 
             tr_manifest = run_stage_plots("transformed", profile_base_dir=prof, output_base_dir=out, verbose=False)
             figs = {item["figure"] for item in tr_manifest["generated"]}
-            self.assertIn("02_column_missingness_dtypes.png", figs)
+            self.assertTrue(any(f.endswith("_02_column_missingness_dtypes.png") for f in figs))
 
             cmp_manifest = run_stage_plots("compare", profile_base_dir=prof, output_base_dir=out, verbose=False)
             self.assertEqual(len(cmp_manifest["generated"]), 1)
-            self.assertTrue((out / "compare" / "12_raw_vs_transformed_shift.png").exists())
+            self.assertEqual(len(list((out / "compare").glob("*_12_raw_vs_transformed_shift.png"))), 1)
 
     def test_plot_06_uses_dynamic_shared_hash_denominator(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -561,8 +563,8 @@ class TestEdaProfile(unittest.TestCase):
             skipped_figs = {item["figure"] for item in manifest["skipped"]}
             generated_figs = {item["figure"] for item in manifest["generated"]}
             self.assertIn("01_table_overview_coverage_side_by_side.png", skipped_figs)
-            self.assertIn("05_cohort_composition_nflow_side_by_side.png", generated_figs)
-            self.assertTrue((out / "compare" / "overview" / "manifest.json").exists())
+            self.assertTrue(any(f.endswith("_05_cohort_composition_nflow_side_by_side.png") for f in generated_figs))
+            self.assertEqual(len(list((out / "compare" / "overview").glob("*_manifest.json"))), 1)
 
     def test_side_by_side_overview_refuses_mixed_phases_and_wraps_export_helper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
