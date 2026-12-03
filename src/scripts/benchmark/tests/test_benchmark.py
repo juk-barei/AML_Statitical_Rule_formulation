@@ -67,21 +67,25 @@ class TestBenchmark(unittest.TestCase):
 
             # 1. Partial run: EDA capped with n_jobs=1
             with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
-                run_benchmark(
-                    stages=("eda",),
-                    modes=("capped",),
-                    n_jobs=1,
-                    benchmark_dir=bench_dir,
-                    quiet=True,
-                )
-                self.assertEqual(mock_w.call_count, 4)
+                with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-01"):
+                    run_benchmark(
+                        stages=("eda",),
+                        modes=("capped",),
+                        n_jobs=1,
+                        benchmark_dir=bench_dir,
+                        quiet=True,
+                    )
+                    self.assertEqual(mock_w.call_count, 4)
 
-            record_files = sorted((bench_dir / "records").glob("benchmark_records_*.json"))
+            from src.scripts.output_utils import get_username
+
+            user = get_username()
+            record_files = sorted((bench_dir / "records").glob(f"*_{user}_benchmark_records.json"))
             self.assertEqual(len(record_files), 1)
-            self.assertEqual(len(list((bench_dir / "tables").glob("*benchmark_breakdown_*.csv"))), 1)
-            self.assertEqual(len(list((bench_dir / "reports").glob("*benchmark_summary_*.md"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob("*benchmark_overview_*.png"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob("*benchmark_breakdown_*.png"))), 1)
+            self.assertTrue((bench_dir / "tables" / f"{user}_benchmark_breakdown.csv").exists())
+            self.assertEqual(len(list((bench_dir / "reports").glob(f"*_{user}_benchmark_summary.md"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_overview.png"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_breakdown.png"))), 1)
 
             # 2. Resume that record file with all stages & modes
             with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
@@ -102,7 +106,7 @@ class TestBenchmark(unittest.TestCase):
             # 3. Second run with n_jobs=2 on stl (if >=2 cores available, else 1)
             jobs_2 = 2 if (os.cpu_count() or 1) >= 2 else 1
             with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker):
-                with patch("src.scripts.benchmark.main._new_run_id", return_value="20261203_999999"):
+                with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-02"):
                     run_benchmark(
                         stages=("stl",),
                         modes=("capped", "full"),
@@ -112,24 +116,22 @@ class TestBenchmark(unittest.TestCase):
                         quiet=True,
                     )
 
-            all_records = sorted((bench_dir / "records").glob("benchmark_records_*.json"))
+            all_records = sorted((bench_dir / "records").glob(f"*_{user}_benchmark_records.json"))
             self.assertEqual(len(all_records), 2)
 
             # 4. Compare both record files -> should produce comparison report + parallelism plot if jobs_2 > 1
-            with patch("src.scripts.benchmark.main._new_run_id", return_value="20261203_888888"):
+            with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-03"):
                 run_benchmark(
                     benchmark_dir=bench_dir,
                     compare_paths=all_records,
                     quiet=True,
                 )
-            from src.scripts.output_utils import get_username
-
-            cmp_md = bench_dir / "reports" / f"{get_username()}_benchmark_summary_compare_20261203_888888.md"
+            cmp_md = bench_dir / "reports" / f"2026-12-03_00-00-03_{user}_benchmark_summary_compare.md"
             self.assertTrue(cmp_md.exists())
             if jobs_2 > 1:
                 self.assertIn("CPU Parallelism Comparison", cmp_md.read_text(encoding="utf-8"))
                 self.assertTrue(
-                    (bench_dir / "plots" / f"{get_username()}_benchmark_parallelism_compare_20261203_888888.png").exists()
+                    (bench_dir / "plots" / f"2026-12-03_00-00-03_{user}_benchmark_parallelism_compare.png").exists()
                 )
 
 

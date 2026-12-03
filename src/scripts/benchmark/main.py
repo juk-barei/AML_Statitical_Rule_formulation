@@ -12,13 +12,14 @@ from typing import Any
 
 from src.scripts.benchmark.report import STAGE_SUBPARTS, generate_reports, record_key
 from src.scripts.benchmark.system_metrics import RESULT_PREFIX, collect_environment_metadata, resolve_n_jobs
+from src.scripts.output_utils import get_artifact_output_path, get_timestamp_str
 
 DEFAULT_BENCHMARK_DIR = Path(__file__).resolve().parents[3] / "outputs" / "benchmark"
 VALID_STL_MODES: tuple[str, ...] = ("ml", "rule_based", "both")
 
 
 def _new_run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return get_timestamp_str()
 
 
 def load_records(records_path: Path) -> dict[str, dict[str, Any]]:
@@ -199,13 +200,29 @@ def run_benchmark(
         for p in resolved_paths:
             records.update(load_records(p))
         report_paths = generate_reports(
-            out_dir, records, run_id=f"compare_{run_id}", snapshot_dir=snapshot_dir, env_meta=env_meta
+            out_dir,
+            records,
+            run_id=run_id,
+            compare=True,
+            snapshot_dir=snapshot_dir,
+            env_meta=env_meta,
+            overwrite=overwrite,
         )
         if not quiet:
             print(f"[benchmark] comparison report written: {report_paths['md']}")
         return records
 
-    records_path = resume_path if resume_path is not None else (out_dir / "records" / f"benchmark_records_{run_id}.json")
+    records_path = (
+        resume_path
+        if resume_path is not None
+        else get_artifact_output_path(
+            out_dir / "records",
+            "benchmark_records",
+            "json",
+            timestamp=run_id,
+            overwrite=overwrite,
+        )
+    )
     records = load_records(records_path)
 
     if not report_only:
@@ -244,7 +261,12 @@ def run_benchmark(
                             raise RuntimeError(f"Benchmark unit {key} failed.")
 
     report_paths = generate_reports(
-        out_dir, records, run_id=run_id, snapshot_dir=snapshot_dir, env_meta=env_meta
+        out_dir,
+        records,
+        run_id=run_id,
+        snapshot_dir=snapshot_dir,
+        env_meta=env_meta,
+        overwrite=overwrite,
     )
     if not quiet:
         print(f"[benchmark] records={records_path}")
