@@ -32,7 +32,7 @@ The user commits, creates the branch, or approves the plan first.
 - Execute only phase N inside its declared paths. Do not fix neighbouring scopes, rename unrelated files, or expand the phase.
 - Verify phase N (tests, lint, render, or file state) and report the evidence.
 - Stop and ask the user to review. Recommend that phase's commit message. Do not start phase N+1 until the user commits and explicitly asks.
-- **Documentation freshness trigger:** At the end of every phase, stage migration, rename, or ingestion milestone, the agent must enter an audit check for documentation staleness. If paths (e.g. script renames), cohort invariants (e.g. ingestion status), or task trackers have drifted from the codebase reality, the agent MUST explicitly alert and remind the user to update documentation across `AGENTS.md`, `README.md`, `docs/`, and `tasks/` to ensure continuous relevancy and prevent drift before moving on.
+- **Documentation freshness trigger:** At the end of every phase, stage migration, rename, or ingestion milestone, the agent must enter an audit check for documentation staleness. If paths (e.g. script renames) or cohort invariants (e.g. ingestion status) have drifted from the codebase reality, the agent MUST explicitly alert and remind the user to update documentation across `AGENTS.md`, `README.md`, and `docs/` to ensure continuous relevancy and prevent drift before moving on.
 - A new request while a phase is in progress goes through §1 again; it is not an extension of the current phase.
 
 Every stall and phase report names the location (directories/files), scope (area / subcategory / label), and the exact next action for the user.
@@ -74,7 +74,6 @@ Details and code patterns: `src/scripts/etl/README.md`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
   - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h2`/`h4`/`h6`.
   - Statistical learning: `outputs/statistical_learning/`.
-- Trackers mirror the same split: `tasks/etl/`, `tasks/eda/`, `tasks/statistical_learning/`; the 8-step workflow stays in `tasks/hypothesis_testing/`.
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
 - **User-scoped output naming & DB-ready metadata (Hybrid rule):**
@@ -123,9 +122,9 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - **Write for a technical reader.** State the process model, data path, types, concurrency, memory/disk behavior, failure modes, trade-offs, versions, paths, flags, and verification. Do not substitute marketing language, unexplained analogies, or a command list for mechanism.
 - **Depth follows the concept.** A routine note stays short; a technical reference gets enough depth to implement or audit the decision without re-deriving it.
 - **Write in term of analogy or scenario or example**: Try to make it clear with the way you emphasize a concept via direct scenario and code. Let the reader read it shortly and think longer. Don't simplify, be direct and clear, the user can't understand is the user's skill issue. 
-- **One source of truth.** `docs/dev/` holds architecture and tooling; module `README.md` files hold pipeline behavior; `docs/context/` holds durable decisions; `tasks/` holds status. Link instead of duplicating.
+- **One source of truth.** `docs/dev/` holds architecture and tooling; module `README.md` files hold pipeline behavior; `docs/context/` holds durable decisions. Link instead of duplicating.
 - **Mark history as history.** Do not present stale line numbers or pre-refactor behavior as current.
-- **Documentation freshness and drift trigger.** Documentation must never lag behind code state. After any series of updates (e.g., module renames, stage migrations, database ingestion completion, or schema adjustments), the agent triggers an audit state: scan `AGENTS.md`, `README.md`, `docs/`, and `tasks/` for stale references and explicitly remind the user to update their documentation to reflect current reality.
+- **Documentation freshness and drift trigger.** Documentation must never lag behind code state. After any series of updates (e.g., module renames, stage migrations, database ingestion completion, or schema adjustments), the agent triggers an audit state: scan `AGENTS.md`, `README.md`, and `docs/` for stale references and explicitly remind the user to update their documentation to reflect current reality.
 - Have date of edit and write. Has edit count on it as well. Write a new files has edit counts of 1 next time it is 2, and so on.
 
 ## `docs/dev/` notes
@@ -177,6 +176,6 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - Load managed PostgreSQL `wallet_serving` table (planned `load/main.py --target serving`; `load/main.py` currently exports `--format parquet|csv` only) and archive/drop the local `transform` schema when audits finish.
 - Proceed to Statistical Learning (`src/scripts/statistical_learning/`) using train-fold-only scalers and redesigned features from `docs/context/final_report.md`.
 ## Terminology
-- Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in src/scripts/, outputs/, and tasks/. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
+- Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in `src/scripts/` and `outputs/`. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
 - When I askeed you to help me with hedgehog situation or mode, I meant to ask you to help find category for that directory I am asking you about, and also consider crating reflected or connecting directory in other parts of the project as well/ Ex: I ask about hedgehog analogy for transform directory in src/scripts/etl/transform. You can try to think of the right way to categorize takss in transform here given the context and info and also  think of what directories to create in outputs/ and tasks and in docs/dev/.
 - **CLI Entry-Point Convention**: Every CLI script (`ArgumentParser`) in `src/scripts/` MUST define an explicit `help="..."` description for every `add_argument(...)` flag, and MUST print the resolved options it is running on (including default values) when executed (unless `--quiet` is passed).
