@@ -1,5 +1,5 @@
 # `etl/transform/features` — L3 Wallet-Grain H1–H6 Features (Proposal)
-<!-- Created: 2026-11-27 | Last updated: 2026-11-27 | Edit count: 1 -->
+<!-- Created: 2026-11-27 | Last updated: 2026-12-03 | Edit count: 2 -->
 
 Materializes `transform.wallet_features` (1 row per wallet = `transform.cohort_wallet`) covering **all hypotheses (`H1`–`H6`)** prior to transformed export. Narrowing to `H2`/`H4`/`H6` happens only downstream of the exported snapshot.
 
@@ -8,8 +8,8 @@ Materializes `transform.wallet_features` (1 row per wallet = `transform.cohort_w
 | File | Role |
 | --- | --- |
 | `rules.py` | Pure-Python H1–H6 reference formulas, thresholds, and n-flow specs. |
-| `01_feat_scalar.sql` | Counts, volumes, `zero_tx_count`, H2 `tx_lifetime_days`, H3 `amount_cv_usdt`, plus `4444.444444` & no-dust sensitivity metrics. |
-| `02_feat_degrees_and_h4.sql` | Single directed-edge dedupe powering H3 degrees and H4 Jaccard. |
+| `01_feat_scalar.sql` | Counts, volumes, `zero_tx_count`, `first_tx_ts`, H2 `tx_lifetime_days`, H3 `amount_cv_usdt`, plus `4444.444444` & no-dust sensitivity metrics. |
+| `02_feat_degrees_and_h4.sql` | Single directed-edge dedupe (`from_address <> to_address`) powering H3 degrees and H4 Jaccard. |
 | `03_feat_usdt_temporal.sql` | H1 USDT pass-through speed (`min_passthrough_sec_usdt`) and H2 1-hour burst (`burst_ratio_usdt`, `burst_ratio_usdt_any`). |
 | `04_feat_h6_cv.sql` | H6 inter-arrival CV (`cv_delta_t_all` and directional `cv_delta_t_out`). |
 | `05_wallet_features.sql` | Joins `cohort_wallet` + all staging tables → `transform.wallet_features` with stateless `log1p_*`, explicit `elig_*` gates, PK, and drops staging tables. |
