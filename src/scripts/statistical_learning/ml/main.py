@@ -46,7 +46,9 @@ from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
     CONTINUOUS_FEATURES,
     ELIGIBILITY_FLAGS,
+    STL_METADATA_COLUMNS,
     FoldPreprocessor,
+    derive_stl_stratification_columns,
     stratified_group_kfold_indices,
     temporal_era_split,
 )
@@ -178,14 +180,14 @@ def run_statistical_learning(
 
     sample = sample_wallets_for_mode(
         snapshot,
-        list(CONTINUOUS_FEATURES[:12] + ELIGIBILITY_FLAGS),
+        list(CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + STL_METADATA_COLUMNS),
         mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
         illicit_census=True,
         cohorts=("illicit", "licit"),
     )
-    df = sample.wallets.reset_index(drop=True)
+    df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
@@ -293,7 +295,7 @@ def run_statistical_learning(
     try:
         susp_sample = sample_wallets_for_mode(
             snapshot,
-            list(CONTINUOUS_FEATURES[:12] + ELIGIBILITY_FLAGS),
+            list(CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + STL_METADATA_COLUMNS + ("min_hop_level",)),
             mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
@@ -302,6 +304,7 @@ def run_statistical_learning(
         )
         susp_df = susp_sample.wallets
         if len(susp_df) >= 5 and "min_hop_level" in susp_df.columns:
+            susp_df = derive_stl_stratification_columns(susp_df)
             X_susp = full_pre.transform(susp_df)
             s_scores = full_glm.predict_proba(X_susp)
             suspicious_mono = check_suspicious_monotonicity(
@@ -315,7 +318,7 @@ def run_statistical_learning(
     pr_png = get_artifact_output_path(out_dir, "pr_and_calibration", "png")
     _plot_cv_summary(
         y,
-        oof_probs,
+        oof_platt,
         weights,
         coef_df,
         mode=mode,
@@ -339,6 +342,7 @@ def run_statistical_learning(
             "sample_counts": dict(sample.sample_counts_by_stratum),
             "full_counts": dict(sample.full_counts_by_stratum),
             "oof_metrics": oof_metrics,
+            "suspicious_monotonicity": suspicious_mono,
             "artifacts": [cv_csv.name, coef_csv.name, pr_png.name, ml_model_path.name],
         }
     )

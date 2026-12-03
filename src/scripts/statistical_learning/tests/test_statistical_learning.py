@@ -147,11 +147,19 @@ class TestStatisticalLearning(unittest.TestCase):
                 )
                 self.assertEqual(res["mode"], run_mode)
                 mode_dir = out_dir / run_mode
-                self.assertTrue(any(mode_dir.glob("*_cv_metrics.csv")))
-                self.assertTrue(any(mode_dir.glob("*_coefficients.csv")))
+                cv_files = list(mode_dir.glob("*_cv_metrics.csv"))
+                coef_files = list(mode_dir.glob("*_coefficients.csv"))
+                self.assertEqual(len(cv_files), 1)
+                self.assertEqual(len(coef_files), 1)
                 self.assertTrue(any(mode_dir.glob("*_pr_and_calibration.png")))
+                cv_df = pd.read_csv(cv_files[0])
+                self.assertTrue(any(str(f).startswith("band_tx_") for f in cv_df["fold"]))
+                coef_df = pd.read_csv(coef_files[0]).set_index("feature")
+                for feat in ("log1p_min_passthrough_sec_usdt", "in_out_vol_ratio_usdt", "band_tx_5_19"):
+                    self.assertNotAlmostEqual(float(coef_df.loc[feat, "mean_coef"]), 0.0, places=6)
                 manifest = json.loads(Path(res["manifest_path"]).read_text(encoding="utf-8"))
                 self.assertEqual(manifest["mode"], run_mode)
+                self.assertIsNotNone(manifest["suspicious_monotonicity"])
                 self.assertGreater(manifest["oof_metrics"]["roc_auc"], 0.80)
 
             rc = main(
