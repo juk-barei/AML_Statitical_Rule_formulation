@@ -104,7 +104,15 @@ def run_rule_based(
         extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
 
     metrics_df = pd.DataFrame(fold_rows + extra_rows)
-    metrics_df.to_csv(out_dir / "cv_metrics.csv", index=False)
+    from src.scripts.output_utils import (
+        append_csv_rows,
+        get_artifact_output_path,
+        get_tabular_output_path,
+        with_user_metadata,
+    )
+
+    cv_csv = get_tabular_output_path(out_dir, "cv_metrics")
+    append_csv_rows(cv_csv, metrics_df.to_dict(orient="records"))
 
     w_arr = np.vstack(weight_mat)
     weights_df = pd.DataFrame(
@@ -114,25 +122,32 @@ def run_rule_based(
             "std_weight": np.std(w_arr, axis=0),
         }
     ).sort_values("mean_weight", ascending=False)
-    weights_df.to_csv(out_dir / "rule_weights.csv", index=False)
+    weights_csv = get_tabular_output_path(out_dir, "rule_weights")
+    append_csv_rows(weights_csv, weights_df.to_dict(orient="records"))
 
     full_scorer = RuleBasedScorer().fit(df, y, sample_weight=weights, l2_reg=l2_reg)
     full_cal = PlattCalibrator().fit(oof_probs, y, sample_weight=weights)
-    rule_config = export_rule_config(
-        full_scorer,
-        platt_slope=full_cal.slope_,
-        platt_intercept=full_cal.intercept_,
+    rule_config = with_user_metadata(
+        export_rule_config(
+            full_scorer,
+            platt_slope=full_cal.slope_,
+            platt_intercept=full_cal.intercept_,
+        )
     )
-    (out_dir / "rule_config.json").write_text(json.dumps(rule_config, indent=2), encoding="utf-8")
+    rule_cfg_path = get_artifact_output_path(out_dir, "rule_config", "json")
+    rule_cfg_path.write_text(json.dumps(rule_config, indent=2), encoding="utf-8")
 
-    manifest = {
-        "snapshot_id": snapshot.snapshot_id,
-        "mode": mode,
-        "k_folds": k_folds,
-        "l2_reg": l2_reg,
-        "oof_metrics": oof_metrics,
-    }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest = with_user_metadata(
+        {
+            "snapshot_id": snapshot.snapshot_id,
+            "mode": mode,
+            "k_folds": k_folds,
+            "l2_reg": l2_reg,
+            "oof_metrics": oof_metrics,
+        }
+    )
+    manifest_path = get_artifact_output_path(out_dir, "manifest", "json")
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     if verbose:
         print(
