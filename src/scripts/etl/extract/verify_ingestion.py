@@ -175,7 +175,7 @@ def verify_schema(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", default="licit")
+    parser.add_argument("--schema", default="licit", help='Specify schema.')
     parser.add_argument(
         "--allow-incomplete",
         action="store_true",

@@ -14,6 +14,7 @@ from matplotlib.figure import Figure
 
 from src.scripts.config import EDA_OUTPUT_DIR
 from src.scripts.eda._shared.style import save_figure_and_table
+from src.scripts.output_utils import get_artifact_output_path, with_user_metadata
 
 VALID_EDA_SECTIONS: tuple[str, ...] = (
     "profile",
@@ -88,8 +89,8 @@ def export_eda_plot(
             base_dir=output_base_dir,
             subdir=subdir,
         )
-        resolved_name = filename if filename.endswith(".png") else f"{filename}.png"
-        resolved_out_path = target_dir / resolved_name
+        resolved_name = Path(filename).stem
+        resolved_out_path = get_artifact_output_path(target_dir, resolved_name, "png")
 
     fn_params = inspect.signature(plot_fn).parameters
     accepts_out_path = "out_path" in fn_params or any(

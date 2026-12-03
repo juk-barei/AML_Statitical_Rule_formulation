@@ -86,8 +86,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=str(PROFILING_OUTPUT_DIR / "transformed"),
         help="Directory holding transformed stage CSVs.",
     )
-    parser.add_argument("--rel-tol", type=float, default=1e-6)
-    parser.add_argument("--abs-tol", type=float, default=1e-6)
+    parser.add_argument("--rel-tol", type=float, default=1e-6, help='Specify rel tol.')
+    parser.add_argument("--abs-tol", type=float, default=1e-6, help='Specify abs tol.')
     parser.add_argument(
         "--dry-run",
         action="store_true",

@@ -265,8 +265,14 @@ def run_h2_pipeline(
             f"matched active `licit` controls (`δ < 0`), the rigid `S2` conjunction gate (`<= 7d AND burst >= 0.75`) remains "
             f"miscalibrated (`{p_ge5['rate_a']*100:.2f}%` `illicit` pass rate; lower than `licit` under both `ge5` and `any_usdt` gates)."
         )
+    verdict = "contradict" if (p_ge5["risk_diff_a_minus_b"] <= 0 or p_ge5["p_value_fisher"] >= 0.05 or d_il_li > 0) else "support"
+    cluster_note = (
+        " *(Note: `capped` sampler draws wallet-hashed `suspicious` rows rather than whole seed clusters; use `--sampler matched` for whole-seed cluster bootstrap.)*"
+        if sampler.name == "capped"
+        else ""
+    )
     verdict_md = f"""# H2 Verdict — Temporal Burstiness (`S2: lifetime <= 7d AND burst >= 0.75`)
-<!-- Last updated: 2026-12-01 | Edit count: 2 -->
+<!-- Last updated: 2026-12-02 | Edit count: 3 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
 - **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; {sample.provenance_text()}. Pass-rate and ICC denominators are full-frame.
@@ -278,8 +284,8 @@ def run_h2_pipeline(
 - **Binary conjunction rule pass-rate contrasts (full frame):**
   - `h2_pass_ge5` (`≥5` USDT tx): `illicit = {p_ge5['pass_a']:,}/{p_ge5['n_a']:,} ({p_ge5['rate_a']*100:.2f}%)` vs. `licit = {p_ge5['pass_b']:,}/{p_ge5['n_b']:,} ({p_ge5['rate_b']*100:.2f}%)`, RD = `{p_ge5['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_ge5['p_value_fisher']:.3e}`.
   - `h2_pass_any_usdt` (`≥1` USDT tx floor sensitivity): `illicit = {p_any['pass_a']:,}/{p_any['n_a']:,} ({p_any['rate_a']*100:.2f}%)` vs. `licit = {p_any['pass_b']:,}/{p_any['n_b']:,} ({p_any['rate_b']*100:.2f}%)`, RD = `{p_any['risk_diff_a_minus_b']*100:+.2f}pp`.
-- **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
-- **Rule Verdict:** **`contradict`** — {verdict_reason}
+- **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{cluster_note}
+- **Rule Verdict:** **`{verdict}`** — {verdict_reason}
 """
     (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
 
@@ -299,20 +305,20 @@ def run_h2_pipeline(
         out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"verdict": "contradict", "test_seed": seed, **sampler.manifest_fields()},
+        extra={"verdict": verdict, "test_seed": seed, **sampler.manifest_fields()},
     )
     if verbose:
-        print(f"[ht.h2] verdict=contradict welch_F={w2['statistic']:.2f} cliffs_d={cd_il_li['cliffs_delta']:+.3f} manifest={manifest_path}")
-    return {"verdict": "contradict", "omnibus": omnibus_df, "effects": effects_df, "proportions": prop_df, "manifest_path": str(manifest_path)}
+        print(f"[ht.h2] verdict={verdict} welch_F={w2['statistic']:.2f} cliffs_d={cd_il_li['cliffs_delta']:+.3f} manifest={manifest_path}")
+    return {"verdict": verdict, "omnibus": omnibus_df, "effects": effects_df, "proportions": prop_df, "manifest_path": str(manifest_path)}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help='Path to frozen ETL snapshot directory.')
     parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
     add_sampler_args(parser)
-    parser.add_argument("--n-boot", type=int, default=1_000)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--n-boot", type=int, default=1_000, help='Specify n boot.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress progress and option summary output.')
     return parser.parse_args(argv)
 
 

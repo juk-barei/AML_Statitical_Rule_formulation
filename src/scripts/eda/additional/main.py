@@ -78,10 +78,10 @@ def run_additional_eda(
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped")
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help='Path to frozen ETL snapshot directory.')
+    parser.add_argument("--output-dir", type=Path, default=None, help='Base output directory for generated artifacts.')
+    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped", help='Sampling mode: capped (HT-weighted) or full.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress progress and option summary output.')
     return parser.parse_args(argv)
 
 

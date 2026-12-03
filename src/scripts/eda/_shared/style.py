@@ -222,5 +222,12 @@ def save_figure_and_table(
     resolved_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(resolved_path, dpi=dpi, bbox_inches="tight")
     csv_path = resolved_path.with_suffix(".csv")
-    summary_table.to_csv(csv_path, index=False)
+    from src.scripts.output_utils import get_timestamp_str, get_username
+
+    out_df = summary_table.copy()
+    if "username" not in out_df.columns:
+        out_df.insert(0, "username", get_username())
+    if "timestamp" not in out_df.columns:
+        out_df.insert(0, "timestamp", get_timestamp_str())
+    out_df.to_csv(csv_path, index=False)
     return resolved_path, csv_path
