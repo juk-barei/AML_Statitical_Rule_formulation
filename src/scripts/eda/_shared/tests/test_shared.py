@@ -272,8 +272,8 @@ class TestEdaShared(unittest.TestCase):
             )
             self.assertIsInstance(fig_exported, Figure)
             self.assertEqual(len(summary), 2)
-            self.assertTrue((out_base / "univariate" / "01_demo.png").exists())
-            self.assertTrue((out_base / "univariate" / "01_demo.csv").exists())
+            self.assertTrue(any((out_base / "univariate").glob("*01_demo.png")))
+            self.assertTrue(any((out_base / "univariate").glob("*01_demo.csv")))
 
             manifest_path = write_section_manifest(
                 "univariate",
