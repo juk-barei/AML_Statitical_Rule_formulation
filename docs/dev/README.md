@@ -30,4 +30,5 @@ All generated outputs under `outputs/` must be scoped by the local user's saniti
 
 - **Appendable / per-user tables & figures:** `<username>_<name>.<ext>` (via `get_username()` / `user_csv_path()`).
 - **Timestamped artifacts:** `<ts>_<username>_<name>.<ext>` or `<username>_<name>_<ts>.<ext>` (via `timestamped_user_path()`).
-- **Row-level metadata:** Appendable CSVs inject `timestamp` and `username` columns (via `with_user_metadata()`).
+- **Row-level metadata:** Appendable CSVs inject `timestamp`, `username`, and `overwritten` (`False` on new rows) columns (via `with_user_metadata()` / `append_csv_rows()` / `append_dataframe_csv()`).
+- **Overwrite mode (`--overwrite`):** Deletes prior `*_<username>_<name>.<ext>` artifacts for the current user before writing the new timestamped file, and marks matching prior rows in appendable CSVs as `overwritten=True`.

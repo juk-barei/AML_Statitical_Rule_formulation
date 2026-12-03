@@ -230,12 +230,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=True,
         help="Record per-subpart time & RAM and update benchmark report (True/False, default: True).",
     )
+    parser.add_argument("--overwrite", action="store_true", help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten.")
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose stage progress output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from src.scripts.output_utils import set_overwrite_outputs
+
     args = parse_args(argv)
+    set_overwrite_outputs(args.overwrite)
     if not args.quiet:
         opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
         print(f"[main] Options: {opts}")
