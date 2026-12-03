@@ -79,7 +79,7 @@ class RuleBasedScorer:
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
         *,
-        l2_reg: float = 1.0,
+        l2_reg: float = 1e-3,
     ) -> RuleBasedScorer:
         """Calibrate rule weights w_i on the training fold using weighted logistic regression."""
         S = self.extract_rule_matrix(df)

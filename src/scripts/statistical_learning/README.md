@@ -23,7 +23,8 @@ Two-track modeling and rule-formulation pipeline downstream of `after_resampling
 Each track exports a self-contained JSON formula artifact for the web app backend/API:
 
 - **Phase 1 (`rule_based/{capped,full}/rule_config.json`)**: Contains thresholds, calibrated rule weights, intercept, and Platt calibration (`slope`, `intercept`). Score any wallet dict via `predict_wallet_from_rule_config(features, config)`.
-- **Phase 2 (`ml/{capped,full}/ml_model.json`)**: Contains `FoldPreprocessor` clip bounds/medians/means/stds, Tier-1 GLM weights/intercept, Tier-2 GBDT stumps, and Platt calibration. Score any wallet dict via `predict_wallet_from_ml_model(features, artifact, tier="glm" | "gbdt")`.
+- **Phase 2 (`ml/{capped,full}/ml_model.json`)**: Contains `FoldPreprocessor` clip bounds/medians and standardized moments across continuous features, flags, and derived terms (`9` non-collinear terms), Tier-1 GLM weights/intercept, Tier-2 depth-3 GBDT trees (`trees`), and Platt calibration for both tiers. Score any wallet dict via `predict_wallet_from_ml_model(features, artifact, tier="glm" | "gbdt")`.
+- **Temporal Era Split Fallback**: Reads `first_tx_ts` directly from `wallet_features.parquet` when materialized, or derives `MIN(EPOCH(block_timestamp))` from `clean_transactions.parquet` via DuckDB (`attach_first_tx_ts`) for older snapshots.
 
 Architecture, math audit, and roadmap: [`docs/dev/statistical_learning/architecture-and-model-plan.md`](../../../docs/dev/statistical_learning/architecture-and-model-plan.md).
 Data and inference contract: [`AGENTS.md`](../../../AGENTS.md).

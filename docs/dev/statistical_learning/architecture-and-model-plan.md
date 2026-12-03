@@ -1,5 +1,5 @@
 # Statistical Learning — Two-Track Architecture (Phase 1 Rule-Based & Phase 2 ML) and Math Audit
-<!-- Created: 2026-12-02 | Last updated: 2026-12-03 | Edit count: 3 -->
+<!-- Created: 2026-12-02 | Last updated: 2026-12-03 | Edit count: 4 -->
 
 - **Scope:** Two-track statistical learning design (`src/scripts/statistical_learning/`) organized into `shared/` (common splitting, train-fold-only preprocessing, and evaluation), `rule_based/` (**Phase 1:** interpretable, activity-stratified rule formulation & weighted score $R(w)$ for backend/SQL deployment), and `ml/` (**Phase 2:** Tier-1 linear+interaction GLM & Tier-2 GBDT). Grounded in `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and *Elliptic2* (Bellei et al., 2024).
 - **Primary references:**
@@ -112,12 +112,12 @@ We pair an **interpretable parametric baseline** with a **non-linear tree benchm
 
 ---
 
-## 4.5 Mathematical Audit of Current Implementation (`ml/` Baseline)
+## 4.5 Mathematical Audit & Implemented Fixes (`shared/` and `ml/`)
 
-Auditing the initial `WeightedLogisticRegression` baseline (`full` mode: `5,197,541` wallets, `PR-AUC = 0.6184`, `ROC-AUC = 0.9753`, `Recall@1%FPR = 85.73%`, `ECE = 0.00021`) identified **three mathematical gaps** to fix in the next code pass:
-1. **Non-Grouped CV Split:** `_stratified_fold_indices()` splits randomly within class without grouping by `COALESCE(primary_seed_address, wallet_address)`. Seeded `illicit` wallets sharing a crawl seed must be grouped via `StratifiedGroupKFold`.
-2. **Missing Interaction & Hurdle Terms:** Without `activity_band × log1p_cv_delta_t_all` and `has_gas_overlap = (jaccard_index > 0)`, `log1p_cv_delta_t_all` (`+0.052`) and `jaccard_index` (`+0.0079`) are attenuated by opposite-sign strata and 75–99% zero inflation.
-3. **Unweighted `FoldPreprocessor` in `capped` Mode:** In `capped` mode (`17,046` illicit + `50,000` licit, where `licit` has HT weight `~103.6`), `FoldPreprocessor` currently computes quantiles, medians, means, and SDs unweighted—biasing scaling parameters toward `illicit`. Weighted quantiles/moments are required whenever `sample_weight != 1`.
+1. **Seed-Grouped CV & Stratified Holdout:** Replaced plain stratified folding with `stratified_group_kfold_indices` (grouped by `COALESCE(primary_seed_address, wallet_address)`, 2D-stratified by `y × activity_band × has_usdt`) and stratified `outer_holdout_split(..., y=y)` so both classes populate the 20% cluster holdout for both GLM and GBDT.
+2. **Temporal Forward Validation (`attach_first_tx_ts`):** Reads `first_tx_ts` from `wallet_features.parquet` when materialized, and falls back to computing `MIN(EPOCH(block_timestamp))` from `clean_transactions.parquet` via DuckDB so `temporal_era_split` runs even against older frozen snapshots.
+3. **Collinearity & Predictor Standardization (`FoldPreprocessor`):** Dropped the empty/collinear `band_tx_2_4_x_log1p_cv_delta_t_all` term (since `log1p_cv_delta_t_all` is `NULL` for all `tx_2_4` wallets) and standardized weighted moments across continuous features, eligibility flags, and derived interaction terms inside training folds (`_weighted_mean_std`).
+4. **Scale-Invariant L2 Penalty & Depth-3 GBDT (`ml/model.py`):** Removed `/ n_samples` from L2 regularization on unit-normalized weighted mean BCE (`l2_reg = 1e-3` default, invariant across `capped` and `full` sample sizes/HT weights). Upgraded `WeightedGBDT` from stumps to `max_depth=3` regression trees using weighted quantile candidate bins (up to `q = 0.995`), active-weight normalization, and out-of-fold / exported `PlattCalibrator` scaling for GBDT alongside GLM.
 
 ---
 

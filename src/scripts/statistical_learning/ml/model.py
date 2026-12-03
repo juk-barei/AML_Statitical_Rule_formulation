@@ -12,7 +12,7 @@ from scipy.special import expit
 class WeightedLogisticRegression:
     """L2-regularized logistic regression fit with L-BFGS-B and sample weights."""
 
-    l2_reg: float = 1.0
+    l2_reg: float = 1e-3
     max_iter: int = 200
     weights_: np.ndarray | None = None
     intercept_: float = 0.0
@@ -35,10 +35,10 @@ class WeightedLogisticRegression:
             probs = expit(logits)
             eps = 1e-12
             bce = -np.sum(sw * (y_arr * np.log(probs + eps) + (1.0 - y_arr) * np.log(1.0 - probs + eps)))
-            # Scale L2 penalty by 1/n_samples to match sum-of-losses regularization (C = 1/l2_reg) on mean BCE
-            reg = 0.5 * self.l2_reg * float(np.sum(w * w)) / max(n_samples, 1)
+            # Mean BCE weighted sum is unit-normalized; keep L2 penalty invariant to sample size and HT weights
+            reg = 0.5 * self.l2_reg * float(np.sum(w * w))
             diff = sw * (probs - y_arr)
-            grad_w = (X.T @ diff) + (self.l2_reg * w / max(n_samples, 1))
+            grad_w = (X.T @ diff) + (self.l2_reg * w)
             grad_b = float(np.sum(diff))
             return float(bce + reg), np.append(grad_w, grad_b)
 
@@ -145,26 +145,107 @@ def compute_pr_and_roc_auc(
 
 
 @dataclass
-class _DecisionStump:
-    feature_idx: int
-    threshold: float
-    left_val: float
-    right_val: float
+class _TreeNode:
+    """Recursive binary regression tree node for weighted gradient boosting."""
+
+    value: float = 0.0
+    feature_idx: int | None = None
+    threshold: float | None = None
+    left: _TreeNode | None = None
+    right: _TreeNode | None = None
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        return np.where(X[:, self.feature_idx] <= self.threshold, self.left_val, self.right_val)
+        if self.feature_idx is None or self.threshold is None or self.left is None or self.right is None:
+            return np.full(X.shape[0], self.value, dtype=float)
+        go_left = X[:, self.feature_idx] <= self.threshold
+        out = np.empty(X.shape[0], dtype=float)
+        if np.any(go_left):
+            out[go_left] = self.left.predict(X[go_left])
+        if np.any(~go_left):
+            out[~go_left] = self.right.predict(X[~go_left])
+        return out
+
+    def to_dict(self) -> dict[str, object]:
+        if self.feature_idx is None or self.threshold is None or self.left is None or self.right is None:
+            return {"value": float(self.value)}
+        return {
+            "feature_idx": int(self.feature_idx),
+            "threshold": float(self.threshold),
+            "left": self.left.to_dict(),
+            "right": self.right.to_dict(),
+        }
+
+
+def _eval_tree_dict(node: dict[str, object], x_vec: np.ndarray) -> float:
+    """Evaluate a serialized recursive tree node on a single feature vector."""
+    if "feature_idx" not in node:
+        return float(node["value"])  # type: ignore[arg-type]
+    branch = node["left"] if x_vec[int(node["feature_idx"])] <= float(node["threshold"]) else node["right"]  # type: ignore[arg-type]
+    return _eval_tree_dict(branch, x_vec)  # type: ignore[arg-type]
 
 
 @dataclass
 class WeightedGBDT:
-    """Tier-2 gradient-boosted decision stumps with sample weights."""
+    """Tier-2 gradient-boosted regression trees with sample weights and interaction depth."""
 
     n_estimators: int = 50
     learning_rate: float = 0.1
+    max_depth: int = 3
     l2_reg: float = 1.0
+    min_child_weight: float = 1e-3
     max_bins: int = 16
     init_logit_: float = 0.0
-    stumps_: list[_DecisionStump] | None = None
+    trees_: list[_TreeNode] | None = None
+
+    def _build_tree(
+        self,
+        X: np.ndarray,
+        g: np.ndarray,
+        h: np.ndarray,
+        cand_thresholds: list[np.ndarray],
+        depth: int,
+    ) -> _TreeNode:
+        total_g = float(np.sum(g))
+        total_h = float(np.sum(h))
+        leaf_val = -total_g / (total_h + self.l2_reg)
+        if depth >= self.max_depth or X.shape[0] < 4 or total_h <= 2.0 * self.min_child_weight:
+            return _TreeNode(value=leaf_val)
+
+        parent_score = (total_g ** 2) / (total_h + self.l2_reg)
+        best_gain = 0.0
+        best_feat: int | None = None
+        best_thr: float | None = None
+        best_left: np.ndarray | None = None
+
+        for j in range(X.shape[1]):
+            col = X[:, j]
+            for thr in cand_thresholds[j]:
+                left = col <= thr
+                h_l = float(np.sum(h[left]))
+                h_r = total_h - h_l
+                if h_l < self.min_child_weight or h_r < self.min_child_weight:
+                    continue
+                g_l = float(np.sum(g[left]))
+                g_r = total_g - g_l
+                gain = (g_l ** 2) / (h_l + self.l2_reg) + (g_r ** 2) / (h_r + self.l2_reg) - parent_score
+                if gain > best_gain:
+                    best_gain = gain
+                    best_feat = j
+                    best_thr = float(thr)
+                    best_left = left
+
+        if best_feat is None or best_thr is None or best_left is None or best_gain <= 1e-7:
+            return _TreeNode(value=leaf_val)
+
+        left_node = self._build_tree(X[best_left], g[best_left], h[best_left], cand_thresholds, depth + 1)
+        right_node = self._build_tree(X[~best_left], g[~best_left], h[~best_left], cand_thresholds, depth + 1)
+        return _TreeNode(
+            value=leaf_val,
+            feature_idx=best_feat,
+            threshold=best_thr,
+            left=left_node,
+            right=right_node,
+        )
 
     def fit(
         self,
@@ -172,69 +253,56 @@ class WeightedGBDT:
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
     ) -> WeightedGBDT:
+        from src.scripts.statistical_learning.shared.preprocessing import _weighted_quantile
+
         n_samples, n_features = X.shape
         w = np.ones(n_samples, dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
         w = np.where(np.isfinite(w) & (w > 0.0), w, 0.0)
+        n_active = int(np.sum(w > 0.0))
+        w_sum = float(np.sum(w))
+        if n_active > 0 and w_sum > 0.0:
+            # Keep average active sample weight = 1.0 so Hessian L2 reg scales identically in capped and full modes
+            w = w * (n_active / w_sum)
         y_f = np.asarray(y, dtype=float)
 
         pos_w = float(np.sum(w * y_f))
         neg_w = float(np.sum(w * (1.0 - y_f)))
         self.init_logit_ = float(np.log(np.clip(pos_w, 1e-6, None) / np.clip(neg_w, 1e-6, None)))
         raw = np.full(n_samples, self.init_logit_, dtype=float)
-        stumps: list[_DecisionStump] = []
+        trees: list[_TreeNode] = []
 
-        # Precompute candidate thresholds per feature
+        # Weighted quantile candidate thresholds including upper tail (98th, 99.5th)
         cand_thresholds: list[np.ndarray] = []
-        qs = np.linspace(0.05, 0.95, self.max_bins)
+        qs = np.unique(np.concatenate([np.linspace(0.02, 0.95, max(self.max_bins - 2, 4)), [0.98, 0.995]]))
         for j in range(n_features):
             col = X[:, j]
-            uniq = np.unique(np.quantile(col, qs))
+            finite_mask = np.isfinite(col)
+            if not np.any(finite_mask):
+                cand_thresholds.append(np.empty(0, dtype=float))
+                continue
+            vals = col[finite_mask]
+            w_vals = w[finite_mask]
+            uniq = np.unique([_weighted_quantile(vals, w_vals, float(q)) for q in qs])
             cand_thresholds.append(uniq)
 
         for _ in range(self.n_estimators):
             p = expit(np.clip(raw, -30.0, 30.0))
             g = w * (p - y_f)
             h = w * np.maximum(p * (1.0 - p), 1e-6)
-            total_g = float(np.sum(g))
-            total_h = float(np.sum(h))
-
-            best_gain = -1.0
-            best_stump: _DecisionStump | None = None
-            parent_score = (total_g ** 2) / (total_h + self.l2_reg)
-
-            for j in range(n_features):
-                col = X[:, j]
-                for thr in cand_thresholds[j]:
-                    left = col <= thr
-                    g_l = float(np.sum(g[left]))
-                    h_l = float(np.sum(h[left]))
-                    g_r = total_g - g_l
-                    h_r = total_h - h_l
-                    if h_l <= 0.0 or h_r <= 0.0:
-                        continue
-                    gain = (g_l ** 2) / (h_l + self.l2_reg) + (g_r ** 2) / (h_r + self.l2_reg) - parent_score
-                    if gain > best_gain:
-                        best_gain = gain
-                        best_stump = _DecisionStump(
-                            feature_idx=j,
-                            threshold=float(thr),
-                            left_val=-g_l / (h_l + self.l2_reg),
-                            right_val=-g_r / (h_r + self.l2_reg),
-                        )
-
-            if best_stump is None or best_gain <= 1e-9:
+            tree = self._build_tree(X, g, h, cand_thresholds, depth=0)
+            if tree.feature_idx is None:
                 break
-            stumps.append(best_stump)
-            raw += self.learning_rate * best_stump.predict(X)
+            trees.append(tree)
+            raw += self.learning_rate * tree.predict(X)
 
-        self.stumps_ = stumps
+        self.trees_ = trees
         return self
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         raw = np.full(X.shape[0], self.init_logit_, dtype=float)
-        if self.stumps_:
-            for stump in self.stumps_:
-                raw += self.learning_rate * stump.predict(X)
+        if self.trees_:
+            for tree in self.trees_:
+                raw += self.learning_rate * tree.predict(X)
         return expit(np.clip(raw, -30.0, 30.0))
 
 
@@ -285,15 +353,31 @@ def out_of_fold_platt_calibrate(
 def outer_holdout_split(
     groups: np.ndarray,
     *,
+    y: np.ndarray | None = None,
     holdout_frac: float = 0.2,
     seed: int = 42,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Lock an outer holdout of groups (seeds/wallets) before hyperparameter tuning."""
-    uniq = np.unique(groups)
+    """Lock an outer holdout of groups (seeds/wallets), stratified by class when ``y`` is given."""
     rng = np.random.default_rng(seed)
-    perm = rng.permutation(uniq)
-    n_holdout = max(1, int(round(len(uniq) * holdout_frac)))
-    holdout_groups = set(perm[:n_holdout].tolist())
+    if y is None:
+        uniq = np.unique(groups)
+        perm = rng.permutation(uniq)
+        n_holdout = max(1, int(round(len(uniq) * holdout_frac)))
+        holdout_groups = set(perm[:n_holdout].tolist())
+    else:
+        group_max_y: dict[object, int] = {}
+        for g, yi in zip(groups, y):
+            yi_i = int(yi)
+            if g not in group_max_y or yi_i > group_max_y[g]:
+                group_max_y[g] = yi_i
+        holdout_groups = set()
+        for cls_val in (0, 1):
+            cls_groups = np.array([g for g, cls in group_max_y.items() if cls == cls_val], dtype=object)
+            if cls_groups.size == 0:
+                continue
+            perm = rng.permutation(cls_groups)
+            n_h = min(cls_groups.size, max(1, int(round(cls_groups.size * holdout_frac))))
+            holdout_groups.update(perm[:n_h].tolist())
     holdout_mask = np.array([g in holdout_groups for g in groups], dtype=bool)
     return ~holdout_mask, holdout_mask
 
@@ -350,11 +434,17 @@ def export_ml_model(
     *,
     platt_slope: float = 1.0,
     platt_intercept: float = 0.0,
+    gbdt_platt_slope: float = 1.0,
+    gbdt_platt_intercept: float = 0.0,
 ) -> dict[str, object]:
     """Serialize FoldPreprocessor + Tier-1 GLM + Tier-2 GBDT + Platt calibration for web serving."""
     assert glm.weights_ is not None
+    flag_means = getattr(pre, "flag_means_", None)
+    flag_stds = getattr(pre, "flag_stds_", None)
+    derived_means = getattr(pre, "derived_means_", None)
+    derived_stds = getattr(pre, "derived_stds_", None)
     artifact: dict[str, object] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "model_type": "ml_tier1_glm_and_tier2_gbdt",
         "preprocessor": {
             "continuous_cols": list(pre.continuous_cols),  # type: ignore[attr-defined]
@@ -365,6 +455,10 @@ def export_ml_model(
             "medians": [float(v) for v in pre.medians_],  # type: ignore[attr-defined]
             "means": [float(v) for v in pre.means_],  # type: ignore[attr-defined]
             "stds": [float(v) for v in pre.stds_],  # type: ignore[attr-defined]
+            "flag_means": [float(v) for v in flag_means] if flag_means is not None else [],
+            "flag_stds": [float(v) for v in flag_stds] if flag_stds is not None else [],
+            "derived_means": [float(v) for v in derived_means] if derived_means is not None else [],
+            "derived_stds": [float(v) for v in derived_stds] if derived_stds is not None else [],
         },
         "glm": {
             "weights": [float(w) for w in glm.weights_],
@@ -372,19 +466,13 @@ def export_ml_model(
         },
         "platt_calibration": {"slope": float(platt_slope), "intercept": float(platt_intercept)},
     }
-    if gbdt is not None and gbdt.stumps_ is not None:
+    if gbdt is not None and gbdt.trees_ is not None:
         artifact["gbdt"] = {
             "init_logit": float(gbdt.init_logit_),
             "learning_rate": float(gbdt.learning_rate),
-            "stumps": [
-                {
-                    "feature_idx": int(s.feature_idx),
-                    "threshold": float(s.threshold),
-                    "left_val": float(s.left_val),
-                    "right_val": float(s.right_val),
-                }
-                for s in gbdt.stumps_
-            ],
+            "max_depth": int(gbdt.max_depth),
+            "trees": [t.to_dict() for t in gbdt.trees_],
+            "platt_calibration": {"slope": float(gbdt_platt_slope), "intercept": float(gbdt_platt_intercept)},
         }
     return artifact
 
@@ -412,6 +500,10 @@ def predict_wallet_from_ml_model(
         imputed[j] = float(np.clip(val, clip_low[j], clip_high[j]))
     scaled = (imputed - np.asarray(means, dtype=float)) / np.asarray(stds, dtype=float)
     flags = np.array([float(features.get(c, 0.0) or 0.0) for c in flag_cols], dtype=float)
+    flag_means = prep.get("flag_means", [])  # type: ignore[attr-defined]
+    flag_stds = prep.get("flag_stds", [])  # type: ignore[attr-defined]
+    if flag_means and flag_stds:
+        flags = (flags - np.asarray(flag_means, dtype=float)) / np.asarray(flag_stds, dtype=float)
 
     col_idx = {c: i for i, c in enumerate(cont_cols)}
     jacc = imputed[col_idx["jaccard_index"]] if "jaccard_index" in col_idx else 0.0
@@ -421,16 +513,24 @@ def predict_wallet_from_ml_model(
     b2 = 1.0 if band == "tx_2_4" else 0.0
     b5 = 1.0 if band == "tx_5_19" else 0.0
     b20 = 1.0 if band == "tx_20_plus" else 0.0
-    derived = np.array([1.0 if jacc > 0.0 else 0.0, b2, b5, b20, b2 * lt, b5 * lt, b20 * lt, b2 * cv_all, b5 * cv_all, b20 * cv_all], dtype=float)
+    derived = np.array([1.0 if jacc > 0.0 else 0.0, b2, b5, b20, b2 * lt, b5 * lt, b20 * lt, b5 * cv_all, b20 * cv_all], dtype=float)
+    derived_means = prep.get("derived_means", [])  # type: ignore[attr-defined]
+    derived_stds = prep.get("derived_stds", [])  # type: ignore[attr-defined]
+    if derived_means and derived_stds:
+        derived = (derived - np.asarray(derived_means, dtype=float)) / np.asarray(derived_stds, dtype=float)
     x_vec = np.concatenate([scaled, flags, derived])
 
     if tier == "gbdt" and "gbdt" in artifact:
         g = artifact["gbdt"]  # type: ignore[index]
         raw = float(g["init_logit"])  # type: ignore[index]
         lr = float(g["learning_rate"])  # type: ignore[index]
-        for st in g["stumps"]:  # type: ignore[index]
-            raw += lr * (float(st["left_val"]) if x_vec[int(st["feature_idx"])] <= float(st["threshold"]) else float(st["right_val"]))
-        return float(expit(np.clip(raw, -30.0, 30.0)))
+        for tree in g["trees"]:  # type: ignore[index]
+            raw += lr * _eval_tree_dict(tree, x_vec)
+        raw_prob = float(expit(np.clip(raw, -30.0, 30.0)))
+        cal_g = g.get("platt_calibration", {"slope": 1.0, "intercept": 0.0})  # type: ignore[attr-defined]
+        p_clip = float(np.clip(raw_prob, 1e-6, 1.0 - 1e-6))
+        cal_logit = float(cal_g["slope"]) * float(np.log(p_clip / (1.0 - p_clip))) + float(cal_g["intercept"])  # type: ignore[index]
+        return float(expit(np.clip(cal_logit, -30.0, 30.0)))
 
     glm = artifact["glm"]  # type: ignore[index]
     w = np.asarray(glm["weights"], dtype=float)  # type: ignore[index]

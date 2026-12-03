@@ -28,6 +28,7 @@ from src.scripts.statistical_learning.ml.model import (
 from src.scripts.statistical_learning.rule_based.model import RULE_NAMES, RuleBasedScorer, export_rule_config
 from src.scripts.statistical_learning.shared.preprocessing import (
     STL_METADATA_COLUMNS,
+    attach_first_tx_ts,
     derive_stl_stratification_columns,
     stratified_group_kfold_indices,
     temporal_era_split,
@@ -48,7 +49,7 @@ def run_rule_based(
     mode: str = "capped",
     max_per_cohort: int = 50_000,
     k_folds: int = 5,
-    l2_reg: float = 1.0,
+    l2_reg: float = 1e-3,
     seed: int = 42,
     verbose: bool = True,
 ) -> dict[str, Any]:
@@ -57,9 +58,12 @@ def run_rule_based(
     out_dir = (output_base_dir or (STATISTICAL_LEARNING_OUTPUT_DIR / "rule_based")) / mode
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    req_cols = list(RULE_REQUIRED_FEATURES + STL_METADATA_COLUMNS)
+    if "first_tx_ts" in snapshot.table_columns.get("wallet_features", ()):
+        req_cols.append("first_tx_ts")
     sample = sample_wallets_for_mode(
         snapshot,
-        list(RULE_REQUIRED_FEATURES + STL_METADATA_COLUMNS),
+        req_cols,
         mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
@@ -67,6 +71,7 @@ def run_rule_based(
         cohorts=("illicit", "licit"),
     )
     df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
+    df = attach_first_tx_ts(df, snapshot)
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
@@ -167,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("capped", "full"), default="capped", help="Sampling mode: 'capped' (HT-weighted) or 'full' (default: capped).")
     parser.add_argument("--max-per-cohort", type=int, default=50_000, help="Max licit wallets per cohort in capped mode (default: 50000).")
     parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
-    parser.add_argument("--l2-reg", type=float, default=1.0, help="L2 regularization strength for rule-weight calibration (default: 1.0).")
+    parser.add_argument("--l2-reg", type=float, default=1e-3, help="L2 regularization strength for rule-weight calibration (default: 0.001).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
     args = parser.parse_args(argv)
