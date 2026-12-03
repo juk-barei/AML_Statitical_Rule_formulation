@@ -26,6 +26,7 @@ from src.scripts.hypothesis_testing.shared import (
     cohens_d_welch,
     dunn_posthoc,
     eta_and_omega_squared,
+    frame_proportion_contrast,
     games_howell_posthoc,
     kruskal_wallis_test,
     plot_assumption_diagnostics,
@@ -50,6 +51,11 @@ H6_ALL_REQUEST = SampleRequest(
 H6_OUT_REQUEST = SampleRequest(
     columns=("log1p_cv_delta_t_out",),
     where_sql="elig_h6_out = TRUE AND log1p_cv_delta_t_out IS NOT NULL",
+    cohorts=ARMS_2,
+)
+H6_PROP_REQUEST = SampleRequest(
+    columns=("elig_h6_all", "h6_pass_all", "elig_h6_out", "h6_pass_out"),
+    where_sql="elig_h6_all = TRUE OR elig_h6_out = TRUE",
     cohorts=ARMS_2,
 )
 
@@ -213,14 +219,15 @@ def run_h6_pipeline(
     )
     effects_csv = write_ht_csv(out_dir, "effects", effects_df)
 
-    # Full-frame binary pass-rate contrasts (h6_pass_all & h6_pass_out)
-    prop_rows = [
+    # Binary pass-rate contrasts (h6_pass_all & h6_pass_out): full-frame always + matched in after_resampling
+    full_prop_rows = [
         two_proportion_contrast(
             int(full_stats.loc["illicit", "n_pass_all"]),
             int(full_stats.loc["illicit", "n_elig_all"]),
             int(full_stats.loc["licit", "n_pass_all"]),
             int(full_stats.loc["licit", "n_elig_all"]),
             rule_name="h6_pass_all_lt_015",
+            scope="full_frame",
         ),
         two_proportion_contrast(
             int(full_stats.loc["illicit", "n_pass_out"]),
@@ -228,8 +235,29 @@ def run_h6_pipeline(
             int(full_stats.loc["licit", "n_pass_out"]),
             int(full_stats.loc["licit", "n_elig_out"]),
             rule_name="h6_pass_out_lt_015",
+            scope="full_frame",
         ),
     ]
+    matched_prop_rows: list[dict[str, Any]] = []
+    if sampler.output_stage == "after_resampling":
+        prop_sample = sampler.draw(snapshot, H6_PROP_REQUEST)
+        matched_prop_rows = [
+            frame_proportion_contrast(
+                prop_sample.wallets,
+                "h6_pass_all",
+                "elig_h6_all",
+                rule_name="h6_pass_all_lt_015",
+                scope="matched",
+            ),
+            frame_proportion_contrast(
+                prop_sample.wallets,
+                "h6_pass_out",
+                "elig_h6_out",
+                rule_name="h6_pass_out_lt_015",
+                scope="matched",
+            ),
+        ]
+    prop_rows = [*matched_prop_rows, *full_prop_rows]
     prop_df = pd.DataFrame(prop_rows)
     prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
@@ -258,8 +286,10 @@ def run_h6_pipeline(
 
     w_all = omnibus_rows[0]
     w_out = omnibus_rows[5]
-    p_all = prop_rows[0]
-    p_out = prop_rows[1]
+    p_all = matched_prop_rows[0] if matched_prop_rows else full_prop_rows[0]
+    p_out = matched_prop_rows[1] if matched_prop_rows else full_prop_rows[1]
+    p_all_full = full_prop_rows[0]
+    p_out_full = full_prop_rows[1]
     sample_mean_all_il = float(np.mean(g_all_2["illicit"])) if g_all_2["illicit"].size else float("nan")
     sample_mean_all_li = float(np.mean(g_all_2["licit"])) if g_all_2["licit"].size else float("nan")
     out_dir_str = "lower" if cd_out["cliffs_delta"] <= 0 else "higher"
@@ -281,19 +311,28 @@ def run_h6_pipeline(
         if sampler.name == "capped"
         else ""
     )
+    matched_prop_section = (
+        f"""- **Binary rule pass-rate contrasts (`< 0.15`, `matched` sample):**
+  - `h6_pass_all`: `illicit = {p_all['pass_a']:,}/{p_all['n_a']:,} ({p_all['rate_a']*100:.2f}%)` vs. `licit = {p_all['pass_b']:,}/{p_all['n_b']:,} ({p_all['rate_b']*100:.2f}%)`, RD = `{p_all['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_all['p_value_fisher']:.3e}`.
+  - `h6_pass_out`: `illicit = {p_out['pass_a']:,}/{p_out['n_a']:,} ({p_out['rate_a']*100:.2f}%)` vs. `licit = {p_out['pass_b']:,}/{p_out['n_b']:,} ({p_out['rate_b']*100:.2f}%)`, RD = `{p_out['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_out['p_value_fisher']:.3e}`.
+"""
+        if matched_prop_rows
+        else ""
+    )
+    cap_note = f" *(boot CI capped at n={cd_all['boot_cap']:,})*" if cd_all.get("boot_capped") else ""
     verdict_md = f"""# H6 Verdict — Interval Consistency (`S6: CV(delta_t) < 0.15, N >= 5`)
-<!-- Last updated: 2026-12-02 | Edit count: 3 -->
+<!-- Last updated: 2026-12-03 | Edit count: 4 -->
 
 - **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features.parquet`)
-- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; all-tx {sample_all.provenance_text()}; OUT-only {sample_out.provenance_text()}. Pass-rate and ICC denominators are full-frame.
+- **Sample (Steps 4–7):** sampler `{sampler.name}` → `{sampler.output_stage}`; all-tx {sample_all.provenance_text()}; OUT-only {sample_out.provenance_text()}. Full-frame denominators and ICC are also reported.
 - **Primary clean contrast (`H0_L: μ_illicit = μ_licit` on `log1p_cv_delta_t_all`, falsification test):**
   - Full-frame eligible: `illicit = {int(full_stats.loc['illicit', 'n_elig_all']):,}` (median raw CV `{full_stats.loc['illicit', 'median_cv_all']:.3f}`, mean log1p `{full_stats.loc['illicit', 'mean_log1p_cv_all']:.3f}`), `licit = {int(full_stats.loc['licit', 'n_elig_all']):,}` (median raw CV `{full_stats.loc['licit', 'median_cv_all']:.3f}`, mean log1p `{full_stats.loc['licit', 'mean_log1p_cv_all']:.3f}`).
   - **Welch ANOVA (all-tx):** `F = {w_all['statistic']:.2f}`, `df2 = {w_all['df2']:.1f}`, `p = {w_all['p_value']:.3e}`.
-  - **Effect size (all-tx):** `ω² = {eff_all['omega_squared']:.4f}` (`{eff_all['magnitude']}`), Cliff's `δ = {cd_all['cliffs_delta']:+.3f}` (95% CI `[{cd_all['ci_low']:+.3f}, {cd_all['ci_high']:+.3f}]`, `{cd_all['magnitude']}`), Welch `d = {d_all:+.3f}`.
+  - **Effect size (all-tx):** `ω² = {eff_all['omega_squared']:.4f}` (`{eff_all['magnitude']}`), Cliff's `δ = {cd_all['cliffs_delta']:+.3f}` (95% CI `[{cd_all['ci_low']:+.3f}, {cd_all['ci_high']:+.3f}]`, `{cd_all['magnitude']}`){cap_note}, Welch `d = {d_all:+.3f}`.
   - **OUT-only directional sensitivity (`log1p_cv_delta_t_out`):** Welch `F = {w_out['statistic']:.2f}` (`p = {w_out['p_value']:.3e}`), Cliff's `δ = {cd_out['cliffs_delta']:+.3f}` (`{cd_out['magnitude']}`), median raw CV `illicit = {full_stats.loc['illicit', 'median_cv_out']:.3f}` vs. `licit = {full_stats.loc['licit', 'median_cv_out']:.3f}`.
-- **Binary rule pass-rate contrasts (`< 0.15`, full frame):**
-  - `h6_pass_all`: `illicit = {p_all['pass_a']:,}/{p_all['n_a']:,} ({p_all['rate_a']*100:.2f}%)` vs. `licit = {p_all['pass_b']:,}/{p_all['n_b']:,} ({p_all['rate_b']*100:.2f}%)`, RD = `{p_all['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_all['p_value_fisher']:.3e}`.
-  - `h6_pass_out`: `illicit = {p_out['pass_a']:,}/{p_out['n_a']:,} ({p_out['rate_a']*100:.2f}%)` vs. `licit = {p_out['pass_b']:,}/{p_out['n_b']:,} ({p_out['rate_b']*100:.2f}%)`, RD = `{p_out['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_out['p_value_fisher']:.3e}`.
+{matched_prop_section}- **Binary rule pass-rate contrasts (`< 0.15`, full frame):**
+  - `h6_pass_all`: `illicit = {p_all_full['pass_a']:,}/{p_all_full['n_a']:,} ({p_all_full['rate_a']*100:.2f}%)` vs. `licit = {p_all_full['pass_b']:,}/{p_all_full['n_b']:,} ({p_all_full['rate_b']*100:.2f}%)`, RD = `{p_all_full['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_all_full['p_value_fisher']:.3e}`.
+  - `h6_pass_out`: `illicit = {p_out_full['pass_a']:,}/{p_out_full['n_a']:,} ({p_out_full['rate_a']*100:.2f}%)` vs. `licit = {p_out_full['pass_b']:,}/{p_out_full['n_b']:,} ({p_out_full['rate_b']*100:.2f}%)`, RD = `{p_out_full['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p = {p_out_full['p_value_fisher']:.3e}`.
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`; seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{cluster_note}
 - **Caveat:** Computed over full observed wallet history (no operational session segmentation).
 - **Rule Verdict:** **`{verdict}`** — {verdict_reason}

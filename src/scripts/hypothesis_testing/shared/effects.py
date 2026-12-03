@@ -85,12 +85,15 @@ def cliffs_delta(
             "magnitude": "undefined",
             "n_a": int(ax.size),
             "n_b": int(ay.size),
+            "boot_cap": int(boot_cap),
+            "boot_capped": False,
         }
 
     u_stat, _ = stats.mannwhitneyu(ax, ay, alternative="two-sided", method="asymptotic")
     delta = (2.0 * float(u_stat)) / (float(ax.size) * float(ay.size)) - 1.0
 
     rng = np.random.default_rng(seed)
+    capped = bool(ax.size > boot_cap or ay.size > boot_cap)
     bx = ax if ax.size <= boot_cap else rng.choice(ax, size=boot_cap, replace=False)
     by = ay if ay.size <= boot_cap else rng.choice(ay, size=boot_cap, replace=False)
     boot_vals = np.empty(n_boot, dtype=float)
@@ -108,6 +111,8 @@ def cliffs_delta(
         "magnitude": _label_cliffs_delta(delta),
         "n_a": int(ax.size),
         "n_b": int(ay.size),
+        "boot_cap": int(boot_cap),
+        "boot_capped": capped,
     }
 
 

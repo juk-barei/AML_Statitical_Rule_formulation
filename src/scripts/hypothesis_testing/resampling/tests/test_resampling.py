@@ -325,6 +325,50 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not match"):
                 sampler.draw(other_snap, SampleRequest(columns=("total_tx_count",)))
 
+    def test_before_after_contrast_reads_mode_subdirs_and_omega_squared(self) -> None:
+        from src.scripts.hypothesis_testing.resampling.balance import build_before_after_contrast
+        from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ht_root = Path(tmp)
+            bef_h2 = ht_root / "before_resampling" / "full" / "h2"
+            aft_h2 = ht_root / "after_resampling" / "h2"
+            bef_h4 = ht_root / "before_resampling" / "capped" / "h4"
+            aft_h4 = ht_root / "after_resampling" / "h4"
+
+            append_csv_rows(
+                get_tabular_output_path(bef_h2, "effects"),
+                [{"contrast": "illicit_vs_licit_clean", "response": "log1p_tx_lifetime_days", "cliffs_delta": 0.466, "omega_squared": 0.1495}],
+                timestamp="2026-12-03_10-00-00",
+            )
+            append_csv_rows(
+                get_tabular_output_path(aft_h2, "effects"),
+                [{"contrast": "illicit_vs_licit_clean", "response": "log1p_tx_lifetime_days", "cliffs_delta": -0.239, "omega_squared": 0.0250}],
+                timestamp="2026-12-03_10-05-00",
+            )
+            append_csv_rows(
+                get_tabular_output_path(bef_h4, "effects_conditional_positive"),
+                [{"contrast": "illicit_vs_licit_conditional_positive_jaccard", "cliffs_delta": -0.826}],
+                timestamp="2026-12-03_10-01-00",
+            )
+            append_csv_rows(
+                get_tabular_output_path(aft_h4, "effects_conditional_positive"),
+                [{"contrast": "illicit_vs_licit_conditional_positive_jaccard", "cliffs_delta": -0.410}],
+                timestamp="2026-12-03_10-06-00",
+            )
+
+            out = build_before_after_contrast(ht_root)
+            self.assertEqual(len(out), 2)
+            h2_row = out[out["hypothesis"] == "H2"].iloc[0]
+            self.assertEqual(h2_row["before_mode"], "full")
+            self.assertAlmostEqual(float(h2_row["cliffs_delta_before"]), 0.466)
+            self.assertAlmostEqual(float(h2_row["cliffs_delta_after"]), -0.239)
+            self.assertAlmostEqual(float(h2_row["omega2_before"]), 0.1495)
+            self.assertAlmostEqual(float(h2_row["omega2_after"]), 0.0250)
+            h4_row = out[out["hypothesis"] == "H4"].iloc[0]
+            self.assertEqual(h4_row["before_mode"], "capped")
+            self.assertAlmostEqual(float(h4_row["cliffs_delta_after"]), -0.410)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,7 @@ from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 from src.scripts.hypothesis_testing.h6.main import (
     H6_ALL_REQUEST,
     H6_OUT_REQUEST,
+    H6_PROP_REQUEST,
     main,
     run_h6_pipeline,
 )
@@ -105,8 +106,12 @@ class TestH6Pipeline(unittest.TestCase):
             res_cap = run_h6_pipeline(snapshot=snapshot, sampler=base, out_dir=root / "a", n_boot=20, verbose=False)
             res_alt = run_h6_pipeline(snapshot=snapshot, sampler=stub, out_dir=root / "b", n_boot=20, verbose=False)
 
-            self.assertEqual(seen, [H6_ALL_REQUEST, H6_OUT_REQUEST])
-            pd.testing.assert_frame_equal(res_cap["proportions"], res_alt["proportions"])
+            self.assertEqual(seen, [H6_ALL_REQUEST, H6_OUT_REQUEST, H6_PROP_REQUEST])
+            alt_full = res_alt["proportions"][res_alt["proportions"]["scope"] == "full_frame"].reset_index(drop=True)
+            pd.testing.assert_frame_equal(res_cap["proportions"].reset_index(drop=True), alt_full)
+            alt_matched = res_alt["proportions"][res_alt["proportions"]["scope"] == "matched"]
+            self.assertEqual(len(alt_matched), 2)
+            self.assertNotEqual(int(alt_matched["n_b"].iloc[0]), int(alt_full["n_b"].iloc[0]))
             self.assertNotEqual(res_cap["omnibus"]["n_total"].iloc[0], res_alt["omnibus"]["n_total"].iloc[0])
             self.assertEqual(json.loads(Path(res_alt["manifest_path"]).read_text())["sampler"], "even_only")
 
