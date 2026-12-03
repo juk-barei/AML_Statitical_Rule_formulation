@@ -180,3 +180,17 @@ ANALYZE wallet_serving_next;
 3. **Bulk load into staging table (`wallet_serving_next`):** Use PostgreSQL `\copy wallet_serving_next FROM 'wallet_serving_load.csv' WITH (FORMAT csv, HEADER true)` with zero indexes present.
 4. **Create PK, secondary indexes, and `ANALYZE`:** Run the index block in §4, verify row count equals `9,876,867`, and test `EXPLAIN ANALYZE SELECT * FROM wallet_serving_next WHERE address = '<sample>';` (must show `Index Scan using wallet_serving_next_pkey`, `< 5 ms`).
 5. **Atomic table swap & read-only role:** Swap `wallet_serving` ↔ `wallet_serving_next` inside a single `BEGIN; ... COMMIT;` transaction, grant `SELECT` only to the web API user, and log `snapshot_id` in your API health/metadata endpoint.
+
+---
+
+## 7. UI/API Recommendation: Score Explanations & Edge-Case Messaging
+
+Do not return only a bare `risk_score` or `wallet_class`. Deliver structured explanations at both the **individual rule level** and the **overall wallet level**:
+
+1. **Per-Rule (`S1`–`S6`) Individual Explanations:**
+   - For each rule, return its status (`pass` / `fail` / `ineligible (NULL)`), its individual score/flag (`s1_pass`–`s6_pass`, `s5_score`), the underlying metric value (e.g., `min_passthrough_sec_usdt`, `burst_ratio_usdt`, `jaccard_index`, `min_hop_level`, `cv_delta_t_all`), and a short human-readable explanation of what triggered or why it was ineligible.
+2. **Overall Score & Summary Explanation:**
+   - Pair the overall `risk_score` and predicted class with a concise summary listing the main contributing rules (e.g., *"High risk: triggered S1 passthrough and S5 1-hop proximity to a known illicit seed"*).
+3. **Edge-Case Messaging (Unknown / Low-Activity Wallets):**
+   - **Wallet not in `wallet_serving` (with live tx history):** Clearly state that graph/hop history is unavailable (`s5_score = 0` / no hop match) and that the score is based on behavioral features only.
+   - **Wallet not found / `0–1` tx dust:** Do **not** fill missing features with `0` to compute a score; return `"Insufficient data / Ineligible (0–1 tx)"` or `"Wallet not found"`.

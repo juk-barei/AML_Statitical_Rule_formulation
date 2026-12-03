@@ -78,10 +78,10 @@ class TestBenchmark(unittest.TestCase):
 
             record_files = sorted((bench_dir / "records").glob("benchmark_records_*.json"))
             self.assertEqual(len(record_files), 1)
-            self.assertEqual(len(list((bench_dir / "tables").glob("benchmark_breakdown_*.csv"))), 1)
-            self.assertEqual(len(list((bench_dir / "reports").glob("benchmark_summary_*.md"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob("benchmark_overview_*.png"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob("benchmark_breakdown_*.png"))), 1)
+            self.assertEqual(len(list((bench_dir / "tables").glob("*benchmark_breakdown_*.csv"))), 1)
+            self.assertEqual(len(list((bench_dir / "reports").glob("*benchmark_summary_*.md"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob("*benchmark_overview_*.png"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob("*benchmark_breakdown_*.png"))), 1)
 
             # 2. Resume that record file with all stages & modes
             with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
@@ -122,12 +122,14 @@ class TestBenchmark(unittest.TestCase):
                     compare_paths=all_records,
                     quiet=True,
                 )
-            cmp_md = bench_dir / "reports" / "benchmark_summary_compare_20261203_888888.md"
+            from src.scripts.output_utils import get_username
+
+            cmp_md = bench_dir / "reports" / f"{get_username()}_benchmark_summary_compare_20261203_888888.md"
             self.assertTrue(cmp_md.exists())
             if jobs_2 > 1:
                 self.assertIn("CPU Parallelism Comparison", cmp_md.read_text(encoding="utf-8"))
                 self.assertTrue(
-                    (bench_dir / "plots" / "benchmark_parallelism_compare_20261203_888888.png").exists()
+                    (bench_dir / "plots" / f"{get_username()}_benchmark_parallelism_compare_20261203_888888.png").exists()
                 )
 
 

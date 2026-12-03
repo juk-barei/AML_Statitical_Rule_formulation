@@ -1,4 +1,0 @@
-x_feature,y_feature,sample_n,pearson_r,spearman_rho
-log1p_tx_lifetime_days,burst_ratio_usdt,13773,-0.3330664032724318,-0.28542480472861953
-log1p_trx_tx_count,log1p_out_degree_usdt,53046,0.7464866794565227,0.5095580240290193
-log1p_total_tx_count,log1p_cv_delta_t_all,18503,0.6350861826924012,0.6544237165717476

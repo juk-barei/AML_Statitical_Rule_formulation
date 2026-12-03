@@ -13,6 +13,7 @@ from src.scripts.eda._shared.export import (
     write_section_manifest,
 )
 from src.scripts.eda._shared.snapshot_io import VALID_RUN_MODES, load_transformed_snapshot
+from src.scripts.output_utils import get_username
 from src.scripts.eda.additional.plots_critics import (
     plot_h2_simpson_paradox,
     plot_h3_rolling_windowing,
@@ -49,9 +50,10 @@ def run_additional_eda(
         ("06_h6_sessionization.png", plot_h6_sessionization, {"mode": mode}),
         ("07_h3_rolling_windowing.png", plot_h3_rolling_windowing, {"mode": mode}),
     )
+    username = get_username()
     generated: list[dict[str, Any]] = []
     for filename, plot_fn, extra_kwargs in jobs:
-        out_path = out_dir / filename
+        out_path = out_dir / f"{username}_{filename}"
         fig, _, summary = plot_fn(snapshot, out_path=out_path, verbose=verbose, **extra_kwargs)
         plt.close(fig)
         generated.append(
