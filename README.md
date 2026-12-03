@@ -85,6 +85,7 @@ Run everything from the repo root (`data_analysis`).
 - [`AGENTS.md`](AGENTS.md): project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
 - [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
 - [`GLOSSARY.md`](./docs/context/GLOSSARY.md): Terminologies used in this repository.
+- [`Benchmark_performance`](./src/scripts/benchmark/README.md): Run benchmarking comparison produced from performance tracking json file produced from running `main.py` at the root of this project. Notable flag for this module is `--compare`.
 
 ## LICENSE
 The Repository is under the MIT LICENSE.
