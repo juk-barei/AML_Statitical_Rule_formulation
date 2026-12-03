@@ -348,16 +348,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
     parser.add_argument("--l2-reg", type=float, default=1.0, help="L2 regularization strength for GLM/GBDT (default: 1.0).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
-    parser.add_argument("--n-jobs", type=int, default=1, help="Number of parallel workers (default: 1).")
+    parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
+    parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from src.scripts.benchmark.system_metrics import resolve_n_jobs
+
     args = parse_args(argv)
+    n_jobs = resolve_n_jobs(args.n_jobs, no_cpu_margin=args.no_cpu_margin)
     if not args.quiet:
         opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
-        print(f"[ml] Options: {opts}")
+        print(f"[ml] Options: {opts}, resolved_n_jobs={n_jobs}")
     run_statistical_learning(
         snapshot_dir=args.snapshot_dir,
         output_base_dir=args.output_dir,
@@ -366,7 +370,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         k_folds=args.k_folds,
         l2_reg=args.l2_reg,
         seed=args.seed,
-        n_jobs=args.n_jobs,
+        n_jobs=n_jobs,
         verbose=not args.quiet,
     )
     return 0
