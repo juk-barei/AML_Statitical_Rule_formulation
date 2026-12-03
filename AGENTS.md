@@ -122,12 +122,13 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - **Documentation ships with the change.** No technical concept is `done` until its `docs/dev/` note or module `README.md` explains how it works, why it was chosen, its limits, and the commands that operate it.
 - **Write for a technical reader.** State the process model, data path, types, concurrency, memory/disk behavior, failure modes, trade-offs, versions, paths, flags, and verification. Do not substitute marketing language, unexplained analogies, or a command list for mechanism.
 - **Depth follows the concept.** A routine note stays short; a technical reference gets enough depth to implement or audit the decision without re-deriving it.
-- **Write in term of analogy or scenario or example**: Try to make it clear with the way you emphasize a concept via direct scenario and code. Let the reader read it shortly and think longer. Don't simplify, be direct and clear, the user can't understand is the user's skill issue. 
+- **Write in term of analogy or scenario or example**: Try to make it clear with the way you emphasize a concept via direct scenario and code. Let the reader read it shortly and think longer. Don't simplify, be direct and clear, the user can't understand is the user's skill issue.
 - **One source of truth.** `docs/dev/` holds architecture and tooling; module `README.md` files hold pipeline behavior; `docs/context/` holds durable decisions; `tasks/` holds status. Link instead of duplicating.
 - **Mark history as history.** Do not present stale line numbers or pre-refactor behavior as current.
 - **Documentation freshness and drift trigger.** Documentation must never lag behind code state. After any series of updates (e.g., module renames, stage migrations, database ingestion completion, or schema adjustments), the agent triggers an audit state: scan `AGENTS.md`, `README.md`, `docs/`, and `tasks/` for stale references and explicitly remind the user to update their documentation to reflect current reality.
 - Have date of edit and write. Has edit count on it as well. Write a new files has edit counts of 1 next time it is 2, and so on.
-
+## `docs/context` notes
+- if there is a new terminology or abbreviations introduced in this project, please updated to `docs/context/GLOSSARY.md`
 ## `docs/dev/` notes
 
 `docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is not an API reference, a usage guide, or a copy of the code.
