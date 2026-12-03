@@ -84,8 +84,9 @@ class TestBenchmark(unittest.TestCase):
             self.assertEqual(len(record_files), 1)
             self.assertTrue((bench_dir / "tables" / f"{user}_benchmark_breakdown.csv").exists())
             self.assertEqual(len(list((bench_dir / "reports").glob(f"*_{user}_benchmark_summary.md"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_overview.png"))), 1)
-            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_breakdown.png"))), 1)
+            # Standalone single-mode runs do not emit paired overview/breakdown plots
+            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_overview.png"))), 0)
+            self.assertEqual(len(list((bench_dir / "plots").glob(f"*_{user}_benchmark_breakdown.png"))), 0)
 
             # 2. Resume that record file with all stages & modes
             with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:

@@ -353,21 +353,27 @@ def plot_overview(out_path: Path, stage_rows: list[dict[str, Any]]) -> None:
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
 
-    ax1.bar(x - width / 2, c_times, width, label="capped", color="#4C78A8")
-    ax1.bar(x + width / 2, f_times, width, label="full", color="#F58518")
+    bars1_c = ax1.bar(x - width / 2, c_times, width, label="capped", color="#4C78A8")
+    bars1_f = ax1.bar(x + width / 2, f_times, width, label="full", color="#F58518")
+    ax1.bar_label(bars1_c, fmt="%.1f", padding=3, fontsize=8)
+    ax1.bar_label(bars1_f, fmt="%.1f", padding=3, fontsize=8)
     ax1.set_title("Total Wall-Clock Time by Stage")
     ax1.set_ylabel("Time (seconds)")
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels)
+    ax1.margins(y=0.12)
     ax1.legend()
     ax1.grid(axis="y", linestyle="--", alpha=0.4)
 
-    ax2.bar(x - width / 2, c_rss, width, label="capped", color="#4C78A8")
-    ax2.bar(x + width / 2, f_rss, width, label="full", color="#F58518")
+    bars2_c = ax2.bar(x - width / 2, c_rss, width, label="capped", color="#4C78A8")
+    bars2_f = ax2.bar(x + width / 2, f_rss, width, label="full", color="#F58518")
+    ax2.bar_label(bars2_c, fmt="%.0f", padding=3, fontsize=8)
+    ax2.bar_label(bars2_f, fmt="%.0f", padding=3, fontsize=8)
     ax2.set_title("Max Peak RAM (RSS) by Stage")
     ax2.set_ylabel("Peak RSS (MB)")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels)
+    ax2.margins(y=0.12)
     ax2.legend()
     ax2.grid(axis="y", linestyle="--", alpha=0.4)
 
@@ -389,23 +395,29 @@ def plot_breakdown(out_path: Path, subpart_rows: list[dict[str, Any]]) -> None:
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, max(5.0, len(labels) * 0.65)))
 
-    ax1.barh(y - height / 2, c_times, height, label="capped", color="#4C78A8")
-    ax1.barh(y + height / 2, f_times, height, label="full", color="#F58518")
+    bars1_c = ax1.barh(y - height / 2, c_times, height, label="capped", color="#4C78A8")
+    bars1_f = ax1.barh(y + height / 2, f_times, height, label="full", color="#F58518")
+    ax1.bar_label(bars1_c, fmt="%.1f", padding=3, fontsize=8)
+    ax1.bar_label(bars1_f, fmt="%.1f", padding=3, fontsize=8)
     ax1.set_title("Wall-Clock Time by Subpart")
     ax1.set_xlabel("Time (seconds)")
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels)
     ax1.invert_yaxis()
+    ax1.margins(x=0.15)
     ax1.legend()
     ax1.grid(axis="x", linestyle="--", alpha=0.4)
 
-    ax2.barh(y - height / 2, c_rss, height, label="capped", color="#4C78A8")
-    ax2.barh(y + height / 2, f_rss, height, label="full", color="#F58518")
+    bars2_c = ax2.barh(y - height / 2, c_rss, height, label="capped", color="#4C78A8")
+    bars2_f = ax2.barh(y + height / 2, f_rss, height, label="full", color="#F58518")
+    ax2.bar_label(bars2_c, fmt="%.0f", padding=3, fontsize=8)
+    ax2.bar_label(bars2_f, fmt="%.0f", padding=3, fontsize=8)
     ax2.set_title("Peak RAM (RSS) by Subpart")
     ax2.set_xlabel("Peak RSS (MB)")
     ax2.set_yticks(y)
     ax2.set_yticklabels(labels)
     ax2.invert_yaxis()
+    ax2.margins(x=0.15)
     ax2.legend()
     ax2.grid(axis="x", linestyle="--", alpha=0.4)
 
@@ -495,14 +507,16 @@ def generate_reports(
     write_markdown_report(
         md_path, subpart_rows, stage_rows, overview, records, snapshot_dir=snapshot_dir, env_meta=env_meta
     )
-    plot_overview(overview_png, stage_rows)
-    plot_breakdown(breakdown_png, subpart_rows)
     paths: dict[str, Path] = {
         "csv": csv_path,
         "md": md_path,
-        "overview_png": overview_png,
-        "breakdown_png": breakdown_png,
     }
+    modes_present = {r.get("mode") for r in records.values() if r.get("status") == "ok"}
+    if compare or ("capped" in modes_present and "full" in modes_present):
+        plot_overview(overview_png, stage_rows)
+        plot_breakdown(breakdown_png, subpart_rows)
+        paths["overview_png"] = overview_png
+        paths["breakdown_png"] = breakdown_png
     if plot_parallelism(parallel_png, records):
         paths["parallel_png"] = parallel_png
     return paths
