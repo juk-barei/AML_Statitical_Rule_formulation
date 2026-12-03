@@ -40,6 +40,33 @@ class TestMainCli(unittest.TestCase):
                 self.assertEqual(m_h2.call_args.kwargs["sampler"].name, "full")
                 self.assertEqual(m_stl.call_args.kwargs["mode"], "full")
 
+    def test_overwrite_artifact_and_csv_rows(self) -> None:
+        import csv
+        from src.scripts.output_utils import append_csv_rows, get_artifact_output_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            old_art = get_artifact_output_path(out, "plot", "png", username="alice", timestamp="2026-01-01_00-00-00")
+            old_art.write_text("old", encoding="utf-8")
+            other_art = get_artifact_output_path(out, "plot", "png", username="bob", timestamp="2026-01-01_00-00-00")
+            other_art.write_text("bob", encoding="utf-8")
+
+            new_art = get_artifact_output_path(out, "plot", "png", username="alice", timestamp="2026-01-02_00-00-00", overwrite=True)
+            self.assertFalse(old_art.exists())
+            self.assertTrue(other_art.exists())
+            self.assertEqual(new_art.name, "2026-01-02_00-00-00_alice_plot.png")
+
+            csv_path = out / "alice_metrics.csv"
+            append_csv_rows(csv_path, [{"mode": "capped", "val": 1}, {"mode": "full", "val": 2}], username="alice", timestamp="t1")
+            append_csv_rows(csv_path, [{"mode": "capped", "val": 3}], username="alice", timestamp="t2", overwrite=True)
+
+            with csv_path.open("r", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[0]["overwritten"], "True")   # capped, t1 -> overwritten
+            self.assertEqual(rows[1]["overwritten"], "False")  # full, t1 -> untouched
+            self.assertEqual(rows[2]["overwritten"], "False")  # capped, t2 -> new
+
 
 if __name__ == "__main__":
     unittest.main()

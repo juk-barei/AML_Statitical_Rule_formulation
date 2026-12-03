@@ -47,12 +47,33 @@ def get_artifact_output_path(
     ext: str,
     username: str | None = None,
     timestamp: str | None = None,
+    overwrite: bool | None = None,
 ) -> Path:
     """Return timestamped non-appendable artifact path: <base_dir>/<ts>_<username>_<name>.<ext>."""
     user = sanitize_username(username) if username else get_username()
     ts = timestamp or get_timestamp_str()
     clean_ext = ext.lstrip(".")
+    should_overwrite = get_overwrite_outputs() if overwrite is None else overwrite
+    if should_overwrite and base_dir.exists():
+        for old in base_dir.glob(f"*_{user}_{name}.{clean_ext}"):
+            if old.is_file():
+                old.unlink()
     return base_dir / f"{ts}_{user}_{name}.{clean_ext}"
+
+
+_OVERWRITE_OUTPUTS: bool = False
+_OVERWRITE_KEY_COLUMNS: tuple[str, ...] = ("mode", "stage", "hypothesis", "rule", "metric", "model", "cohort")
+
+
+def set_overwrite_outputs(enabled: bool) -> None:
+    """Set global default for whether output helpers overwrite prior user artifacts/rows."""
+    global _OVERWRITE_OUTPUTS
+    _OVERWRITE_OUTPUTS = bool(enabled)
+
+
+def get_overwrite_outputs() -> bool:
+    """Return global default for whether output helpers overwrite prior user artifacts/rows."""
+    return _OVERWRITE_OUTPUTS
 
 
 def with_user_metadata(
@@ -75,19 +96,43 @@ def append_csv_rows(
     rows: Sequence[Mapping[str, object]],
     username: str | None = None,
     timestamp: str | None = None,
+    overwrite: bool | None = None,
 ) -> Path:
-    """Append rows to a CSV file, injecting `timestamp` and `username` columns."""
+    """Append rows to a CSV file, injecting `timestamp`, `username`, and `overwritten` columns."""
     if not rows:
         return path
 
     user = sanitize_username(username) if username else get_username()
     ts = timestamp or get_timestamp_str()
-    enriched_rows = [with_user_metadata(row, username=user, timestamp=ts) for row in rows]
+    should_overwrite = get_overwrite_outputs() if overwrite is None else overwrite
+    enriched_rows = [
+        {**with_user_metadata(row, username=user, timestamp=ts), "overwritten": False}
+        for row in rows
+    ]
     fieldnames = list(enriched_rows[0].keys())
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not path.exists() or path.stat().st_size == 0
+    if should_overwrite and path.exists() and path.stat().st_size > 0:
+        with path.open("r", newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            existing_fields = list(reader.fieldnames or [])
+            existing_rows = list(reader)
+        key_cols = [c for c in _OVERWRITE_KEY_COLUMNS if c in existing_fields and c in fieldnames]
+        incoming_keys = {tuple(str(r.get(c, "")) for c in key_cols) for r in enriched_rows} if key_cols else set()
+        for prev in existing_rows:
+            if "overwritten" not in prev:
+                prev["overwritten"] = False
+            if not key_cols or tuple(str(prev.get(c, "")) for c in key_cols) in incoming_keys:
+                prev["overwritten"] = True
+        merged_fields = list(dict.fromkeys([*existing_fields, *fieldnames]))
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=merged_fields)
+            writer.writeheader()
+            writer.writerows(existing_rows)
+            writer.writerows(enriched_rows)
+        return path
 
+    write_header = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         if write_header:
@@ -102,18 +147,38 @@ def append_dataframe_csv(
     df: object,
     username: str | None = None,
     timestamp: str | None = None,
+    overwrite: bool | None = None,
 ) -> Path:
-    """Append a pandas DataFrame to a CSV file, injecting `timestamp` and `username` columns."""
+    """Append a pandas DataFrame to a CSV file, injecting `timestamp`, `username`, and `overwritten` columns."""
+    import pandas as pd
+
     user = sanitize_username(username) if username else get_username()
     ts = timestamp or get_timestamp_str()
+    should_overwrite = get_overwrite_outputs() if overwrite is None else overwrite
 
     out_df = df.copy()  # type: ignore[attr-defined]
     if "username" not in out_df.columns:
         out_df.insert(0, "username", user)
     if "timestamp" not in out_df.columns:
         out_df.insert(0, "timestamp", ts)
+    if "overwritten" not in out_df.columns:
+        out_df["overwritten"] = False
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    if should_overwrite and path.exists() and path.stat().st_size > 0:
+        existing_df = pd.read_csv(path)
+        if "overwritten" not in existing_df.columns:
+            existing_df["overwritten"] = False
+        key_cols = [c for c in _OVERWRITE_KEY_COLUMNS if c in existing_df.columns and c in out_df.columns]
+        if key_cols:
+            incoming_keys = set(out_df[key_cols].astype(str).itertuples(index=False, name=None))
+            mask = existing_df[key_cols].astype(str).apply(lambda r: tuple(r) in incoming_keys, axis=1)
+            existing_df.loc[mask, "overwritten"] = True
+        else:
+            existing_df["overwritten"] = True
+        pd.concat([existing_df, out_df], ignore_index=True).to_csv(path, index=False)
+        return path
+
     write_header = not path.exists() or path.stat().st_size == 0
     out_df.to_csv(path, mode="a", header=write_header, index=False)
     return path
