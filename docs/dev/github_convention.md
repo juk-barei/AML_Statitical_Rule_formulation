@@ -19,10 +19,18 @@ There are these 11 labels:
 - DOC: wrote new documentation. This is when you commit changes with not new code writing only. if you build new features and also documented it then commit, then use other labels.
 
 ## Create new branch
-Format: `author/category-specific parts`
-Example1: `layhok/etl-cleaning`
-Example2: `Hong/HP_TEST-H1`
-Example3: 
+Format: `author/stage` (one active branch per top-level stage per author — **do not** create a new branch for every sub-folder or small fix).
+
+Allowed stage branches:
+- `author/etl`
+- `author/eda`
+- `author/hp_test`
+- `author/stl`
+- `author/benchmark`
+- `author/general` (cross-cutting CLI, docs, config)
+
+Example 1: `layhok/etl`
+Example 2: `Hong/hp_test`
 ## Writing commit message 
 Format: `[label-sub-category]: short description of changes specifying sub categories worked on.`
 **NOTE:** Sub category should be in lowercase.
@@ -31,11 +39,10 @@ Example 2: `[FEAT-univariate]: visualized fan-in&out of licit wallets.`
 Example 3: `[BUG-univariate]: Fixed plot type and color combination.` 
 Example 4: `[DOC-load]:  Documented flow of modular exporting data`
 **Special case**: sometimes, it doesn't fit any of the sub category then you can utilize `general`. This is for special case like commit this document, not for exploit for bad practices. Bad practice in local change should suffer manual adding for remote push.
-## There is a pattern and scope constraint to this:
-- You now may realize that this will encourage creating new branches for specific sub-folders. This means you have to work on a specific small scope of the project, aka sub folders then commit to comply with this rule.
-- You should not let ai run off modify many folders and files. Else you will have to select some files for different branches.
-- In each branch, you will be limited to small amount of commits you can have. There will not be more than 100 commits in one branch since the design of rules will make you run out of things to do on that branch after you are done, and new independent tasks will require new branch creation.
-- A lot of branches will be created, and that is good.
+## Scope & Branch Hygiene:
+- **Stage-scoped branches, many commits:** Keep working and pushing multiple `[LABEL-sub_category]: ...` commits to the same stage branch rather than spawning a new branch for every sub-folder or small fix.
+- **Stay within your stage:** Avoid mixing unrelated stages in one branch; use `author/general` only for cross-cutting CLI, docs, or config changes.
+- **Prune merged branches:** Delete local and remote (`origin/`) branches after merging into `main` so the repository stays clean.
 
 **ADVICE**: To do the above correctly and effectively, you should try to explore the whole repo and read documentation first.
 
