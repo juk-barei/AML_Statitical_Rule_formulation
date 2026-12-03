@@ -31,9 +31,11 @@ from src.scripts.hypothesis_testing.shared import (
     cliffs_delta,
     resolve_sampler_output_dir,
     two_proportion_contrast,
+    write_ht_csv,
     write_ht_manifest,
 )
 from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 ARMS_2: tuple[str, ...] = ("illicit", "licit")
 H4_POS_JACCARD_REQUEST = SampleRequest(
@@ -68,11 +70,11 @@ def run_h4_pipeline(
 
     # Step 4: Document zero-inflation support failure & seed-cluster dependence (no continuous mean ANOVA)
     dep = audit_seed_cluster_dependence(snapshot, "jaccard_index", elig_sql="elig_h4 = TRUE")
-    pd.DataFrame([dep]).to_csv(out_dir / "seed_dependence.csv", index=False)
+    dep_csv = write_ht_csv(out_dir, "seed_dependence", pd.DataFrame([dep]))
 
     sens_all = compute_trx_and_h4_dust_sensitivities(snapshot)
     h4_sens = sens_all[sens_all["section"] == "h4_dust_sensitivity"].set_index("wallet_class")
-    h4_sens.reset_index().to_csv(out_dir / "nodust_sensitivity.csv", index=False)
+    nodust_csv = write_ht_csv(out_dir, "nodust_sensitivity", h4_sens.reset_index())
 
     # Steps 5–7: Two-proportion / Fisher / Wilson-Newcombe contrasts (baseline + no-dust TRX sensitivity)
     prop_rows = [
@@ -106,14 +108,14 @@ def run_h4_pipeline(
         ),
     ]
     prop_df = pd.DataFrame(prop_rows)
-    prop_df.to_csv(out_dir / "proportions.csv", index=False)
+    prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
     # Conditional positive-only Cliff's delta (jaccard_index > 0)
     pos_sample = sampler.draw(snapshot, H4_POS_JACCARD_REQUEST)
     pos_groups = arm_values(pos_sample, "jaccard_index", ARMS_2)
     cd_pos = cliffs_delta(pos_groups["illicit"], pos_groups["licit"], n_boot=n_boot, seed=seed)
     eff_df = pd.DataFrame([{"contrast": "illicit_vs_licit_conditional_positive_jaccard", **cd_pos}])
-    eff_df.to_csv(out_dir / "effects_conditional_positive.csv", index=False)
+    eff_csv = write_ht_csv(out_dir, "effects_conditional_positive", eff_df)
 
     # Diagnostic visual comparing illicit vs licit across baseline and no-dust TRX
     apply_theme()
@@ -152,7 +154,8 @@ def run_h4_pipeline(
         top=0.84,
         bottom=0.14,
     )
-    save_figure_and_table(fig, prop_df, out_dir / "h4_hurdle_and_pass_contrast.png")
+    h4_png = get_artifact_output_path(out_dir, "h4_hurdle_and_pass_contrast", "png")
+    _, h4_csv = save_figure_and_table(fig, prop_df, h4_png)
     plt.close(fig)
 
     p_base = prop_rows[0]
@@ -180,16 +183,17 @@ def run_h4_pipeline(
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}`.
 - **Rule Verdict:** **`{verdict}`** — `S4` (`Jaccard >= 0.50`) is **not supported as written** (illicit pass rate is significantly *lower* than licit under both baseline and no-dust TRX definitions, even though illicit wallets have a higher *any-overlap* `P(J > 0)` rate). Redesign around low-threshold / non-zero gas-funder overlap rather than `>= 0.50`.
 """
-    (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
+    verdict_path = get_artifact_output_path(out_dir, "verdict", "md")
+    verdict_path.write_text(verdict_md, encoding="utf-8")
 
     artifacts = [
-        {"file": "seed_dependence.csv", "step": 4},
-        {"file": "nodust_sensitivity.csv", "step": 5},
-        {"file": "proportions.csv", "step": 5},
-        {"file": "effects_conditional_positive.csv", "step": 7},
-        {"file": "h4_hurdle_and_pass_contrast.png", "step": 7},
-        {"file": "h4_hurdle_and_pass_contrast.csv", "step": 7},
-        {"file": "verdict.md", "step": 8},
+        {"file": dep_csv.name, "step": 4},
+        {"file": nodust_csv.name, "step": 5},
+        {"file": prop_csv.name, "step": 5},
+        {"file": eff_csv.name, "step": 7},
+        {"file": h4_png.name, "step": 7},
+        {"file": h4_csv.name if h4_csv is not None else get_tabular_output_path(out_dir, "h4_hurdle_and_pass_contrast").name, "step": 7},
+        {"file": verdict_path.name, "step": 8},
     ]
     manifest_path = write_ht_manifest(
         "h4",

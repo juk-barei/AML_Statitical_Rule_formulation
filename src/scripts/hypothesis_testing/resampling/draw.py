@@ -487,20 +487,39 @@ def _build_nflow_table(
     return pd.DataFrame(rows)
 
 
+def _resolve_latest_artifact(directory: Path, stem: str, ext: str) -> Path | None:
+    """Resolve the newest timestamped artifact for ``stem.ext`` (or legacy exact path)."""
+    from src.scripts.output_utils import get_username
+
+    clean_ext = ext.lstrip(".")
+    user = get_username()
+    user_matches = sorted(directory.glob(f"*_{user}_{stem}.{clean_ext}"))
+    if user_matches:
+        return user_matches[-1]
+    any_matches = sorted(directory.glob(f"*_{stem}.{clean_ext}"))
+    if any_matches:
+        return any_matches[-1]
+    legacy = directory / f"{stem}.{clean_ext}"
+    return legacy if legacy.exists() else None
+
+
 def write_matched_cohort(
     cohort: MatchedCohort,
     out_dir: Path | None = None,
 ) -> dict[str, Path]:
     """Write ``matched_cohort.parquet``, ``sampling_manifest.json``, and ``nflow.csv``."""
+    from src.scripts.hypothesis_testing.shared.proportions import write_ht_csv
+    from src.scripts.output_utils import get_artifact_output_path, get_timestamp_str, with_user_metadata
+
     target = (
         Path(out_dir)
         if out_dir is not None
         else resolve_ht_output_dir("shared", stage="after_resampling")
     )
     target.mkdir(parents=True, exist_ok=True)
-    parquet_path = target / MATCHED_PARQUET_NAME
-    manifest_path = target / MANIFEST_NAME
-    nflow_path = target / NFLOW_NAME
+    ts = get_timestamp_str()
+    parquet_path = get_artifact_output_path(target, "matched_cohort", "parquet", timestamp=ts)
+    manifest_path = get_artifact_output_path(target, "sampling_manifest", "json", timestamp=ts)
 
     conn = duckdb.connect(database=":memory:")
     try:
@@ -512,11 +531,12 @@ def write_matched_cohort(
     finally:
         conn.close()
 
+    manifest_payload = with_user_metadata(dict(cohort.manifest), timestamp=ts)
     manifest_path.write_text(
-        json.dumps(dict(cohort.manifest), indent=2) + "\n",
+        json.dumps(manifest_payload, indent=2) + "\n",
         encoding="utf-8",
     )
-    cohort.nflow.to_csv(nflow_path, index=False)
+    nflow_path = write_ht_csv(target, "nflow", cohort.nflow)
     return {
         "parquet": parquet_path,
         "manifest": manifest_path,
@@ -563,9 +583,9 @@ def matched_sampler(
 
         if cohort_dir is not None:
             cdir = Path(cohort_dir)
-            mpath = cdir / MANIFEST_NAME
-            ppath = cdir / MATCHED_PARQUET_NAME
-            if not mpath.exists() or not ppath.exists():
+            mpath = _resolve_latest_artifact(cdir, "sampling_manifest", "json")
+            ppath = _resolve_latest_artifact(cdir, "matched_cohort", "parquet")
+            if mpath is None or ppath is None:
                 raise FileNotFoundError(
                     f"Matched cohort artifacts missing in {cdir}; expected {MANIFEST_NAME} and {MATCHED_PARQUET_NAME}."
                 )
@@ -580,9 +600,9 @@ def matched_sampler(
             seed_used = int(manifest.get("seed", design.seed))
         else:
             default_dir = resolve_ht_output_dir("shared", stage="after_resampling")
-            mpath = default_dir / MANIFEST_NAME
-            ppath = default_dir / MATCHED_PARQUET_NAME
-            if mpath.exists() and ppath.exists():
+            mpath = _resolve_latest_artifact(default_dir, "sampling_manifest", "json")
+            ppath = _resolve_latest_artifact(default_dir, "matched_cohort", "parquet")
+            if mpath is not None and ppath is not None:
                 manifest = json.loads(mpath.read_text(encoding="utf-8"))
                 if (
                     str(manifest.get("source_snapshot", "")) == snapshot.snapshot_id

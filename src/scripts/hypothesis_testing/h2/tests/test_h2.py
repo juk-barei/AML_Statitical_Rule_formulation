@@ -79,9 +79,9 @@ class TestH2Pipeline(unittest.TestCase):
                 verbose=False,
             )
             self.assertEqual(res["verdict"], "contradict")
-            for fname in ("assumptions_log1p_tx_lifetime_days.png", "omnibus.csv", "posthoc.csv", "effects.csv", "proportions.csv", "activity_stratified.csv", "verdict.md", "manifest.json"):
-                self.assertTrue((out_dir / fname).exists(), msg=f"Missing {fname}")
-            manifest = json.loads((out_dir / "manifest.json").read_text())
+            for suffix in ("_assumptions_log1p_tx_lifetime_days.png", "_omnibus.csv", "_posthoc.csv", "_effects.csv", "_proportions.csv", "_activity_stratified.csv", "_verdict.md", "_manifest.json"):
+                self.assertTrue(any(out_dir.glob(f"*{suffix}")), msg=f"Missing *{suffix}")
+            manifest = json.loads(Path(res["manifest_path"]).read_text())
             self.assertEqual(manifest["sampler"], "capped")
             self.assertEqual(manifest["output_stage"], "before_resampling")
 
@@ -106,14 +106,14 @@ class TestH2Pipeline(unittest.TestCase):
             self.assertEqual(seen, [H2_REQUEST])
             pd.testing.assert_frame_equal(res_cap["proportions"], res_alt["proportions"])
             self.assertNotEqual(res_cap["omnibus"]["n_total"].iloc[0], res_alt["omnibus"]["n_total"].iloc[0])
-            self.assertEqual(json.loads((root / "b" / "manifest.json").read_text())["sampler"], "even_only")
+            self.assertEqual(json.loads(Path(res_alt["manifest_path"]).read_text())["sampler"], "even_only")
 
     def test_cli_routes_to_stage_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             snap_dir = _write_synthetic_h2_snapshot(root / "load")
             main(["--snapshot-dir", str(snap_dir), "--output-dir", str(root / "out"), "--n-boot", "20", "--quiet"])
-            self.assertTrue((root / "out" / "h2" / "verdict.md").exists())
+            self.assertTrue(any((root / "out" / "h2").glob("*_verdict.md")))
 
 
 if __name__ == "__main__":

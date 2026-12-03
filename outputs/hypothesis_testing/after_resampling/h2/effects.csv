@@ -1,3 +1,0 @@
-contrast,response,eta_squared,omega_squared,eta_omega_magnitude,cliffs_delta,cliffs_ci_low,cliffs_ci_high,cliffs_magnitude,cohens_d_welch,boot_mean_diff,boot_ci_low,boot_ci_high,boot_p
-illicit_vs_licit_clean,log1p_tx_lifetime_days,0.026997146131897177,0.026965997726454118,small,-0.2391277244213066,-0.24898362300000004,-0.21762497300000005,small,-0.33313351701653865,,,,
-illicit_vs_suspicious_seed_cluster,log1p_tx_lifetime_days,0.02725585258586579,0.027227188932167044,small,,,,clustered_arm,,0.10767083498593699,-0.004165014289503995,0.20317468760042506,0.04195804195804196
