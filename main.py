@@ -13,6 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from src.scripts.benchmark.main import VALID_STL_MODES, run_benchmark
+from src.scripts.benchmark.system_metrics import resolve_n_jobs
 from src.scripts.eda._shared.snapshot_io import (
     VALID_RUN_MODES,
     load_transformed_snapshot,
@@ -46,12 +48,24 @@ def run_etl_pipeline(*, verbose: bool = True) -> None:
         subprocess.run([sys.executable, "-m", mod], check=True)
 
 
+def _str_to_bool(val: str) -> bool:
+    if val.lower() in ("true", "1", "yes", "y"):
+        return True
+    if val.lower() in ("false", "0", "no", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got {val!r}")
+
+
 def run_pipeline(
     *,
     mode: str = "capped",
     include_etl: bool = False,
     stages: Sequence[str] = ("eda", "ht", "stl"),
+    stl_mode: str = "ml",
+    n_jobs: str | int = 1,
+    no_cpu_margin: bool = False,
     include_after_resampling: bool = True,
+    benchmark_report: bool = True,
     snapshot_dir: Path | None = None,
     output_dir: Path | None = None,
     seed: int = 42,
@@ -61,6 +75,9 @@ def run_pipeline(
     """Run selected analytical stages end-to-end in ``capped`` or ``full`` mode."""
     if mode not in VALID_RUN_MODES:
         raise ValueError(f"mode must be one of {VALID_RUN_MODES}, got {mode!r}")
+    if stl_mode not in VALID_STL_MODES:
+        raise ValueError(f"stl_mode must be one of {VALID_STL_MODES}, got {stl_mode!r}")
+    resolved_jobs = resolve_n_jobs(n_jobs, no_cpu_margin=no_cpu_margin)
     selected = tuple(dict.fromkeys(stages))
     invalid_stages = [s for s in selected if s not in VALID_STAGES]
     if invalid_stages:
@@ -74,6 +91,40 @@ def run_pipeline(
     eda_out = output_dir / "eda" if output_dir is not None else None
     ht_out = output_dir / "hypothesis_testing" if output_dir is not None else None
     stl_out = output_dir / "statistical_learning" if output_dir is not None else None
+
+    bench_stages = tuple(s for s in selected if s in ("eda", "ht", "stl"))
+    if benchmark_report and bench_stages:
+        results["benchmark"] = run_benchmark(
+            stages=bench_stages,
+            modes=(mode,),
+            stl_mode=stl_mode,
+            n_jobs=resolved_jobs,
+            no_cpu_margin=no_cpu_margin,
+            snapshot_dir=snapshot_dir,
+            pipeline_output_dir=output_dir,
+            seed=seed,
+            n_boot=n_boot,
+            overwrite=True,
+            quiet=not verbose,
+        )
+        if "ht" in selected and include_after_resampling:
+            ht_snapshot = load_transformed_snapshot(snapshot_dir)
+            after_sampler = matched_sampler(design=SamplingDesign(seed=seed))
+            ht_after_dir = (ht_out / "after_resampling") if ht_out is not None else None
+            results["stages"]["ht"] = {
+                "after_resampling": {
+                    "h2": run_h2_pipeline(
+                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    ),
+                    "h4": run_h4_pipeline(
+                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    ),
+                    "h6": run_h6_pipeline(
+                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+                    ),
+                }
+            }
+        return results
 
     if "eda" in selected:
         results["stages"]["eda"] = {
@@ -125,13 +176,31 @@ def run_pipeline(
         results["stages"]["ht"] = ht_results
 
     if "stl" in selected:
-        results["stages"]["stl"] = run_statistical_learning(
-            snapshot_dir=snapshot_dir,
-            output_base_dir=stl_out,
-            mode=mode,
-            seed=seed,
-            verbose=verbose,
-        )
+        stl_res: dict[str, Any] = {}
+        if stl_mode in ("rule_based", "both"):
+            try:
+                from src.scripts.statistical_learning.rule_based.main import run_rule_based  # type: ignore
+            except ImportError as exc:
+                raise NotImplementedError(
+                    "rule_based statistical learning is not implemented yet. Use --stl-mode ml."
+                ) from exc
+            stl_res["rule_based"] = run_rule_based(
+                snapshot_dir=snapshot_dir,
+                output_base_dir=stl_out,
+                mode=mode,
+                seed=seed,
+                verbose=verbose,
+            )
+        if stl_mode in ("ml", "both"):
+            stl_res["ml"] = run_statistical_learning(
+                snapshot_dir=snapshot_dir,
+                output_base_dir=stl_out,
+                mode=mode,
+                seed=seed,
+                n_jobs=resolved_jobs,
+                verbose=verbose,
+            )
+        results["stages"]["stl"] = stl_res
 
     return results
 
@@ -140,23 +209,45 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped", help="Run capped (HT-weighted) or full-frame.")
     parser.add_argument("--include-etl", action="store_true", help="Run ETL extract -> transform -> load before analysis.")
-    parser.add_argument("--stages", nargs="+", choices=VALID_STAGES, default=["eda", "ht", "stl"])
+    parser.add_argument(
+        "--stages",
+        nargs="+",
+        choices=VALID_STAGES,
+        default=["eda", "ht", "stl"],
+        help="Pipeline stages to run (default: eda ht stl).",
+    )
+    parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="ml", help="Statistical learning sub-stage (ml, rule_based, or both).")
+    parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
+    parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")
     parser.add_argument("--skip-after-resampling", action="store_true", help="Skip 2D-CEM after_resampling HT runs.")
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--n-boot", type=int, default=1_000)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help="Override transformed snapshot directory.")
+    parser.add_argument("--output-dir", type=Path, default=None, help="Override pipeline output root directory.")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for sampling and CV splits (default: 42).")
+    parser.add_argument("--n-boot", type=int, default=1_000, help="Bootstrap iterations for hypothesis testing (default: 1000).")
+    parser.add_argument(
+        "--benchmark_report",
+        type=_str_to_bool,
+        default=True,
+        help="Record per-subpart time & RAM and update benchmark report (True/False, default: True).",
+    )
+    parser.add_argument("--quiet", action="store_true", help="Suppress verbose stage progress output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[main] Options: {opts}")
     run_pipeline(
         mode=args.mode,
         include_etl=args.include_etl,
         stages=args.stages,
+        stl_mode=args.stl_mode,
+        n_jobs=args.n_jobs,
+        no_cpu_margin=args.no_cpu_margin,
         include_after_resampling=not args.skip_after_resampling,
+        benchmark_report=args.benchmark_report,
         snapshot_dir=args.snapshot_dir,
         output_dir=args.output_dir,
         seed=args.seed,
