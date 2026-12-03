@@ -211,6 +211,86 @@ class TestStatisticalLearning(unittest.TestCase):
         mono = check_suspicious_monotonicity(hop_scores, hops)
         self.assertEqual(mono["is_monotone_nonincreasing"], 1.0)
 
+    def test_rule_based_theory_alignment_and_runner(self) -> None:
+        from src.scripts.statistical_learning.rule_based import RuleBasedScorer, run_rule_based
+
+        # Verify H2 (ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus)
+        df_rules = pd.DataFrame(
+            {
+                "burst_ratio_usdt": [0.8, 0.1, 0.8, 0.1],
+                "activity_band": ["tx_5_19", "tx_0_1", "tx_20_plus", "tx_20_plus"],
+                "log1p_tx_lifetime_days": [0.5, 0.5, 0.5, 3.0],
+                "jaccard_index": [0.2, 0.0, 0.2, 0.0],
+                "log1p_cv_delta_t_all": [1.5, 1.5, 0.3, 1.5],
+            }
+        )
+        scorer = RuleBasedScorer()
+        S = scorer.extract_rule_matrix(df_rules)
+        self.assertEqual(S[0].tolist(), [1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(S[1].tolist(), [0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(S[2].tolist(), [1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(S[3].tolist(), [0.0, 0.0, 0.0, 0.0])
+
+        y_rules = np.array([1, 0, 1, 0])
+        scorer.fit(df_rules, y_rules)
+        probs = scorer.predict_proba(df_rules)
+        self.assertGreater(probs[0], probs[1])
+        self.assertGreater(probs[2], probs[3])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            out_dir = tmp_path / "rb_out"
+            manifest = run_rule_based(
+                snapshot_dir=snap_dir,
+                output_base_dir=out_dir,
+                mode="capped",
+                max_per_cohort=25,
+                k_folds=3,
+                verbose=False,
+            )
+            self.assertEqual(manifest["mode"], "capped")
+            self.assertTrue((out_dir / "capped" / "cv_metrics.csv").exists())
+            self.assertTrue((out_dir / "capped" / "rule_weights.csv").exists())
+            self.assertTrue((out_dir / "capped" / "rule_config.json").exists())
+            self.assertTrue((out_dir / "capped" / "manifest.json").exists())
+
+            from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+
+            rule_cfg = json.loads((out_dir / "capped" / "rule_config.json").read_text(encoding="utf-8"))
+            p_rb = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.9, "activity_band": "tx_5_19", "log1p_tx_lifetime_days": 0.5, "jaccard_index": 0.3, "log1p_cv_delta_t_all": 1.5},
+                rule_cfg,
+            )
+            self.assertGreaterEqual(p_rb, 0.0)
+            self.assertLessEqual(p_rb, 1.0)
+
+    def test_ml_model_json_export_and_predict(self) -> None:
+        from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            out_dir = tmp_path / "ml_out"
+            run_statistical_learning(
+                snapshot_dir=snap_dir,
+                output_base_dir=out_dir,
+                mode="capped",
+                max_per_cohort=25,
+                k_folds=3,
+                verbose=False,
+            )
+            ml_path = out_dir / "capped" / "ml_model.json"
+            self.assertTrue(ml_path.exists())
+            artifact = json.loads(ml_path.read_text(encoding="utf-8"))
+            sample_feat = {"log1p_total_tx_count": 2.0, "burst_ratio_usdt": 0.8, "activity_band": "tx_5_19"}
+            p_glm = predict_wallet_from_ml_model(sample_feat, artifact, tier="glm")
+            p_gbdt = predict_wallet_from_ml_model(sample_feat, artifact, tier="gbdt")
+            self.assertGreaterEqual(p_glm, 0.0)
+            self.assertLessEqual(p_glm, 1.0)
+            self.assertGreaterEqual(p_gbdt, 0.0)
+            self.assertLessEqual(p_gbdt, 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

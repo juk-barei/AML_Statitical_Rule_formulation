@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,10 +26,12 @@ from src.scripts.eda._shared.style import (
     stamp_figure,
 )
 from src.scripts.statistical_learning.ml.model import (
+    PlattCalibrator,
     WeightedGBDT,
     WeightedLogisticRegression,
     compute_pr_and_roc_auc,
     compute_stratified_metrics,
+    export_ml_model,
     out_of_fold_platt_calibrate,
 )
 from src.scripts.statistical_learning.shared.preprocessing import (
@@ -115,6 +118,35 @@ def _plot_cv_summary(
     plt.close(fig)
 
 
+def _run_single_cv_fold(
+    fold: int,
+    df_tr: pd.DataFrame,
+    df_va: pd.DataFrame,
+    y_tr: np.ndarray,
+    y_va: np.ndarray,
+    w_tr: np.ndarray,
+    w_va: np.ndarray,
+    val_mask: np.ndarray,
+    l2_reg: float,
+) -> tuple[int, np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    pre = FoldPreprocessor()
+    X_tr = pre.fit_transform(df_tr, sample_weight=w_tr)
+    X_va = pre.transform(df_va)
+
+    clf = WeightedLogisticRegression(l2_reg=l2_reg)
+    clf.fit(X_tr, y_tr, sample_weight=w_tr)
+    assert clf.weights_ is not None
+    probs_va = clf.predict_proba(X_va)
+
+    gbdt = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0))
+    gbdt.fit(X_tr, y_tr, sample_weight=w_tr)
+    gbdt_va = gbdt.predict_proba(X_va)
+
+    m = compute_pr_and_roc_auc(y_va, probs_va, sample_weight=w_va)
+    row = {"fold": fold, "n_val": int(np.sum(val_mask)), **m}
+    return fold, val_mask, clf.weights_, probs_va, gbdt_va, row
+
+
 def run_statistical_learning(
     *,
     snapshot_dir: Path | None = None,
@@ -124,6 +156,7 @@ def run_statistical_learning(
     k_folds: int = 5,
     l2_reg: float = 1.0,
     seed: int = 42,
+    n_jobs: int = 1,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Run 5-fold CV logistic regression on illicit vs. licit in ``capped`` or ``full`` mode."""
@@ -154,28 +187,25 @@ def run_statistical_learning(
     fold_rows: list[dict[str, Any]] = []
     coef_mat: list[np.ndarray] = []
 
+    fold_tasks = []
     for fold in range(k_folds):
         val_mask = folds == fold
         tr_mask = ~val_mask
+        fold_tasks.append(
+            (fold, df.loc[tr_mask], df.loc[val_mask], y[tr_mask], y[val_mask], weights[tr_mask], weights[val_mask], val_mask, l2_reg)
+        )
 
-        pre = FoldPreprocessor()
-        X_tr = pre.fit_transform(df.loc[tr_mask], sample_weight=weights[tr_mask])
-        X_va = pre.transform(df.loc[val_mask])
+    if n_jobs > 1:
+        with ProcessPoolExecutor(max_workers=min(n_jobs, k_folds)) as pool:
+            fold_results = list(pool.map(_run_single_cv_fold, *zip(*fold_tasks)))
+    else:
+        fold_results = [_run_single_cv_fold(*t) for t in fold_tasks]
 
-        clf = WeightedLogisticRegression(l2_reg=l2_reg)
-        clf.fit(X_tr, y[tr_mask], sample_weight=weights[tr_mask])
-        assert clf.weights_ is not None
-        coef_mat.append(clf.weights_)
-
-        probs_va = clf.predict_proba(X_va)
+    for _, val_mask, coef_w, probs_va, gbdt_va, row in sorted(fold_results, key=lambda r: r[0]):
+        coef_mat.append(coef_w)
         oof_probs[val_mask] = probs_va
-
-        gbdt = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0))
-        gbdt.fit(X_tr, y[tr_mask], sample_weight=weights[tr_mask])
-        oof_gbdt_probs[val_mask] = gbdt.predict_proba(X_va)
-
-        m = compute_pr_and_roc_auc(y[val_mask], probs_va, sample_weight=weights[val_mask])
-        fold_rows.append({"fold": fold, "n_val": int(np.sum(val_mask)), **m})
+        oof_gbdt_probs[val_mask] = gbdt_va
+        fold_rows.append(row)
 
     oof_platt = out_of_fold_platt_calibrate(oof_probs, y, folds, sample_weight=weights)
     oof_metrics = compute_pr_and_roc_auc(y, oof_platt, sample_weight=weights)
@@ -213,6 +243,22 @@ def run_statistical_learning(
         }
     ).sort_values("mean_coef", ascending=False)
     coef_df.to_csv(out_dir / "coefficients.csv", index=False)
+
+    full_pre = FoldPreprocessor()
+    X_full = full_pre.fit_transform(df, sample_weight=weights)
+    full_glm = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_full, y, sample_weight=weights)
+    full_gbdt = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0)).fit(
+        X_full, y, sample_weight=weights
+    )
+    full_cal = PlattCalibrator().fit(oof_probs, y, sample_weight=weights)
+    ml_artifact = export_ml_model(
+        full_pre,
+        full_glm,
+        full_gbdt,
+        platt_slope=full_cal.slope_,
+        platt_intercept=full_cal.intercept_,
+    )
+    (out_dir / "ml_model.json").write_text(json.dumps(ml_artifact, indent=2), encoding="utf-8")
 
     n_il = int(sample.sample_counts_by_stratum.get("illicit", 0))
     n_li = int(sample.sample_counts_by_stratum.get("licit", 0))
@@ -256,19 +302,23 @@ def run_statistical_learning(
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped")
-    parser.add_argument("--max-per-cohort", type=int, default=50_000)
-    parser.add_argument("--k-folds", type=int, default=5)
-    parser.add_argument("--l2-reg", type=float, default=1.0)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help="Path to frozen ETL snapshot directory (default: latest).")
+    parser.add_argument("--output-dir", type=Path, default=None, help="Base output directory for ML artifacts (default: outputs/statistical_learning/ml).")
+    parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped", help="Sampling mode: 'capped' (HT-weighted) or 'full' (default: capped).")
+    parser.add_argument("--max-per-cohort", type=int, default=50_000, help="Max licit wallets per cohort in capped mode (default: 50000).")
+    parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
+    parser.add_argument("--l2-reg", type=float, default=1.0, help="L2 regularization strength for GLM/GBDT (default: 1.0).")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
+    parser.add_argument("--n-jobs", type=int, default=1, help="Number of parallel workers (default: 1).")
+    parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[ml] Options: {opts}")
     run_statistical_learning(
         snapshot_dir=args.snapshot_dir,
         output_base_dir=args.output_dir,
@@ -277,6 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         k_folds=args.k_folds,
         l2_reg=args.l2_reg,
         seed=args.seed,
+        n_jobs=args.n_jobs,
         verbose=not args.quiet,
     )
     return 0

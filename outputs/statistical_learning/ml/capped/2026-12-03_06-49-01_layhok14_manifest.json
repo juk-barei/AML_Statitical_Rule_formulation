@@ -1,0 +1,30 @@
+{
+  "area": "statistical_learning",
+  "mode": "capped",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-02T23:49:01Z",
+  "seed": 42,
+  "k_folds": 5,
+  "max_per_cohort": 50000,
+  "sample_counts": {
+    "illicit": 17046,
+    "licit": 50000
+  },
+  "full_counts": {
+    "illicit": 17046,
+    "licit": 5180495
+  },
+  "oof_metrics": {
+    "pr_auc": 0.5981097495906059,
+    "roc_auc": 0.9571934371695007,
+    "recall_at_1pct_fpr": 0.8506981109937816,
+    "recall_at_5pct_fpr": 0.9412178810278071,
+    "brier": 0.001834601665483849,
+    "ece": 0.00040186050128838795
+  },
+  "artifacts": [
+    "cv_metrics.csv",
+    "coefficients.csv",
+    "pr_and_calibration.png"
+  ]
+}
