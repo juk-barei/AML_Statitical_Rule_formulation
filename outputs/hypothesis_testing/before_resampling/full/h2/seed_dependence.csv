@@ -1,0 +1,2 @@
+response,n_suspicious_eligible,n_seeds,multi_seed_share,cluster_n_p50,cluster_n_p90,cluster_n_max,icc_oneway,design_effect_approx,iid_valid
+log1p_tx_lifetime_days,2515876,15293,0.49187877303968874,40.0,128.0,766661,0.10478982553883008,18.13435273101186,False

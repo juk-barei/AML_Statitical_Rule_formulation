@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-11-26 | Edit count: 2 -->
+<!-- Last updated: 2026-12-01 | Edit count: 10 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -38,7 +38,7 @@ The user commits, creates the branch, or approves the plan first.
 Every stall and phase report names the location (directories/files), scope (area / subcategory / label), and the exact next action for the user.
 
 ## Data authority
-- Terminology is canonical in `docs/context/glossary.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the third implemented level is `unlabeled` (never `background`).
+- Terminology is canonical in `docs/context/glossary.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
 - **PostgreSQL mirror** is the analysis dataset. `src/scripts/etl/extract/main.py` is the only writer of the local mirror; `src/scripts/etl/load/main.py` is the designated writer for shared exports.
 - `datasets/*.csv` is a **stale, partial export**. Never mix CSV and mirror counts in one table or conclusion.
 - State the snapshot and row counts beside any quantitative claim.
@@ -50,9 +50,10 @@ Every stall and phase report names the location (directories/files), scope (area
 - **PostgreSQL computes; pandas displays.** Push filters, joins, cohort priority, eligibility, deduplication, and feature aggregation into SQL. Never load `accounts`, `transactions`, or `wallet_hops` wholesale into pandas.
 - **Return small results.** Select only needed columns; return wallet-level aggregates or a bounded sample (`50k–100k` rows). `LIMIT` is for exploration only; reported counts must come from full-frame SQL.
 - **Stream row-level work.** Use `engine.connect().execution_options(stream_results=True)` with `pd.read_sql_query(..., chunksize=50_000)` and process one chunk or wallet group at a time.
-- **The mirror is read-only outside the ETL writers.** Notebooks and ad-hoc scripts must not `INSERT`, `UPDATE`, `DELETE`, or run DDL against the mirror.
-- **Cleaning is a documented rule, not an eyeball edit.** Express it as a read-only CTE/view, apply it identically to every arm, and report the n-flow. Never silently drop zero-event or undefined rows.
+- **The L0 mirror (`illicit.*`, `licit.*`) is read-only outside `extract/main.py`.** Notebooks and ad-hoc scripts must not `INSERT`, `UPDATE`, `DELETE`, or run DDL against the mirror.
+- **Cleaning is a documented rule, not an eyeball edit.** Express it in transform SQL (as a CTE/view, or materialized view/table in a dedicated transform schema with documented `DROP SCHEMA` cleanup at project end), apply it identically to every arm, and report the n-flow. Never silently drop zero-event or undefined rows.
 - **Export contract:** Parquet is the analysis handoff; CSV only for small manifests/data dictionaries; managed PostgreSQL only for the wallet-level serving table. DuckDB queries Parquet; it does not replace the mirror or the serving database.
+- **Indexing by consumer role:** Keep L0 (`illicit.*`, `licit.*`) unindexed and read-only. In a dedicated local transform schema, create join-key indexes (e.g., `wallet_address` on materialized L1/L2) only when a PostgreSQL transform join needs them and only **after** bulk materialization; Parquet `COPY` export is a sequential scan and does not benefit from B-tree indexes. Analytical consumers (`H1`–`H6`) scan frozen Parquet snapshots without DB indexes; `wallet_serving` in managed PostgreSQL creates `address PRIMARY KEY` after bulk load for concurrent point lookups (plus secondary indexes owned by the web app team).
 - **Freeze before export.** Record snapshot time, source, per-table row counts, exclusions, and a manifest/hash. Never mix mirror, sample, and CSV counts.
 - **Export naming:** the default snapshot id is `phase<N>_<stage>_<schema>_<UTC>`. `N` is the positive integer in `[tool.capstone].phase` in `pyproject.toml`; `stage` is `raw` or `transformed`. `manifest.json` records `snapshot`, `directory`, `phase`, `stage`, and `schema`. Do not hardcode the phase or publish a snapshot without those fields.
 - **Sampling:** sample wallets, never transaction rows. Census small/rare arms; keep all events for selected wallets. Record seed, strata, cluster, and weights.
@@ -63,17 +64,26 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 - Code areas are `src/scripts/{etl,eda,hypothesis_testing,statistical_learning}`.
 - **ETL has exactly three stages**, matching its name: `src/scripts/etl/{extract,transform,load}`. `profile/` is not a stage; it is a read-only first step inside `transform/`.
+- **Transform sections (`L1`–`L3` + profiling):** `src/scripts/etl/transform/{profile,clean,cohort,features}` — `profile/` (read-only schema, quality, anomaly, overlap, and stage comparison), `clean/` (L1 cross-schema union, dedupe, and non-destructive row flags), `cohort/` (L2 wallet-grain priority table), and `features/` (L3 wallet-grain aggregates, eligibility, and stateless `log1p`). Stateful ML scaling (standardization, normalization, Winsorization) stays out of ETL and belongs in `src/scripts/statistical_learning/` fit on train folds only.
+- **Transform hypothesis scope:** `etl/transform/` builds cleaned tables, cohort membership, and wallet-level features for **all hypotheses (`H1`–`H6`)** before export. Narrowing scope to `H2` / `H4` / `H6` applies only **after** the transformed database is exported to teammates (for `H1` / `H3` / `H5` and the web application).
+- **Hypothesis-testing layout:** `src/scripts/hypothesis_testing/{shared,resampling,h2,h4,h6}` — `shared/` holds the statistical engine plus the pluggable `Sampler` contract (`sampling.py`, `cli.py`); `resampling/` builds the tripartite matched evaluation slice (`illicit` census + `licit` 2D CEM + `suspicious` whole-seed cluster draw) downstream of frozen Parquet exports (never inside `etl/transform/`); `h2/`, `h4/`, and `h6/` share one test path across `--sampler capped` (`before_resampling`) and `--sampler matched` (`after_resampling`).
 - **Each stage entry point is `main.py`** inside its stage directory, so the folder supplies the context: `extract/main.py`, not `extract/extract.py`; and `load/main.py`, not `load/load.py`. Helper modules keep their own names.
 - **Tests live with the stage they test**, in `<stage>/tests/`: `extract/tests/`, `load/tests/`, and `transform/<module>/tests/`. There is no top-level `etl/tests/`, and no `outputs/etl/tests/`.
 - `outputs/` mirrors those areas: every artifact goes under the area that produces it.
-  - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes to `outputs/etl/transform/profile/`; handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
+  - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes stage-scoped outputs to `outputs/etl/transform/profile/{raw,transformed}/` (`raw` baseline vs. post-transform); handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
-  - Hypothesis testing: `outputs/hypothesis_testing/{shared,h2,h4,h6}`.
+  - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h2`/`h4`/`h6`.
   - Statistical learning: `outputs/statistical_learning/`.
 - Trackers mirror the same split: `tasks/etl/`, `tasks/eda/`, `tasks/statistical_learning/`; the 8-step workflow stays in `tasks/hypothesis_testing/`.
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
-- Software-design baseline: start at `docs/dev/software_concepts/README.md`. Files with user-set `Status: Accept`, `accepted`, `Accepted`, or `approved` are normative; `proposed`/`draft` are reference only. Current accepted baseline: `01`, `02`, `05`, `07`, `09`, `10`. Agents must not change a status; only the user approves. `docs/dev/software_concepts/research/` is evidence, not policy.
+- **User-scoped output naming & DB-ready metadata (Hybrid rule):**
+  - Each cloner sets their local `username` in gitignored `.user_config.toml` via `uv run init-env` (`python -m src.scripts.init_env`), which defaults to `git config user.name` / `$USER`.
+  - New or updated scripts that write outputs must use `src/scripts/output_utils.py`:
+    - **Appendable tabular outputs** (e.g., CSV): write to `<area>/<username>_<name>.csv` via `get_tabular_output_path(...)` and `append_csv_rows(...)`, injecting `timestamp` (`YYYY-MM-DD_HH-MM-SS`) and `username` columns so each teammate appends to their own file (avoiding Git merge conflicts) and rows are ready for future DB foreign-key migration.
+    - **Non-appendable artifacts** (e.g., PNG, PDF, JSON): write to `<area>/<YYYY-MM-DD_HH-MM-SS>_<username>_<name>.<ext>` via `get_artifact_output_path(...)`, and include `timestamp` + `username` in JSON/manifest payloads via `with_user_metadata(...)`.
+  - Existing legacy files in `outputs/` do not need to be moved or renamed until the next migration step.
+- Software-design baseline: start at `docs/dev/software_concepts/README.md`. Files with user-set `Status: Accept`, `accepted`, `Accepted`, or `approved` are normative; `proposed`/`draft` are reference only. Current accepted baseline: `01`, `02`, `03`, `04`, `05`, `07`, `09`, `10`. Agents must not change a status; only the user approves. `docs/dev/software_concepts/research/` is evidence, not policy.
 - Variable/function names are provisional. Renaming is allowed when a name becomes ambiguous or the project grows; update Python, SQL, tests, docs, and output columns in one change, and do not keep aliases.
 
 ## Cohort contract
@@ -82,8 +92,8 @@ Details and code patterns: `src/scripts/etl/README.md`.
 | --- | --- |
 | `illicit` | Blacklisted wallets (`blacklisted_wallets`) plus hop-0 wallets |
 | `suspicious` | `min(hop_level) ∈ 1..5` **and** not blacklisted |
-| `licit` | External licit database (`LICIT_ONLINE_DATABASE_LINK`); 100% ingested into mirror |
-| `unlabeled` | Universe minus illicit and suspicious; **provisional**, never called licit |
+| `licit` | External licit database (`LICIT_ONLINE_DATABASE_LINK`) minus illicit and suspicious overlaps (cleaned in L2 `cohort_wallet`) |
+| `unlabeled` | Universe minus illicit, suspicious, and licit; **provisional**, never called licit |
 
 **Priority:** blacklist wins at every hop. Any wallet with a blacklist record at hop 1–5 is **illicit**, not suspicious — not just hop 3.
 
@@ -100,7 +110,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 ## Workflow and outputs
 
 - EDA follows the Lecture 02 structure: data types/chart map → univariate numerical → univariate categorical → numerical–numerical → numerical–categorical → categorical–categorical → multivariate.
-- Keep the three-group comparison inside the numerical–categorical section (side-by-side boxplots, overlaid densities, mean ± SD).
+- Keep the four-arm comparison (`illicit`, `suspicious`, `licit`, `unlabeled`) inside the numerical–categorical section (side-by-side boxplots, overlaid densities, mean ± SD) with `min_hop_level` nested strictly inside `suspicious`.
 - `src/scripts/` holds reusable analysis code; `src/notebooks/` holds official analysis code. Scripts must be reproducible and print the numbers they support; notebooks import them.
 - Notebooks are read-only against the mirror.
 - Every new rule, transform, or feature ships with a test: a pure-rule test, a SQL fixture test, and an n-flow assertion where applicable. A transform without those is not `done`.
@@ -147,7 +157,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 - `tasks/` is the live tracker for the 8-step workflow; start at `tasks/hypothesis_testing/README.md`.
 - Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md`.
-- Phase-1 active hypotheses are **H2, H4, H6**; **H1, H3, H5 are deferred** and have no tracker.
+- Phase-1 active **hypothesis-testing** scope is **H2, H4, H6** (after the transformed database is exported to teammates); **H1, H3, H5** are deferred from hypothesis testing and have no hypothesis tracker, while ETL `transform/` still prepares all **H1–H6** features prior to export.
 - Do not create per-step `H2/H4/H6` folders; update the hypothesis tracker instead.
 - Every other `.md` file at the step root is one shared subtask or helper task.
 - After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`), and task files: status, blocked by, blocks, output, updated.
@@ -160,13 +170,13 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 - Drop `hex_address` from analysis views unless a task explicitly needs the hex form.
 - Resolve undefined responses by a stated eligibility rule, never by silently dropping zeros.
-- Report an n-flow table (group × filter) for every response.
+- Report an n-flow table (`wallet_class × filter`) for every response.
 
 ## Open items
 
-- Profile licit schema, coverage, and overlap with the blacklist (licit database ingestion is 100% complete).
-- Build the authoritative cohort table with `illicit / suspicious / licit / unlabeled`.
-- Add written H0/H1 per response and run the assumption checks.
+- Load managed PostgreSQL `wallet_serving` table (planned `load/main.py --target serving`; `load/main.py` currently exports `--format parquet|csv` only) and archive/drop the local `transform` schema when audits finish.
+- Proceed to Statistical Learning (`src/scripts/statistical_learning/`) using train-fold-only scalers and redesigned features from `docs/context/final_report.md`.
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in src/scripts/, outputs/, and tasks/. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
-- When I askeed you to help me with hedgehog situation or mode, I meant to ask you to help find category for that directory I am asking you about, and also consider crating reflected or connecting directory in other parts of the project as well/ Ex: I ask about hedgehod analogy for transform directory in src/scripts/etl/transform. You can try to think of the right way to categorize takss in transform here given the context and info and also  think of what directories to create in outputs/ and tasks and in docs/dev/.
+- When I askeed you to help me with hedgehog situation or mode, I meant to ask you to help find category for that directory I am asking you about, and also consider crating reflected or connecting directory in other parts of the project as well/ Ex: I ask about hedgehog analogy for transform directory in src/scripts/etl/transform. You can try to think of the right way to categorize takss in transform here given the context and info and also  think of what directories to create in outputs/ and tasks and in docs/dev/.
+- **CLI Entry-Point Convention**: Every CLI script (`ArgumentParser`) in `src/scripts/` MUST define an explicit `help="..."` description for every `add_argument(...)` flag, and MUST print the resolved options it is running on (including default values) when executed (unless `--quiet` is passed).

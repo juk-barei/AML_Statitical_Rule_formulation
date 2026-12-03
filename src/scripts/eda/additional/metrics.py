@@ -1,0 +1,630 @@
+"""Full-frame DuckDB metrics for threshold sweeps, artifact sensitivities, activity stratification, and n-flow."""
+from __future__ import annotations
+
+import pandas as pd
+
+from src.scripts.config import COHORT_ORDER
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    open_snapshot_duckdb,
+    query_full_frame,
+)
+
+
+def _query_mode_frame(snapshot: TransformedSnapshot, sql: str, *, mode: str) -> pd.DataFrame:
+    if mode != "full":
+        return query_full_frame(snapshot, sql)
+    conn = open_snapshot_duckdb(snapshot)
+    try:
+        return conn.execute(sql).fetch_df()
+    finally:
+        conn.close()
+
+SWEEP_GRIDS: dict[str, tuple[float, ...]] = {
+    "h2_lifetime_days": (1.0, 3.0, 7.0, 14.0, 30.0, 90.0, 180.0),
+    "h2_burst_ratio_usdt": (0.25, 0.40, 0.50, 0.60, 0.75, 0.90),
+    "h4_jaccard_index": (0.05, 0.10, 0.25, 0.50, 0.75, 0.90),
+    "h6_cv_delta_t_all": (0.10, 0.15, 0.25, 0.50, 1.00, 2.00),
+}
+
+
+def compute_threshold_sweeps(snapshot: TransformedSnapshot) -> pd.DataFrame:
+    """Compute exact full-frame pass rates across candidate S2/S4/S6 thresholds by cohort."""
+    snapshot.validate_columns(
+        "wallet_features",
+        [
+            "wallet_class",
+            "tx_lifetime_days",
+            "burst_ratio_usdt",
+            "elig_h2_ge5",
+            "jaccard_index",
+            "elig_h4",
+            "cv_delta_t_all",
+            "elig_h6_all",
+        ],
+    )
+    queries: list[str] = []
+    for cutoff in SWEEP_GRIDS["h2_lifetime_days"]:
+        queries.append(
+            f"""
+            SELECT 'h2_lifetime_days' AS sweep_name, {cutoff}::DOUBLE AS threshold, wallet_class,
+                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE)::BIGINT AS n_eligible,
+                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE AND tx_lifetime_days <= {cutoff} AND burst_ratio_usdt >= 0.75)::BIGINT AS n_pass
+            FROM wallet_features GROUP BY wallet_class
+            """
+        )
+    for cutoff in SWEEP_GRIDS["h2_burst_ratio_usdt"]:
+        queries.append(
+            f"""
+            SELECT 'h2_burst_ratio_usdt' AS sweep_name, {cutoff}::DOUBLE AS threshold, wallet_class,
+                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE)::BIGINT AS n_eligible,
+                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE AND burst_ratio_usdt >= {cutoff})::BIGINT AS n_pass
+            FROM wallet_features GROUP BY wallet_class
+            """
+        )
+    for cutoff in SWEEP_GRIDS["h4_jaccard_index"]:
+        queries.append(
+            f"""
+            SELECT 'h4_jaccard_index' AS sweep_name, {cutoff}::DOUBLE AS threshold, wallet_class,
+                   COUNT(*) FILTER (WHERE elig_h4 = TRUE)::BIGINT AS n_eligible,
+                   COUNT(*) FILTER (WHERE elig_h4 = TRUE AND jaccard_index >= {cutoff})::BIGINT AS n_pass
+            FROM wallet_features GROUP BY wallet_class
+            """
+        )
+    for cutoff in SWEEP_GRIDS["h6_cv_delta_t_all"]:
+        queries.append(
+            f"""
+            SELECT 'h6_cv_delta_t_all' AS sweep_name, {cutoff}::DOUBLE AS threshold, wallet_class,
+                   COUNT(*) FILTER (WHERE elig_h6_all = TRUE)::BIGINT AS n_eligible,
+                   COUNT(*) FILTER (WHERE elig_h6_all = TRUE AND cv_delta_t_all < {cutoff})::BIGINT AS n_pass
+            FROM wallet_features GROUP BY wallet_class
+            """
+        )
+    sweeps = query_full_frame(snapshot, "\nUNION ALL\n".join(queries))
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    sweeps["pass_rate"] = sweeps["n_pass"] / sweeps["n_eligible"].clip(lower=1)
+    sweeps["_rank"] = sweeps["wallet_class"].map(lambda val: cohort_rank.get(str(val), 99))
+    return sweeps.sort_values(["sweep_name", "_rank", "threshold"]).drop(columns=["_rank"]).reset_index(drop=True)
+
+
+def compute_trx_and_h4_dust_sensitivities(snapshot: TransformedSnapshot) -> pd.DataFrame:
+    """Compare baseline vs excl_4444/no-dust TRX metrics and baseline vs no-dust H4 Jaccard."""
+    snapshot.validate_columns(
+        "wallet_features",
+        [
+            "wallet_address",
+            "wallet_class",
+            "trx_volume",
+            "trx_volume_excl_4444",
+            "trx_tx_count",
+            "trx_tx_count_excl_4444",
+            "trx_tx_count_nodust",
+            "elig_h4",
+            "jaccard_index",
+            "h4_pass",
+        ],
+    )
+    snapshot.validate_columns(
+        "clean_transactions",
+        ["from_address", "to_address", "token_symbol", "is_valid_for_features", "is_1sun_dust"],
+    )
+
+    trx_sql = """
+        SELECT
+            'trx_sensitivity' AS section,
+            wallet_class,
+            COUNT(*)::BIGINT AS n_cohort,
+            COUNT(trx_volume)::BIGINT AS n_trx_baseline,
+            COUNT(trx_volume_excl_4444)::BIGINT AS n_trx_excl_4444,
+            COUNT(*) FILTER (WHERE trx_tx_count_nodust > 0)::BIGINT AS n_trx_nodust,
+            QUANTILE_CONT(trx_volume, 0.50)::DOUBLE AS median_trx_vol_baseline,
+            QUANTILE_CONT(trx_volume_excl_4444, 0.50)::DOUBLE AS median_trx_vol_excl_4444,
+            AVG(trx_tx_count)::DOUBLE AS mean_trx_tx_baseline,
+            AVG(trx_tx_count_nodust)::DOUBLE AS mean_trx_tx_nodust
+        FROM wallet_features
+        GROUP BY wallet_class
+    """
+    trx_df = query_full_frame(snapshot, trx_sql)
+
+    # Compute H4 Jaccard excluding 1-SUN TRX dust directly from clean_transactions in DuckDB.
+    h4_nodust_sql = """
+        WITH trx_funders AS (
+            SELECT DISTINCT to_address AS wallet_address, from_address AS counterparty
+            FROM clean_transactions
+            WHERE is_valid_for_features = TRUE
+              AND token_symbol = 'TRX'
+              AND is_1sun_dust = FALSE
+              AND from_address IS NOT NULL
+              AND to_address IS NOT NULL
+              AND from_address <> to_address
+        ),
+        usdt_recipients AS (
+            SELECT DISTINCT from_address AS wallet_address, to_address AS counterparty
+            FROM clean_transactions
+            WHERE is_valid_for_features = TRUE
+              AND token_symbol = 'USDT'
+              AND from_address IS NOT NULL
+              AND to_address IS NOT NULL
+              AND from_address <> to_address
+        ),
+        funder_cnt AS (
+            SELECT wallet_address, COUNT(*)::BIGINT AS n_funders FROM trx_funders GROUP BY wallet_address
+        ),
+        recip_cnt AS (
+            SELECT wallet_address, COUNT(*)::BIGINT AS n_recips FROM usdt_recipients GROUP BY wallet_address
+        ),
+        inter_cnt AS (
+            SELECT f.wallet_address, COUNT(*)::BIGINT AS n_inter
+            FROM trx_funders f
+            INNER JOIN usdt_recipients u
+              ON f.wallet_address = u.wallet_address AND f.counterparty = u.counterparty
+            GROUP BY f.wallet_address
+        ),
+        nodust_jaccard AS (
+            SELECT
+                fc.wallet_address,
+                COALESCE(ic.n_inter, 0)::DOUBLE / (fc.n_funders + rc.n_recips - COALESCE(ic.n_inter, 0))::DOUBLE AS jaccard_nodust
+            FROM funder_cnt fc
+            INNER JOIN recip_cnt rc ON fc.wallet_address = rc.wallet_address
+            LEFT JOIN inter_cnt ic ON fc.wallet_address = ic.wallet_address
+        )
+        SELECT
+            'h4_dust_sensitivity' AS section,
+            wf.wallet_class,
+            COUNT(*) FILTER (WHERE wf.elig_h4 = TRUE)::BIGINT AS n_elig_baseline,
+            COUNT(*) FILTER (WHERE wf.elig_h4 = TRUE AND wf.jaccard_index > 0)::BIGINT AS n_pos_baseline,
+            COUNT(*) FILTER (WHERE wf.elig_h4 = TRUE AND wf.h4_pass = 1)::BIGINT AS n_pass_baseline,
+            COUNT(nj.jaccard_nodust)::BIGINT AS n_elig_nodust,
+            COUNT(*) FILTER (WHERE nj.jaccard_nodust > 0)::BIGINT AS n_pos_nodust,
+            COUNT(*) FILTER (WHERE nj.jaccard_nodust >= 0.50)::BIGINT AS n_pass_nodust
+        FROM wallet_features wf
+        LEFT JOIN nodust_jaccard nj ON wf.wallet_address = nj.wallet_address
+        GROUP BY wf.wallet_class
+    """
+    h4_df = query_full_frame(snapshot, h4_nodust_sql)
+    h4_df["pos_rate_baseline"] = h4_df["n_pos_baseline"] / h4_df["n_elig_baseline"].clip(lower=1)
+    h4_df["pos_rate_nodust"] = h4_df["n_pos_nodust"] / h4_df["n_elig_nodust"].clip(lower=1)
+    h4_df["pass_rate_baseline"] = h4_df["n_pass_baseline"] / h4_df["n_elig_baseline"].clip(lower=1)
+    h4_df["pass_rate_nodust"] = h4_df["n_pass_nodust"] / h4_df["n_elig_nodust"].clip(lower=1)
+
+    combined = pd.concat([trx_df, h4_df], ignore_index=True)
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    combined["_rank"] = combined["wallet_class"].map(lambda val: cohort_rank.get(str(val), 99))
+    return combined.sort_values(["section", "_rank"]).drop(columns=["_rank"]).reset_index(drop=True)
+
+
+def compute_activity_band_stratification(snapshot: TransformedSnapshot) -> pd.DataFrame:
+    """Compare H2/H6 medians across cohorts within matched total-tx activity bands."""
+    snapshot.validate_columns(
+        "wallet_features",
+        ["wallet_class", "total_tx_count", "log1p_tx_lifetime_days", "burst_ratio_usdt", "log1p_cv_delta_t_all"],
+    )
+    sql = """
+        WITH banded AS (
+            SELECT
+                wallet_class,
+                CASE
+                    WHEN total_tx_count <= 1 THEN '01_tx_0_1'
+                    WHEN total_tx_count BETWEEN 2 AND 4 THEN '02_tx_2_4'
+                    WHEN total_tx_count BETWEEN 5 AND 19 THEN '03_tx_5_19'
+                    WHEN total_tx_count BETWEEN 20 AND 99 THEN '04_tx_20_99'
+                    ELSE '05_tx_100_plus'
+                END AS activity_band,
+                log1p_tx_lifetime_days,
+                burst_ratio_usdt,
+                log1p_cv_delta_t_all
+            FROM wallet_features
+        )
+        SELECT
+            activity_band,
+            wallet_class,
+            COUNT(*)::BIGINT AS n_wallets,
+            COUNT(log1p_tx_lifetime_days)::BIGINT AS n_lifetime,
+            QUANTILE_CONT(log1p_tx_lifetime_days, 0.50)::DOUBLE AS median_log1p_lifetime,
+            QUANTILE_CONT(burst_ratio_usdt, 0.50)::DOUBLE AS median_burst_ratio,
+            COUNT(log1p_cv_delta_t_all)::BIGINT AS n_cv_all,
+            QUANTILE_CONT(log1p_cv_delta_t_all, 0.50)::DOUBLE AS median_log1p_cv_all
+        FROM banded
+        GROUP BY activity_band, wallet_class
+        ORDER BY activity_band, wallet_class
+    """
+    frame = query_full_frame(snapshot, sql)
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    frame["_rank"] = frame["wallet_class"].map(lambda val: cohort_rank.get(str(val), 99))
+    return frame.sort_values(["activity_band", "_rank"]).drop(columns=["_rank"]).reset_index(drop=True)
+
+
+def compute_unified_phase1_nflow(snapshot: TransformedSnapshot) -> pd.DataFrame:
+    """Reconcile exact Phase-1 n-flow denominators across wallet_features.parquet."""
+    snapshot.validate_columns(
+        "wallet_features",
+        [
+            "wallet_class",
+            "tx_lifetime_days",
+            "elig_h2_ge5",
+            "elig_h2_any",
+            "elig_h4",
+            "elig_h6_all",
+            "elig_h6_out",
+        ],
+    )
+    sql = """
+        WITH base AS (
+            SELECT wallet_class, COUNT(*)::BIGINT AS n_universe FROM wallet_features GROUP BY wallet_class
+        ),
+        gates AS (
+            SELECT '01_universe' AS gate_id, 'shared' AS hypothesis, wallet_class, COUNT(*)::BIGINT AS n_eligible FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '02_h2_lifetime_ge2tx', 'H2', wallet_class, COUNT(*) FILTER (WHERE tx_lifetime_days IS NOT NULL)::BIGINT FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '03_h2_burst_ge5_usdt', 'H2', wallet_class, COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE)::BIGINT FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '04_h2_burst_any_usdt', 'H2', wallet_class, COUNT(*) FILTER (WHERE elig_h2_any = TRUE)::BIGINT FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '05_h4_both_sets_nonempty', 'H4', wallet_class, COUNT(*) FILTER (WHERE elig_h4 = TRUE)::BIGINT FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '06_h6_cv_all_ge5tx', 'H6', wallet_class, COUNT(*) FILTER (WHERE elig_h6_all = TRUE)::BIGINT FROM wallet_features GROUP BY wallet_class
+            UNION ALL
+            SELECT '07_h6_cv_out_ge5tx', 'H6', wallet_class, COUNT(*) FILTER (WHERE elig_h6_out = TRUE)::BIGINT FROM wallet_features GROUP BY wallet_class
+        )
+        SELECT
+            g.gate_id,
+            g.hypothesis,
+            g.wallet_class,
+            b.n_universe,
+            g.n_eligible,
+            (b.n_universe - g.n_eligible)::BIGINT AS n_dropped,
+            g.n_eligible::DOUBLE / GREATEST(b.n_universe, 1) AS retained_share
+        FROM gates g
+        INNER JOIN base b ON g.wallet_class = b.wallet_class
+    """
+    nflow = query_full_frame(snapshot, sql)
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    nflow["_rank"] = nflow["wallet_class"].map(lambda val: cohort_rank.get(str(val), 99))
+    return nflow.sort_values(["gate_id", "_rank"]).drop(columns=["_rank"]).reset_index(drop=True)
+
+
+def compute_h2_simpson_paradox_metrics(snapshot: TransformedSnapshot) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Compute H2 activity-stratified lifetime/burst metrics and volume-lifetime scatter sample.
+
+    Directly addresses Critic Insight 1: Simpson's Paradox for H2.
+    Unstratified licit median lifetime (15.91d) is artificially dragged down by 83.2% 0/1-tx
+    wallets, whereas within matched activity bands, illicit wallets live significantly shorter.
+    """
+    snapshot.validate_columns(
+        "wallet_features",
+        [
+            "wallet_address",
+            "wallet_class",
+            "total_tx_count",
+            "tx_lifetime_days",
+            "log1p_tx_lifetime_days",
+            "burst_ratio_usdt",
+            "log1p_total_tx_count",
+        ],
+    )
+    strat_sql = """
+        SELECT
+            wallet_class,
+            CASE
+                WHEN total_tx_count <= 1 THEN '01_tx_0_1'
+                WHEN total_tx_count BETWEEN 2 AND 4 THEN '02_tx_2_4'
+                WHEN total_tx_count BETWEEN 5 AND 19 THEN '03_tx_5_19'
+                WHEN total_tx_count BETWEEN 20 AND 99 THEN '04_tx_20_99'
+                ELSE '05_tx_100_plus'
+            END AS activity_band,
+            COUNT(*)::BIGINT AS n_wallets,
+            QUANTILE_CONT(tx_lifetime_days, 0.50)::DOUBLE AS median_lifetime_days,
+            QUANTILE_CONT(log1p_tx_lifetime_days, 0.25)::DOUBLE AS q25_log1p_lifetime,
+            QUANTILE_CONT(log1p_tx_lifetime_days, 0.50)::DOUBLE AS median_log1p_lifetime,
+            QUANTILE_CONT(log1p_tx_lifetime_days, 0.75)::DOUBLE AS q75_log1p_lifetime,
+            QUANTILE_CONT(burst_ratio_usdt, 0.50)::DOUBLE AS median_burst_ratio
+        FROM wallet_features
+        GROUP BY wallet_class, activity_band
+        ORDER BY activity_band, wallet_class
+    """
+    strat_df = query_full_frame(snapshot, strat_sql)
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    strat_df["_rank"] = strat_df["wallet_class"].map(lambda val: cohort_rank.get(str(val), 99))
+    strat_df = strat_df.sort_values(["activity_band", "_rank"]).drop(columns=["_rank"]).reset_index(drop=True)
+
+    scatter_sql = """
+        SELECT
+            wallet_class,
+            log1p_total_tx_count,
+            log1p_tx_lifetime_days
+        FROM wallet_features
+        WHERE log1p_tx_lifetime_days IS NOT NULL
+          AND wallet_class IN ('illicit', 'licit', 'suspicious')
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= 10000
+    """
+    scatter_df = query_full_frame(snapshot, scatter_sql)
+    return strat_df, scatter_df
+
+
+def compute_h6_sessionization_metrics(
+    snapshot: TransformedSnapshot,
+    *,
+    sample_wallets_per_cohort: int = 1500,
+    mode: str = "capped",
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Compute H6 inter-arrival gap bimodal distribution, session break sensitivity curve, and session CV scatter.
+
+    Directly addresses Critic Insight 2: Sessionization in H6.
+    Full-history lifetime aggregation treats multi-week operational pauses as single deltas,
+    inflating illicit CV to 3.551. Session-level segmentation reveals true intra-campaign automation.
+    """
+    snapshot.validate_columns(
+        "wallet_features",
+        ["wallet_address", "wallet_class", "cv_delta_t_all", "log1p_cv_delta_t_all", "total_tx_count"],
+    )
+    snapshot.validate_columns(
+        "clean_transactions",
+        ["from_address", "block_timestamp", "is_valid_for_features"],
+    )
+
+    gap_sql = """
+        WITH raw_gaps AS (
+            SELECT
+                wf.wallet_class,
+                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+            FROM clean_transactions tx
+            JOIN wallet_features wf ON tx.from_address = wf.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+              AND wf.wallet_class IN ('illicit', 'licit')
+        ),
+        filtered_gaps AS (
+            SELECT wallet_class, delta_t, log10(GREATEST(delta_t, 1.0)) AS log10_delta_t
+            FROM raw_gaps
+            WHERE delta_t IS NOT NULL AND delta_t > 0
+        ),
+        binned AS (
+            SELECT
+                wallet_class,
+                round(log10_delta_t, 1) as log10_bin,
+                count(*)::BIGINT as count
+            FROM filtered_gaps
+            GROUP BY wallet_class, log10_bin
+        )
+        SELECT
+            wallet_class,
+            log10_bin,
+            count,
+            count::DOUBLE / sum(count) over (partition by wallet_class) * 100.0 as pct_gaps
+        FROM binned
+        ORDER BY wallet_class, log10_bin
+    """
+    gap_df = query_full_frame(snapshot, gap_sql)
+
+    sample_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
+
+    tau_sql = f"""
+        WITH sample_w AS (
+            SELECT wallet_address, wallet_class, cv_delta_t_all
+            FROM wallet_features
+            WHERE wallet_class IN ('illicit', 'licit')
+              AND total_tx_count >= 5
+            {sample_filter}
+        ),
+        ordered_tx AS (
+            SELECT
+                tx.from_address as wallet_address,
+                w.wallet_class,
+                w.cv_delta_t_all as lifetime_cv,
+                epoch(tx.block_timestamp) as ts,
+                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+            FROM clean_transactions tx
+            JOIN sample_w w ON tx.from_address = w.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+        ),
+        tau_runs AS (
+            SELECT 1800 AS tau_sec, '30m' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            UNION ALL
+            SELECT 3600 AS tau_sec, '1h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            UNION ALL
+            SELECT 7200 AS tau_sec, '2h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            UNION ALL
+            SELECT 14400 AS tau_sec, '4h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            UNION ALL
+            SELECT 28800 AS tau_sec, '8h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            UNION ALL
+            SELECT 86400 AS tau_sec, '24h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+        ),
+        sessions AS (
+            SELECT
+                tau_sec, tau_label, wallet_address, wallet_class, delta_t,
+                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts, delta_t DESC) AS session_id
+            FROM tau_runs
+        ),
+        session_stats AS (
+            SELECT
+                tau_sec, tau_label, wallet_address, wallet_class, session_id,
+                COUNT(*) as session_n,
+                STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) as session_cv
+            FROM sessions
+            GROUP BY tau_sec, tau_label, wallet_address, wallet_class, session_id
+            HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
+        )
+        SELECT
+            tau_sec, tau_label, wallet_class,
+            COUNT(*)::BIGINT as n_sessions,
+            QUANTILE_CONT(session_cv, 0.50)::DOUBLE as median_session_cv,
+            ROUND((COUNT(*) FILTER (WHERE session_cv < 0.15)::DOUBLE / GREATEST(COUNT(*), 1) * 100.0), 2) as robotic_share_pct
+        FROM session_stats
+        GROUP BY tau_sec, tau_label, wallet_class
+        ORDER BY tau_sec, wallet_class
+    """
+    sens_df = query_full_frame(snapshot, tau_sql)
+
+    scatter_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
+    scatter_sql = f"""
+        WITH sample_w AS (
+            SELECT wallet_address, wallet_class, cv_delta_t_all
+            FROM wallet_features
+            WHERE wallet_class IN ('illicit', 'licit')
+              AND total_tx_count >= 5
+              AND cv_delta_t_all IS NOT NULL
+            {scatter_filter}
+        ),
+        ordered_tx AS (
+            SELECT
+                tx.from_address as wallet_address,
+                w.wallet_class,
+                w.cv_delta_t_all as lifetime_cv,
+                epoch(tx.block_timestamp) as ts,
+                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+            FROM clean_transactions tx
+            JOIN sample_w w ON tx.from_address = w.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+        ),
+        sessions AS (
+            SELECT
+                wallet_address, wallet_class, lifetime_cv, delta_t,
+                SUM(CASE WHEN delta_t > 3600 THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts) AS session_id
+            FROM ordered_tx
+            WHERE delta_t IS NOT NULL
+        ),
+        session_cvs AS (
+            SELECT
+                wallet_address, wallet_class, lifetime_cv, session_id,
+                STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) as session_cv
+            FROM sessions
+            GROUP BY wallet_address, wallet_class, lifetime_cv, session_id
+            HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
+        )
+        SELECT
+            wallet_address,
+            wallet_class,
+            lifetime_cv,
+            AVG(session_cv)::DOUBLE as mean_session_cv
+        FROM session_cvs
+        GROUP BY wallet_address, wallet_class, lifetime_cv
+    """
+    scatter_df = _query_mode_frame(snapshot, scatter_sql, mode=mode)
+    return gap_df, sens_df, scatter_df
+
+
+def compute_h3_rolling_window_metrics(
+    snapshot: TransformedSnapshot,
+    *,
+    sample_wallets_per_cohort: int = 1500,
+    mode: str = "capped",
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Compute H3 degree velocity, smurfing motif trigger counts, and real peeling hub event timeline.
+
+    Directly addresses Critic Insight 3: Rolling Windowing in H3.
+    Lifetime degree confuses long-lived retail merchants with 90-minute rapid smurfing bursts.
+    Rolling window evaluation isolates high-velocity counterparty fan-outs with identical amounts.
+    """
+    snapshot.validate_columns(
+        "wallet_features",
+        ["wallet_address", "wallet_class", "out_degree_usdt", "amount_cv_usdt", "elig_h3"],
+    )
+    snapshot.validate_columns(
+        "clean_transactions",
+        ["from_address", "to_address", "token_symbol", "amount", "block_timestamp", "is_valid_for_features"],
+    )
+
+    deg_filter = (
+        ""
+        if mode == "full"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+    )
+    deg_sql = f"""
+        WITH sample_w AS (
+            SELECT wallet_address, wallet_class, out_degree_usdt as lifetime_degree, amount_cv_usdt as lifetime_amount_cv
+            FROM wallet_features
+            WHERE wallet_class IN ('illicit', 'licit')
+              AND elig_h3 = TRUE
+              AND out_degree_usdt >= 2
+            {deg_filter}
+        ),
+        usdt_tx AS (
+            SELECT
+                tx.from_address as wallet_address,
+                w.wallet_class,
+                w.lifetime_degree,
+                w.lifetime_amount_cv,
+                tx.to_address,
+                tx.amount,
+                epoch(tx.block_timestamp) as ts
+            FROM clean_transactions tx
+            JOIN sample_w w ON tx.from_address = w.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+              AND tx.token_symbol = 'USDT'
+        ),
+        windows AS (
+            SELECT
+                t1.wallet_address,
+                t1.wallet_class,
+                t1.lifetime_degree,
+                t1.lifetime_amount_cv,
+                t1.ts as window_start,
+                COUNT(DISTINCT t2.to_address) as window_degree,
+                COUNT(t2.to_address) as window_tx_count,
+                STDDEV(t2.amount) / NULLIF(AVG(t2.amount), 0) as window_amount_cv
+            FROM usdt_tx t1
+            JOIN usdt_tx t2
+              ON t1.wallet_address = t2.wallet_address
+             AND t2.ts BETWEEN t1.ts AND t1.ts + 5400
+            GROUP BY t1.wallet_address, t1.wallet_class, t1.lifetime_degree, t1.lifetime_amount_cv, t1.ts
+        )
+        SELECT
+            wallet_address,
+            wallet_class,
+            lifetime_degree,
+            lifetime_amount_cv,
+            MAX(window_degree)::BIGINT as max_window_degree,
+            MIN(window_amount_cv)::DOUBLE as min_window_amount_cv
+        FROM windows
+        GROUP BY wallet_address, wallet_class, lifetime_degree, lifetime_amount_cv
+    """
+    deg_df = _query_mode_frame(snapshot, deg_sql, mode=mode)
+
+    motif_sql = """
+        SELECT
+            wallet_class,
+            COUNT(*)::BIGINT as n_wallets,
+            COUNT(*) FILTER (WHERE lifetime_degree >= 7 AND lifetime_amount_cv < 0.05)::BIGINT as n_naive_smurf,
+            COUNT(*) FILTER (WHERE max_window_degree >= 7 AND min_window_amount_cv < 0.05)::BIGINT as n_window_smurf,
+            ROUND(COUNT(*) FILTER (WHERE lifetime_degree >= 7 AND lifetime_amount_cv < 0.05)::DOUBLE / GREATEST(COUNT(*), 1) * 100.0, 2) as pct_naive_smurf,
+            ROUND(COUNT(*) FILTER (WHERE max_window_degree >= 7 AND min_window_amount_cv < 0.05)::DOUBLE / GREATEST(COUNT(*), 1) * 100.0, 2) as pct_window_smurf
+        FROM deg_df
+        GROUP BY wallet_class
+    """
+    import duckdb
+
+    conn = duckdb.connect(database=":memory:")
+    try:
+        conn.register("deg_df", deg_df)
+        motif_df = conn.execute(motif_sql).df()
+    finally:
+        conn.close()
+
+    timeline_sql = """
+        SELECT
+            from_address,
+            CASE
+                WHEN from_address = 'TQj7KsZtKUajkAL4F9B5ussRgJb45NCQZ5' THEN 'Illicit Peeling Hub (TQj7Ks...)'
+                ELSE 'Licit Merchant (TJyAeR...)'
+            END AS wallet_label,
+            block_timestamp,
+            (epoch(block_timestamp) - epoch(MIN(block_timestamp) OVER (PARTITION BY from_address))) / 60.0 AS elapsed_minutes,
+            amount,
+            to_address
+        FROM clean_transactions
+        WHERE from_address IN ('TQj7KsZtKUajkAL4F9B5ussRgJb45NCQZ5', 'TJyAeRmWTLNcn3PSZdqib7EYzKy6mfW2vG')
+          AND is_valid_for_features = TRUE
+          AND token_symbol = 'USDT'
+        ORDER BY from_address, block_timestamp
+    """
+    timeline_df = query_full_frame(snapshot, timeline_sql)
+    return deg_df, motif_df, timeline_df

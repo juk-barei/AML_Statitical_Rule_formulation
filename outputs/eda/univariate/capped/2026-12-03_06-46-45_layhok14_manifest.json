@@ -1,0 +1,33 @@
+{
+  "section": "univariate",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-02T23:46:45Z",
+  "generated": [
+    {
+      "figure": "01_univariate_numerical_distributions.png",
+      "table": "01_univariate_numerical_distributions.csv",
+      "summary_rows": 9
+    },
+    {
+      "figure": "02_univariate_skew_and_outliers.png",
+      "table": "02_univariate_skew_and_outliers.csv",
+      "summary_rows": 9
+    },
+    {
+      "figure": "03_monthly_tx_timeseries.png",
+      "table": "03_monthly_tx_timeseries.csv",
+      "summary_rows": 178
+    },
+    {
+      "figure": "04_univariate_categorical_overview.png",
+      "table": "04_univariate_categorical_overview.csv",
+      "summary_rows": 15
+    }
+  ],
+  "skipped": [],
+  "mode": "capped",
+  "seed": 42,
+  "max_per_cohort": 15000
+}

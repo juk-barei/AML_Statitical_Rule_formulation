@@ -1,25 +1,9 @@
 # Data and Statistical Analysis for Rule formulation for AML in Crypto
+<!-- Last updated: 2026-12-02 | Edit count: 4 -->
+## Description
+Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
 
-Phase 1 tests whether rule-derived features separate illicit from licit crypto
-wallets. Active hypotheses are **H2, H4, H6**; **H1, H3, H5** are deferred.
-
-## Start here
-
-- [`AGENTS.md`](AGENTS.md) — project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
-- [`src/scripts/README.md`](src/scripts/README.md) — code index: module areas, shared helpers, writer rule.
-- [`tasks/hypothesis_testing/README.md`](tasks/hypothesis_testing/README.md) — the live 8-step ANOVA tracker for H2/H4/H6.
-- [`tasks/etl/README.md`](tasks/etl/README.md) — the shared data gate every hypothesis depends on.
-
-## Current directives
-
-The enforceable version of each of these is in [`AGENTS.md`](AGENTS.md); this is
-only a pointer, not a second copy of the rules.
-
-- The **PostgreSQL mirror** is the analysis dataset; `datasets/*.csv` is a stale, partial export and is never mixed with mirror counts.
-- Cohorts are `illicit`, `suspicious`, `licit`, `unlabeled` — see the cohort table in [`AGENTS.md`](AGENTS.md); blacklist priority applies at every hop, and `unlabeled` is never called licit.
-- `suspicious` is graph-derived and nested, so inference needs seed-cluster permutation/bootstrap or a clearly descriptive framing; see the inference rules in [`AGENTS.md`](AGENTS.md).
-- `src/scripts/etl/extract/main.py` is the only writer of the mirror and `src/scripts/etl/load/main.py` the designated writer for exports; notebooks are read-only. Details in [`src/scripts/etl/README.md`](src/scripts/etl/README.md).
-- EDA follows Lecture 02, inference follows the Lecture 05 eight-step ANOVA workflow; output folders mirror `src/scripts/` — see [`src/scripts/README.md`](src/scripts/README.md).
+> **Contributors & AI Agents:** Read [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) before making changes.
 
 ## Prerequisites
 
@@ -28,7 +12,7 @@ You can adopt the project to your development workflow. As of mine, I use `uv` a
 - `uv`: [install here only if you want](https://docs.astral.sh/uv/getting-started/installation/)
 - minimum `python-version`: 3.14
 
-## QuickStart
+## QuickStart (for new comers and DPA teammate)
 
 Run everything from the repo root (`data_analysis`).
 
@@ -44,37 +28,62 @@ Run everything from the repo root (`data_analysis`).
    uv pip install -e .
    ```
 
-   This registers `src` as an importable package in `.venv`, so modules run as
-   `python -m src.scripts...` from any working directory. The layout relies on
-   `src/__init__.py` and `src/scripts/__init__.py`; do not rename or delete them.
-
-3. Create `src/.env` from `src/.env.example` and fill in the database
-   connection variables. `src/.env.example` is the variable contract; never
-   commit or print `src/.env`.
-
-4. Check where ingestion stands:
+3. Initialize your local username (saved to gitignored `.user_config.toml` for user-scoped outputs):
 
    ```bash
-   python -m src.scripts.etl.extract.main --status
+   uv run init-env
    ```
 
-   Ingestion and export rules are in [`src/scripts/etl/README.md`](src/scripts/etl/README.md).
+3. Place the author-provided data folders into the default directories the
+   pipeline reads from (no online DB or ETL run required):
 
-5. Open `src/notebooks/1.1_ILLICIT_EDA.ipynb`. It is read-only against the local
-   mirror and writes to `outputs/eda/`; the licit series has its own notebook,
-   `src/notebooks/1.2_LICIT_EDA.ipynb`.
+   - **Transformed Parquet snapshot** (`phase1_transformed_*` folder) -> `outputs/etl/load/`
+   - **Resampled cohort export** (`shared/` folder containing `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv`) -> `outputs/hypothesis_testing/after_resampling/shared/`
 
-## Repository layout
+   **Linux / macOS:**
+   Given you download the folder and got zip format downloaded to your laptop:
+   ```bash
+   mkdir -p outputs/etl/load outputs/hypothesis_testing/after_resampling/shared
+   unzip -q path/to/phase1_transformed_snapshot.zip -d outputs/etl/load/
+   unzip -q path/to/after_resampling_shared.zip -d outputs/hypothesis_testing/after_resampling/shared/
+   ```
+   **Windows (PowerShell):**
+   Given you download the folder and got zip format downloaded to your laptop:
 
-| Path | Contents |
-| --- | --- |
-| [`src/`](src) | `scripts/` for analysis code and helpers, `notebooks/` for the official analysis notebooks. Areas and their output folders are indexed in [`src/scripts/README.md`](src/scripts/README.md). |
-| [`docs/`](docs) | Durable decisions in `docs/context/`, hypothesis write-ups in `docs/hypothesis_testing/`, plus external references. |
-| [`outputs/`](outputs) | Artifacts, one folder per producing area: `outputs/etl/{extract,transform,load}`, `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`, `outputs/hypothesis_testing/{shared,h2,h4,h6}`, `outputs/statistical_learning/`. ETL profiling is `outputs/etl/transform/profile/`; handoff snapshots live in `outputs/etl/load/<snapshot>/`. |
-| [`tasks/`](tasks) | Task trackers: `tasks/etl/`, `tasks/eda/`, `tasks/hypothesis_testing/` (the 8-step workflow), `tasks/statistical_learning/`. Start at [`tasks/hypothesis_testing/README.md`](tasks/hypothesis_testing/README.md). |
+   ```powershell
+   New-Item -ItemType Directory -Force -Path outputs/etl/load, outputs/hypothesis_testing/after_resampling/shared | Out-Null
+   Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
+   Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
+   ```
+4. Run the unified pipeline from `main.py`
+
+   ```bash
+   # Start from EDA (no ETL) -> Hypothesis Testing (before & after resampling) -> Statistical Learning
+
+   # 1.1. Default (if available compute is limited):
+   python main.py --mode capped
+
+   # 1.2. Full-frame (for high compute, keeps 2D CEM for after_resampling):
+   python main.py --mode full
+
+   # 1.3. Parallel ML CV + benchmark recording options (see src/scripts/benchmark/README.md):
+   python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
+   ```
+
+## DEP, WA, or reviewer setup.
+- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).
+- **For WA team**: use [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md).
+
+## Into development of this project? Start here:
+- [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md): organization of this project.
+- [`AGENTS.md`](AGENTS.md): project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
+- [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
+- [`tasks/hypothesis_testing/README.md`](tasks/hypothesis_testing/README.md): the live 8-step ANOVA tracker for H2/H4/H6.
+- [`tasks/etl/README.md`](tasks/etl/README.md): the shared data gate every hypothesis depends on.
+- [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md): Data Engineering & Pipeline (DEP) team setup, online DB ETL guide, and handoff notes.
+- [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md): Web Application (WA) team setup, `wallet_serving` contract, and handoff notes.
 
 ## LICENSE
-
 The Repository is under the MIT LICENSE.
 
 ## Author: Layhok Leng

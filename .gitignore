@@ -4,9 +4,14 @@ __pycache__/
 .env
 .*
 !.env.example
+!.github/
+!.github/**
 !**/.gitkeep
 docs/external_resources
 **/.ipynb_checkpoints/
-docs/dev/software_concepts
+docs/dev/software_concepts/research
 outputs/etl/load
+outputs/hypothesis_testing/after_resampling/shared/*.parquet
 **/archive/
+tasks/
+docs/ask_teacher.md

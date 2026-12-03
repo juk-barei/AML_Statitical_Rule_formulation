@@ -1,24 +1,21 @@
 # `statistical_learning`
 
-**Blocked.** Nothing here runs until `hypothesis_testing` is complete and its results are accurate: only a hypothesis with a confirmed effect, a known direction, and a validated assumption set is worth modelling. Do not start a model on a hypothesis that is still moving.
+Two-track modeling and rule-formulation pipeline downstream of `after_resampling` hypothesis testing (`outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/`).
 
-## Inputs (when unblocked)
+## Directory Structure
 
-- `outputs/etl/load/<snapshot>/cohort_wallet.parquet` — frozen wallet-level cohort table: group, hop, seed, features.
-- `outputs/hypothesis_testing/{shared,h2,h4,h6}/` — the confirmed results, effect sizes, and n-flow that define the response and the features.
-- `outputs/eda/` — group shape and candidate features from exploration.
-
-Models read the frozen snapshot, never the live mirror, so a result can be reproduced against a fixed row set.
-
-## Expected outputs
-
-`outputs/statistical_learning/` — per-hypothesis model outputs: design matrix definition, fitted model summary, cross-validation or holdout metrics, feature importance or coefficients, and the figures that support the conclusion. One subfolder per modelled hypothesis, named after the hypothesis.
+| Subdirectory | Phase / Role | Outputs (`outputs/statistical_learning/`) |
+| --- | --- | --- |
+| `shared/` | Frozen Parquet loader, seed-grouped 2D-stratified CV splitter, train-fold-only `FoldPreprocessor`, calibration & PR/FPR metrics | `shared/` |
+| `rule_based/` | **Phase 1:** Activity-stratified & hurdle rules, train-fold-calibrated weighted score $R(w) = \sum w_i S_i$ for O(1) SQL/backend triage | `rule_based/{capped,full}/` |
+| `ml/` | **Phase 2:** Tier-1 Linear+Interaction GLM (`WeightedLogisticRegression`) and Tier-2 non-linear benchmark (GBDT) | `ml/{capped,full}/` |
 
 ## Rules
 
-- No raw mirror reads. Read frozen Parquet from `outputs/etl/load/<snapshot>/` or DuckDB queries over it.
-- `suspicious` is graph-derived from blacklisted seeds: use cluster-aware splits (group by `seed_address`) so the same seed never spans train and test.
-- Keep licit, illicit, suspicious, and unlabeled arms separate; do not pool arms whose sampling frame differs.
-- State the snapshot, row counts, and split design beside every metric.
+- Read frozen Parquet from `outputs/etl/load/<snapshot>/` via DuckDB (`wallet_features.parquet`), never the live PostgreSQL mirror and never `matched_cohort.parquet` as a single CV pool.
+- Group CV splits by `COALESCE(primary_seed_address, wallet_address)` so no laundering cluster spans train and validation.
+- Keep `illicit`, `licit`, `suspicious`, and `unlabeled` separate; train/evaluate binary models on `illicit` vs. `licit` (`1:304` true prior), and audit `suspicious` / `unlabeled` out-of-sample.
+- Fit all stateful preprocessing (Winsorization, imputation, scaling, rule weights/thresholds) strictly inside training folds (weighted when `mode="capped"`).
 
-Data and inference rules: [`AGENTS.md`](../../../AGENTS.md).
+Architecture, math audit, and roadmap: [`docs/dev/statistical_learning/architecture-and-model-plan.md`](../../../docs/dev/statistical_learning/architecture-and-model-plan.md).
+Data and inference contract: [`AGENTS.md`](../../../AGENTS.md).

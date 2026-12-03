@@ -1,0 +1,135 @@
+"""Unit tests for the resumable, timestamped benchmark suite."""
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from src.scripts.benchmark.main import load_records, run_benchmark
+from src.scripts.benchmark.system_metrics import resolve_n_jobs
+
+
+def _fake_worker(
+    *,
+    stage: str,
+    subpart: str,
+    mode: str,
+    snapshot_dir: Path | None,
+    pipeline_output_dir: Path | None,
+    seed: int,
+    n_boot: int,
+    n_jobs: int,
+    quiet: bool,
+) -> dict[str, object]:
+    mult = 3.0 if mode == "full" else 1.0
+    speedup = 1.0 / max(1, n_jobs)
+    return {
+        "stage": stage,
+        "subpart": subpart,
+        "mode": mode,
+        "n_jobs": n_jobs,
+        "wall_time_s": round(1.5 * mult * speedup, 4),
+        "cpu_time_s": round(1.4 * mult, 4),
+        "peak_rss_mb": 120.0 * mult,
+        "child_peak_rss_mb": 80.0 * n_jobs if n_jobs > 1 else 0.0,
+        "peak_heap_mb": 40.0 * mult,
+        "swap_used_mb": 0.0,
+        "swap_delta_mb": 0.0,
+        "os": "Linux",
+        "os_release": "6.x",
+        "cpu_count": 8,
+        "total_ram_gb": 16.0,
+        "status": "ok",
+        "recorded_at": "2026-12-03T00:00:00+00:00",
+    }
+
+
+class TestBenchmark(unittest.TestCase):
+    def test_resolve_n_jobs_validation_and_margin(self) -> None:
+        avail = os.cpu_count() or 1
+        self.assertEqual(resolve_n_jobs("1"), 1)
+        self.assertEqual(resolve_n_jobs(1), 1)
+        expected_margin = max(1, avail - 2)
+        self.assertEqual(resolve_n_jobs("max", no_cpu_margin=False), expected_margin)
+        self.assertEqual(resolve_n_jobs("max", no_cpu_margin=True), avail)
+        with self.assertRaises(ValueError):
+            resolve_n_jobs("0")
+        with self.assertRaises(ValueError):
+            resolve_n_jobs("-2")
+        with self.assertRaises(ValueError):
+            resolve_n_jobs(str(avail + 1))
+
+    def test_timestamped_organized_outputs_resume_and_compare(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bench_dir = Path(tmp) / "benchmark"
+
+            # 1. Partial run: EDA capped with n_jobs=1
+            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
+                run_benchmark(
+                    stages=("eda",),
+                    modes=("capped",),
+                    n_jobs=1,
+                    benchmark_dir=bench_dir,
+                    quiet=True,
+                )
+                self.assertEqual(mock_w.call_count, 4)
+
+            record_files = sorted((bench_dir / "records").glob("benchmark_records_*.json"))
+            self.assertEqual(len(record_files), 1)
+            self.assertEqual(len(list((bench_dir / "tables").glob("benchmark_breakdown_*.csv"))), 1)
+            self.assertEqual(len(list((bench_dir / "reports").glob("benchmark_summary_*.md"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob("benchmark_overview_*.png"))), 1)
+            self.assertEqual(len(list((bench_dir / "plots").glob("benchmark_breakdown_*.png"))), 1)
+
+            # 2. Resume that record file with all stages & modes
+            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
+                run_benchmark(
+                    stages=("eda", "ht", "stl"),
+                    modes=("capped", "full"),
+                    stl_mode="ml",
+                    n_jobs=1,
+                    benchmark_dir=bench_dir,
+                    resume_path=record_files[0],
+                    quiet=True,
+                )
+                # (4 + 3 + 1) * 2 = 16; 4 already done -> 12 new
+                self.assertEqual(mock_w.call_count, 12)
+
+            self.assertEqual(len(load_records(record_files[0])), 16)
+
+            # 3. Second run with n_jobs=2 on stl (if >=2 cores available, else 1)
+            jobs_2 = 2 if (os.cpu_count() or 1) >= 2 else 1
+            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker):
+                with patch("src.scripts.benchmark.main._new_run_id", return_value="20261203_999999"):
+                    run_benchmark(
+                        stages=("stl",),
+                        modes=("capped", "full"),
+                        stl_mode="ml",
+                        n_jobs=jobs_2,
+                        benchmark_dir=bench_dir,
+                        quiet=True,
+                    )
+
+            all_records = sorted((bench_dir / "records").glob("benchmark_records_*.json"))
+            self.assertEqual(len(all_records), 2)
+
+            # 4. Compare both record files -> should produce comparison report + parallelism plot if jobs_2 > 1
+            with patch("src.scripts.benchmark.main._new_run_id", return_value="20261203_888888"):
+                run_benchmark(
+                    benchmark_dir=bench_dir,
+                    compare_paths=all_records,
+                    quiet=True,
+                )
+            cmp_md = bench_dir / "reports" / "benchmark_summary_compare_20261203_888888.md"
+            self.assertTrue(cmp_md.exists())
+            if jobs_2 > 1:
+                self.assertIn("CPU Parallelism Comparison", cmp_md.read_text(encoding="utf-8"))
+                self.assertTrue(
+                    (bench_dir / "plots" / "benchmark_parallelism_compare_20261203_888888.png").exists()
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,11 @@
+feature_x,feature_y,sample_n,spearman_rho
+log1p_tx_lifetime_days,burst_ratio_usdt,13605,-0.28315591499230375
+log1p_tx_lifetime_days,jaccard_index,14711,0.1292973645451129
+burst_ratio_usdt,jaccard_index,12593,-0.07830139242213273
+log1p_tx_lifetime_days,log1p_cv_delta_t_all,17933,0.35550275691298844
+burst_ratio_usdt,log1p_cv_delta_t_all,13605,-0.18409646721471434
+jaccard_index,log1p_cv_delta_t_all,13938,0.12144835546892797
+log1p_tx_lifetime_days,log1p_usdt_volume,18516,0.2715454759962689
+burst_ratio_usdt,log1p_usdt_volume,13605,-0.19113110398336336
+jaccard_index,log1p_usdt_volume,14711,0.04241923594309547
+log1p_cv_delta_t_all,log1p_usdt_volume,15733,0.4157647410512573
