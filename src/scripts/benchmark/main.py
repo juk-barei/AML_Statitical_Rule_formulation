@@ -198,7 +198,13 @@ def run_benchmark(
 
         records: dict[str, dict[str, Any]] = {}
         for p in resolved_paths:
+            if not p.exists():
+                raise FileNotFoundError(f"Benchmark records file not found: {p}")
             records.update(load_records(p))
+        if not any(r.get("status") == "ok" for r in records.values()):
+            raise ValueError(
+                f"No completed ('ok') benchmark records found in: {[str(p) for p in resolved_paths]}"
+            )
         report_paths = generate_reports(
             out_dir,
             records,

@@ -423,9 +423,15 @@ def plot_parallelism(out_path: Path, records: dict[str, dict[str, Any]]) -> bool
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
-    for mode, color in (("capped", "#4C78A8"), ("full", "#F58518")):
+    series = (
+        ("rule_based", "capped", "#4C78A8", "--"),
+        ("rule_based", "full", "#F58518", "--"),
+        ("ml", "capped", "#4C78A8", "-"),
+        ("ml", "full", "#F58518", "-"),
+    )
+    for subpart, mode, color, linestyle in series:
         pts = sorted(
-            (r for r in par_recs if r.get("mode") == mode),
+            (r for r in par_recs if r.get("subpart") == subpart and r.get("mode") == mode),
             key=lambda x: int(x.get("n_jobs", 1)),
         )
         if not pts:
@@ -433,8 +439,9 @@ def plot_parallelism(out_path: Path, records: dict[str, dict[str, Any]]) -> bool
         xs = [int(p.get("n_jobs", 1)) for p in pts]
         times = [float(p["wall_time_s"]) for p in pts]
         rss = [float(p["peak_rss_mb"]) for p in pts]
-        ax1.plot(xs, times, marker="o", label=mode, color=color)
-        ax2.plot(xs, rss, marker="o", label=mode, color=color)
+        label = f"{subpart} ({mode})"
+        ax1.plot(xs, times, marker="o", linestyle=linestyle, label=label, color=color)
+        ax2.plot(xs, rss, marker="o", linestyle=linestyle, label=label, color=color)
 
     ax1.set_title("STL Wall-Clock Time vs. CPU Workers (n_jobs)")
     ax1.set_xlabel("n_jobs")
