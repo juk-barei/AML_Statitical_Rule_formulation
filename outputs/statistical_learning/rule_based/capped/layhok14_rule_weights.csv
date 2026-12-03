@@ -1,0 +1,5 @@
+timestamp,username,rule,mean_weight,std_weight,overwritten
+2026-12-03_19-00-39,layhok14,rule_h4_gas_overlap,4.105159986265248,0.04169413005348098,False
+2026-12-03_19-00-39,layhok14,rule_h1_burst,3.7190431659328866,0.07133502223918867,False
+2026-12-03_19-00-39,layhok14,rule_h2_short_lifetime_ge5,0.0,0.0,False
+2026-12-03_19-00-39,layhok14,rule_h6_band_cv_delta_t,0.0,0.0,False

@@ -1,2 +1,4 @@
-response,n_suspicious_eligible,n_seeds,multi_seed_share,cluster_n_p50,cluster_n_p90,cluster_n_max,icc_oneway,design_effect_approx,iid_valid
-jaccard_index,386981,10979,0.6347004116481171,5.0,34.0,110982,0.2663078153303738,10.120345311945643,False
+response,n_suspicious_eligible,n_seeds,multi_seed_share,cluster_n_p50,cluster_n_p90,cluster_n_max,icc_oneway,design_effect_approx,iid_valid,timestamp,username,overwritten
+jaccard_index,386981,10979,0.6347004116481171,5.0,34.0,110982,0.2663078153303738,10.120345311945643,False,,,True
+jaccard_index,386981,10979,0.6347004116481171,5.0,34.0,110982,0.26630781533037384,10.120345311945645,False,2026-12-03_18-55-23,layhok14,True
+jaccard_index,386981,10979,0.6347004116481171,5.0,34.0,110982,0.26630781533037384,10.120345311945645,False,2026-12-03_19-01-32,layhok14,False
