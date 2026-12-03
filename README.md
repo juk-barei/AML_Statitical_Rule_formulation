@@ -70,7 +70,7 @@ Run everything from the repo root (`data_analysis`).
    python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
 
    # 1.4. Overwrite prior user artifacts & mark matching CSV rows as overwritten:
-   python main.py --mode capped --overwrite
+   python main.py --mode capped --overwrite True
    ```
 
    - **Overwrite vs. Append (default):** By default (without `--overwrite`), non-appendable artifacts (PNG, PDF, JSON, MD) are written as new timestamped files alongside old ones, and appendable CSVs append new rows (`overwritten=False`). With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts for your user are deleted before writing the new timestamped file, and matching prior rows in appendable CSVs are marked `overwritten=True`.

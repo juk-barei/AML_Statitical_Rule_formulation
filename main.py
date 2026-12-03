@@ -230,7 +230,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=True,
         help="Record per-subpart time & RAM and update benchmark report (True/False, default: True).",
     )
-    parser.add_argument("--overwrite", action="store_true", help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten.")
+    parser.add_argument(
+        "--overwrite",
+        type=_str_to_bool,
+        default=False,
+        help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten (True/False, default: False).",
+    )
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose stage progress output.")
     return parser.parse_args(argv)
 

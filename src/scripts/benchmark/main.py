@@ -274,7 +274,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--n-boot", type=int, default=1_000, help="Bootstrap iterations for hypothesis testing (default: 1000).")
     parser.add_argument("--resume", type=Path, default=None, help="Existing records JSON to resume.")
     parser.add_argument("--compare", nargs="*", type=Path, default=None, help="Compare records JSON files (defaults to latest capped vs latest full if no files are passed).")
-    parser.add_argument("--overwrite", action="store_true", help="Re-run even if already recorded.")
+    def _str_to_bool(v: str) -> bool:
+        if v.lower() in ("true", "1", "yes", "y"):
+            return True
+        if v.lower() in ("false", "0", "no", "n"):
+            return False
+        raise argparse.ArgumentTypeError(f"Boolean value expected, got {v!r}")
+
+    parser.add_argument("--overwrite", type=_str_to_bool, default=False, help="Re-run even if already recorded (True/False, default: False).")
     parser.add_argument("--report-only", action="store_true", help="Regenerate tables/plots from --resume records.")
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose benchmark progress output.")
     return parser.parse_args(argv)
