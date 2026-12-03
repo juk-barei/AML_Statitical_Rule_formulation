@@ -1,0 +1,14 @@
+level,stage,subpart,capped_n_jobs,full_n_jobs,capped_time_s,full_time_s,time_ratio,capped_cpu_time_s,full_cpu_time_s,capped_peak_rss_mb,full_peak_rss_mb,rss_ratio,capped_swap_delta_mb,full_swap_delta_mb,capped_peak_heap_mb,full_peak_heap_mb
+overview,ALL,ALL,,,,2397.7278,,,,,12325.29,,,,,
+stage,eda,ALL,,,,531.3647,,,,,6683.04,,,,,
+stage,ht,ALL,,,,54.1528,,,,,4266.08,,,,,
+stage,stl,ALL,,,,1812.2103,,,,,12325.29,,,,,
+subpart,eda,univariate,,1,,87.8213,,,165.3357,,6055.59,,,0.0,,2538.31
+subpart,eda,bivariate,,1,,133.7178,,,172.7153,,6683.04,,,0.0,,3951.54
+subpart,eda,multivariate,,1,,267.5281,,,311.11,,6071.11,,,0.0,,2988.79
+subpart,eda,additional,,1,,42.2975,,,343.0269,,6320.07,,,0.0,,55.68
+subpart,ht,h2,,1,,25.3241,,,39.291,,2776.63,,,0.0,,1084.95
+subpart,ht,h4,,1,,11.0766,,,82.0848,,4266.08,,,0.0,,4.74
+subpart,ht,h6,,1,,17.7521,,,30.4374,,1204.95,,,0.0,,340.77
+subpart,stl,rule_based,,,,,,,,,,,,,,
+subpart,stl,ml,,1,,1812.2103,,,3531.5491,,12325.29,,,0.0,,10008.16

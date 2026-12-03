@@ -23,3 +23,11 @@ Unlike normal purpose of `docs/dev` where it highlights both the implementation 
 - Other directories are almost identical. That is because they need to report based on the file they edit. This is after implementation.
 
 - Note:  I never specify how to create file or what criteria the file should be created. This is open for agent to recommend and I select then update here.
+
+## Output Naming Convention
+
+All generated outputs under `outputs/` must be scoped by the local user's sanitized username (configured via `uv run init-env` in `.user_config.toml`, falling back to git/OS user) using `src/scripts/output_utils.py`:
+
+- **Appendable / per-user tables & figures:** `<username>_<name>.<ext>` (via `get_username()` / `user_csv_path()`).
+- **Timestamped artifacts:** `<ts>_<username>_<name>.<ext>` or `<username>_<name>_<ts>.<ext>` (via `timestamped_user_path()`).
+- **Row-level metadata:** Appendable CSVs inject `timestamp` and `username` columns (via `with_user_metadata()`).

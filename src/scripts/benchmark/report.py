@@ -464,12 +464,15 @@ def generate_reports(
     snapshot_dir: Path | None = None,
     env_meta: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
+    from src.scripts.output_utils import get_username
+
+    username = get_username()
     subpart_rows, stage_rows, overview = build_comparison_rows(records)
-    csv_path = output_dir / "tables" / f"benchmark_breakdown_{run_id}.csv"
-    md_path = output_dir / "reports" / f"benchmark_summary_{run_id}.md"
-    overview_png = output_dir / "plots" / f"benchmark_overview_{run_id}.png"
-    breakdown_png = output_dir / "plots" / f"benchmark_breakdown_{run_id}.png"
-    parallel_png = output_dir / "plots" / f"benchmark_parallelism_{run_id}.png"
+    csv_path = output_dir / "tables" / f"{username}_benchmark_breakdown_{run_id}.csv"
+    md_path = output_dir / "reports" / f"{username}_benchmark_summary_{run_id}.md"
+    overview_png = output_dir / "plots" / f"{username}_benchmark_overview_{run_id}.png"
+    breakdown_png = output_dir / "plots" / f"{username}_benchmark_breakdown_{run_id}.png"
+    parallel_png = output_dir / "plots" / f"{username}_benchmark_parallelism_{run_id}.png"
 
     write_csv_report(csv_path, subpart_rows, stage_rows, overview)
     write_markdown_report(

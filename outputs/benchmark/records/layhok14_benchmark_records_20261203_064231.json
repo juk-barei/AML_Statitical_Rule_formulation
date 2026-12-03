@@ -131,5 +131,24 @@
     "swap_used_mb": 0.0,
     "total_ram_gb": 23.3,
     "wall_time_s": 17.7521
+  },
+  "stl:ml:full:j1": {
+    "child_peak_rss_mb": 0.0,
+    "cpu_count": 12,
+    "cpu_time_s": 3531.5491,
+    "mode": "full",
+    "n_jobs": 1,
+    "os": "Linux",
+    "os_release": "6.12.118+deb13-amd64",
+    "peak_heap_mb": 10008.16,
+    "peak_rss_mb": 12325.29,
+    "recorded_at": "2026-12-03T07:22:40.717264+00:00",
+    "stage": "stl",
+    "status": "ok",
+    "subpart": "ml",
+    "swap_delta_mb": 0.0,
+    "swap_used_mb": 0.0,
+    "total_ram_gb": 23.3,
+    "wall_time_s": 1812.2103
   }
 }

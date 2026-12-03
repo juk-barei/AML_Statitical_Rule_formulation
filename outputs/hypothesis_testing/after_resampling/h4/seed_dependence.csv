@@ -1,2 +1,0 @@
-response,n_suspicious_eligible,n_seeds,multi_seed_share,cluster_n_p50,cluster_n_p90,cluster_n_max,icc_oneway,design_effect_approx,iid_valid
-jaccard_index,386981,10979,0.6347004116481171,5.0,34.0,110982,0.2663078153303737,10.12034531194564,False
