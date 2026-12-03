@@ -183,7 +183,7 @@ def run_benchmark(
         if not resolved_paths:
             records_dir = out_dir / "records"
             latest_by_mode: dict[str, Path] = {}
-            for p in sorted(records_dir.glob("*benchmark_records_*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+            for p in sorted(records_dir.glob("*benchmark_records*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
                 recs = load_records(p)
                 for rec in recs.values():
                     m = rec.get("mode")
