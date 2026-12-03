@@ -205,11 +205,11 @@ def run_h4_pipeline(
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help='Path to frozen ETL snapshot directory.')
     parser.add_argument("--output-dir", type=Path, default=None, help="Replaces outputs/hypothesis_testing/<stage>.")
     add_sampler_args(parser)
-    parser.add_argument("--n-boot", type=int, default=1_000)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--n-boot", type=int, default=1_000, help='Specify n boot.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress progress and option summary output.')
     return parser.parse_args(argv)
 
 

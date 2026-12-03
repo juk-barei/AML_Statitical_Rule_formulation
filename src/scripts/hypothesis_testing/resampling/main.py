@@ -48,14 +48,14 @@ def run_resampling_pipeline(
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot-dir", type=Path, default=None)
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--matching-ratio", type=float, default=1.0)
-    parser.add_argument("--n-suspicious-seeds", type=int, default=500)
-    parser.add_argument("--max-cluster-size", type=int, default=10_000)
-    parser.add_argument("--min-tx-count", type=int, default=0)
-    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--snapshot-dir", type=Path, default=None, help='Path to frozen ETL snapshot directory.')
+    parser.add_argument("--output-dir", type=Path, default=None, help='Base output directory for generated artifacts.')
+    parser.add_argument("--seed", type=int, default=42, help='Random seed for reproducibility.')
+    parser.add_argument("--matching-ratio", type=float, default=1.0, help='Specify matching ratio.')
+    parser.add_argument("--n-suspicious-seeds", type=int, default=500, help='Specify n suspicious seeds.')
+    parser.add_argument("--max-cluster-size", type=int, default=10_000, help='Specify max cluster size.')
+    parser.add_argument("--min-tx-count", type=int, default=0, help='Specify min tx count.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress progress and option summary output.')
     return parser.parse_args(argv)
 
 

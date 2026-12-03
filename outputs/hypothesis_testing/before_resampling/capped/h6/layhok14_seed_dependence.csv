@@ -1,0 +1,2 @@
+response,n_suspicious_eligible,n_seeds,multi_seed_share,cluster_n_p50,cluster_n_p90,cluster_n_max,icc_oneway,design_effect_approx,iid_valid
+log1p_cv_delta_t_all,891564,14091,0.7034021113459045,15.0,59.0,235353,0.044124711210796606,3.7477285302868024,False
