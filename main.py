@@ -27,25 +27,85 @@ from src.scripts.hypothesis_testing.h2.main import run_h2_pipeline
 from src.scripts.hypothesis_testing.h4.main import run_h4_pipeline
 from src.scripts.hypothesis_testing.h6.main import run_h6_pipeline
 from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sampler
+from src.scripts.hypothesis_testing.resampling.main import run_resampling_pipeline
 from src.scripts.hypothesis_testing.shared.sampling import capped_sampler, full_sampler
 from src.scripts.statistical_learning.main import run_statistical_learning
 
 VALID_STAGES: tuple[str, ...] = ("etl", "eda", "ht", "stl")
 
 
-def run_etl_pipeline(*, verbose: bool = True) -> None:
-    """Run ETL extract -> transform (clean, cohort, features) -> load via module CLIs."""
-    etl_modules = (
-        "src.scripts.etl.extract.main",
-        "src.scripts.etl.transform.clean.main",
-        "src.scripts.etl.transform.cohort.main",
-        "src.scripts.etl.transform.features.main",
-        "src.scripts.etl.load.main",
+def run_etl_pipeline(*, verbose: bool = True, resume: bool = True) -> None:
+    """Run ETL extract (illicit + licit) -> transform (clean, cohort, features) -> load via module CLIs."""
+    resume_flag = ["--resume"] if resume else []
+    etl_commands: tuple[list[str], ...] = (
+        [
+            "src.scripts.etl.extract.main",
+            "--source",
+            "online_db",
+            "--pos-db-type",
+            "illicit",
+            "--schema",
+            "illicit",
+            *resume_flag,
+        ],
+        [
+            "src.scripts.etl.extract.main",
+            "--source",
+            "online_db",
+            "--pos-db-type",
+            "licit",
+            "--schema",
+            "licit",
+            *resume_flag,
+        ],
+        ["src.scripts.etl.transform.clean.main"],
+        ["src.scripts.etl.transform.cohort.main"],
+        ["src.scripts.etl.transform.features.main"],
+        [
+            "src.scripts.etl.load.main",
+            "--schema",
+            "transform",
+            "--stage",
+            "transformed",
+        ],
     )
-    for mod in etl_modules:
+    for mod_args in etl_commands:
         if verbose:
-            print(f"[main:etl] running {mod}")
-        subprocess.run([sys.executable, "-m", mod], check=True)
+            print(f"[main:etl] running {' '.join(mod_args)}")
+        subprocess.run([sys.executable, "-m", *mod_args], check=True)
+
+
+def _run_after_resampling_ht(
+    *,
+    snapshot_dir: Path | None,
+    ht_out: Path | None,
+    seed: int,
+    n_boot: int,
+    verbose: bool,
+) -> dict[str, Any]:
+    """Materialize matched_cohort/balance artifacts first, then run after_resampling H2/H4/H6."""
+    ht_snapshot = load_transformed_snapshot(snapshot_dir)
+    ht_after_dir = (ht_out / "after_resampling") if ht_out is not None else None
+    shared_dir = (ht_after_dir / "shared") if ht_after_dir is not None else None
+    resampling = run_resampling_pipeline(
+        snapshot_dir=snapshot_dir,
+        output_dir=shared_dir,
+        design=SamplingDesign(seed=seed),
+        verbose=verbose,
+    )
+    after_sampler = matched_sampler(design=SamplingDesign(seed=seed), cohort_dir=shared_dir)
+    return {
+        "resampling": resampling,
+        "h2": run_h2_pipeline(
+            snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+        ),
+        "h4": run_h4_pipeline(
+            snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+        ),
+        "h6": run_h6_pipeline(
+            snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
+        ),
+    }
 
 
 def _str_to_bool(val: str) -> bool:
@@ -108,21 +168,14 @@ def run_pipeline(
             quiet=not verbose,
         )
         if "ht" in selected and include_after_resampling:
-            ht_snapshot = load_transformed_snapshot(snapshot_dir)
-            after_sampler = matched_sampler(design=SamplingDesign(seed=seed))
-            ht_after_dir = (ht_out / "after_resampling") if ht_out is not None else None
             results["stages"]["ht"] = {
-                "after_resampling": {
-                    "h2": run_h2_pipeline(
-                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                    ),
-                    "h4": run_h4_pipeline(
-                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                    ),
-                    "h6": run_h6_pipeline(
-                        snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                    ),
-                }
+                "after_resampling": _run_after_resampling_ht(
+                    snapshot_dir=snapshot_dir,
+                    ht_out=ht_out,
+                    seed=seed,
+                    n_boot=n_boot,
+                    verbose=verbose,
+                )
             }
         return results
 
@@ -160,19 +213,13 @@ def run_pipeline(
             }
         }
         if include_after_resampling:
-            after_sampler = matched_sampler(design=SamplingDesign(seed=seed))
-            ht_after_dir = (ht_out / "after_resampling") if ht_out is not None else None
-            ht_results["after_resampling"] = {
-                "h2": run_h2_pipeline(
-                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h2" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                ),
-                "h4": run_h4_pipeline(
-                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h4" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                ),
-                "h6": run_h6_pipeline(
-                    snapshot=ht_snapshot, sampler=after_sampler, out_dir=ht_after_dir / "h6" if ht_after_dir else None, seed=seed, n_boot=n_boot, verbose=verbose
-                ),
-            }
+            ht_results["after_resampling"] = _run_after_resampling_ht(
+                snapshot_dir=snapshot_dir,
+                ht_out=ht_out,
+                seed=seed,
+                n_boot=n_boot,
+                verbose=verbose,
+            )
         results["stages"]["ht"] = ht_results
 
     if "stl" in selected:

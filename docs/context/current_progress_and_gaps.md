@@ -1,5 +1,5 @@
 # Current progress vs the 8-step ANOVA workflow
-<!-- Last updated: 2026-12-01 | Edit count: 6 -->
+<!-- Last updated: 2026-12-03 | Edit count: 7 -->
 
 Status: **completed** / **in progress** / **not started**.
 Frozen dataset: `phase1_transformed_transform_20261127T224625Z` (`9,876,867` wallets; `17,046` illicit, `3,959,525` suspicious, `5,180,495` licit, `719,801` unlabeled).
@@ -15,3 +15,4 @@ Matched cohort (`after_resampling/shared/`): `91,667` wallets (`17,046` illicit 
 | 6. Post-hoc Games–Howell / Dunn | **Completed** | `outputs/hypothesis_testing/{before_resampling,after_resampling}/{h2,h6}/posthoc.csv` (Games–Howell + Dunn + Holm adjustment). |
 | 7. Effect size η² / ω² / Cliff's δ | **Completed** | `outputs/hypothesis_testing/{before_resampling,after_resampling}/{h2,h4,h6}/{effects*.csv,activity_stratified.csv}` (2D matching resolves Simpson's Paradox on continuous `H2` lifetime `δ = +0.466 → -0.239` and `H6` CV `δ_out = -0.280`). |
 | 8. Conclusion in context | **Completed** | `outputs/hypothesis_testing/{before_resampling,after_resampling}/{h2,h4,h6}/verdict.md`, `docs/context/final_report.md`, and `src/notebooks/before_resampling/2_HYPOTHESIS_TESTING_H_2_4_6.ipynb` verified (`S2`, `S4`, `S6` binary thresholds all `contradict` as written; continuous directional separation after 2D matching documented). |
+| 9. Downstream modeling (`statistical_learning/`) & `main.py` | **Completed** | Phase-1 `RuleBasedScorer` (strictly `H2`/`H4`/`H6`, NULL-safe `cv_delta_t_all`) and Phase-2 `WeightedLogisticRegression` + depth-3 `WeightedGBDT` with DuckDB `first_tx_ts` temporal-split fallback, wired end-to-end in `main.py` (including ETL schema flags and `run_resampling_pipeline` before `after_resampling`). |

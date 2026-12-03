@@ -27,7 +27,7 @@ Run everything from `dev/data_analysis`:
 
    Ingestion and export rules are in [`src/scripts/etl/README.md`](../../src/scripts/etl/README.md).
 
-3. Run the full pipeline starting from ETL (extract, transform, load, then EDA, Hypothesis Testing, and Statistical Learning):
+3. Run the full pipeline starting from ETL (extracts `illicit` and `licit` schemas with `--resume`, transforms `clean`/`cohort`/`features`, exports `transform --stage transformed`, and runs EDA, Resampling + Hypothesis Testing, and Statistical Learning):
 
    ```bash
    python main.py --include-etl --mode full
