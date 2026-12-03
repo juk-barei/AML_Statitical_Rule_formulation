@@ -1369,12 +1369,16 @@ def build_ingestion_report(
 def write_report(
     report: pd.DataFrame, run_id: str, *, label: str | None = None
 ) -> Path:
+    from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     suffix = f"_{label}" if label else ""
-    latest_path = OUTPUT_DIR / f"ingestion_report{suffix}.csv"
-    run_path = OUTPUT_DIR / f"ingestion_report{suffix}_{run_id}.csv"
-    report.to_csv(latest_path, index=False)
-    report.to_csv(run_path, index=False)
+    latest_path = get_tabular_output_path(OUTPUT_DIR, f"ingestion_report{suffix}")
+    rows = report.to_dict(orient="records")
+    if rows:
+        append_csv_rows(latest_path, rows)
+    else:
+        report.to_csv(latest_path, index=False)
     return latest_path
 
 

@@ -198,11 +198,20 @@ def write_clean_nflow(
         },
     ]
 
+    from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    nflow_path = output_dir / "clean_nflow.csv"
-    flags_path = output_dir / "clean_flag_breakdown.csv"
-    pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
-    pd.DataFrame([dict(r) for r in flag_rows]).to_csv(flags_path, index=False)
+    nflow_path = get_tabular_output_path(output_dir, "clean_nflow")
+    flags_path = get_tabular_output_path(output_dir, "clean_flag_breakdown")
+    if nflow_records:
+        append_csv_rows(nflow_path, nflow_records)
+    else:
+        pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
+    flag_dicts = [dict(r) for r in flag_rows]
+    if flag_dicts:
+        append_csv_rows(flags_path, flag_dicts)
+    else:
+        pd.DataFrame(flag_dicts).to_csv(flags_path, index=False)
     return nflow_path, flags_path
 
 
