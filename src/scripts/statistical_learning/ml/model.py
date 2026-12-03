@@ -341,3 +341,102 @@ def check_suspicious_monotonicity(
         "spearman_rho": rho,
         "is_monotone_nonincreasing": 1.0 if monotone else 0.0,
     }
+
+
+def export_ml_model(
+    pre: object,
+    glm: WeightedLogisticRegression,
+    gbdt: WeightedGBDT | None = None,
+    *,
+    platt_slope: float = 1.0,
+    platt_intercept: float = 0.0,
+) -> dict[str, object]:
+    """Serialize FoldPreprocessor + Tier-1 GLM + Tier-2 GBDT + Platt calibration for web serving."""
+    assert glm.weights_ is not None
+    artifact: dict[str, object] = {
+        "schema_version": 1,
+        "model_type": "ml_tier1_glm_and_tier2_gbdt",
+        "preprocessor": {
+            "continuous_cols": list(pre.continuous_cols),  # type: ignore[attr-defined]
+            "flag_cols": list(pre.flag_cols),  # type: ignore[attr-defined]
+            "feature_names": list(pre.feature_names),  # type: ignore[attr-defined]
+            "clip_low": [float(v) for v in pre.clip_low_],  # type: ignore[attr-defined]
+            "clip_high": [float(v) for v in pre.clip_high_],  # type: ignore[attr-defined]
+            "medians": [float(v) for v in pre.medians_],  # type: ignore[attr-defined]
+            "means": [float(v) for v in pre.means_],  # type: ignore[attr-defined]
+            "stds": [float(v) for v in pre.stds_],  # type: ignore[attr-defined]
+        },
+        "glm": {
+            "weights": [float(w) for w in glm.weights_],
+            "intercept": float(glm.intercept_),
+        },
+        "platt_calibration": {"slope": float(platt_slope), "intercept": float(platt_intercept)},
+    }
+    if gbdt is not None and gbdt.stumps_ is not None:
+        artifact["gbdt"] = {
+            "init_logit": float(gbdt.init_logit_),
+            "learning_rate": float(gbdt.learning_rate),
+            "stumps": [
+                {
+                    "feature_idx": int(s.feature_idx),
+                    "threshold": float(s.threshold),
+                    "left_val": float(s.left_val),
+                    "right_val": float(s.right_val),
+                }
+                for s in gbdt.stumps_
+            ],
+        }
+    return artifact
+
+
+def predict_wallet_from_ml_model(
+    features: dict[str, object],
+    artifact: dict[str, object],
+    *,
+    tier: str = "glm",
+) -> float:
+    """Score a single wallet feature dict using an exported ml_model.json."""
+    prep = artifact["preprocessor"]  # type: ignore[index]
+    cont_cols: list[str] = prep["continuous_cols"]  # type: ignore[index]
+    flag_cols: list[str] = prep["flag_cols"]  # type: ignore[index]
+    clip_low: list[float] = prep["clip_low"]  # type: ignore[index]
+    clip_high: list[float] = prep["clip_high"]  # type: ignore[index]
+    medians: list[float] = prep["medians"]  # type: ignore[index]
+    means: list[float] = prep["means"]  # type: ignore[index]
+    stds: list[float] = prep["stds"]  # type: ignore[index]
+
+    imputed = np.zeros(len(cont_cols), dtype=float)
+    for j, col in enumerate(cont_cols):
+        raw_v = features.get(col, medians[j])
+        val = float(medians[j]) if raw_v is None or not np.isfinite(float(raw_v)) else float(raw_v)
+        imputed[j] = float(np.clip(val, clip_low[j], clip_high[j]))
+    scaled = (imputed - np.asarray(means, dtype=float)) / np.asarray(stds, dtype=float)
+    flags = np.array([float(features.get(c, 0.0) or 0.0) for c in flag_cols], dtype=float)
+
+    col_idx = {c: i for i, c in enumerate(cont_cols)}
+    jacc = imputed[col_idx["jaccard_index"]] if "jaccard_index" in col_idx else 0.0
+    lt = imputed[col_idx["log1p_tx_lifetime_days"]] if "log1p_tx_lifetime_days" in col_idx else 0.0
+    cv_all = imputed[col_idx["log1p_cv_delta_t_all"]] if "log1p_cv_delta_t_all" in col_idx else 0.0
+    band = str(features.get("activity_band", "tx_0_1"))
+    b2 = 1.0 if band == "tx_2_4" else 0.0
+    b5 = 1.0 if band == "tx_5_19" else 0.0
+    b20 = 1.0 if band == "tx_20_plus" else 0.0
+    derived = np.array([1.0 if jacc > 0.0 else 0.0, b2, b5, b20, b2 * lt, b5 * lt, b20 * lt, b2 * cv_all, b5 * cv_all, b20 * cv_all], dtype=float)
+    x_vec = np.concatenate([scaled, flags, derived])
+
+    if tier == "gbdt" and "gbdt" in artifact:
+        g = artifact["gbdt"]  # type: ignore[index]
+        raw = float(g["init_logit"])  # type: ignore[index]
+        lr = float(g["learning_rate"])  # type: ignore[index]
+        for st in g["stumps"]:  # type: ignore[index]
+            raw += lr * (float(st["left_val"]) if x_vec[int(st["feature_idx"])] <= float(st["threshold"]) else float(st["right_val"]))
+        return float(expit(np.clip(raw, -30.0, 30.0)))
+
+    glm = artifact["glm"]  # type: ignore[index]
+    w = np.asarray(glm["weights"], dtype=float)  # type: ignore[index]
+    raw_logit = float(x_vec @ w + float(glm["intercept"]))  # type: ignore[index]
+    raw_prob = float(expit(np.clip(raw_logit, -30.0, 30.0)))
+    cal = artifact["platt_calibration"]  # type: ignore[index]
+    p_clip = float(np.clip(raw_prob, 1e-6, 1.0 - 1e-6))
+    cal_logit = float(cal["slope"]) * float(np.log(p_clip / (1.0 - p_clip))) + float(cal["intercept"])  # type: ignore[index]
+    return float(expit(np.clip(cal_logit, -30.0, 30.0)))

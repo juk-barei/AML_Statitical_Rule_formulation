@@ -252,7 +252,44 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertEqual(manifest["mode"], "capped")
             self.assertTrue((out_dir / "capped" / "cv_metrics.csv").exists())
             self.assertTrue((out_dir / "capped" / "rule_weights.csv").exists())
+            self.assertTrue((out_dir / "capped" / "rule_config.json").exists())
             self.assertTrue((out_dir / "capped" / "manifest.json").exists())
+
+            from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+
+            rule_cfg = json.loads((out_dir / "capped" / "rule_config.json").read_text(encoding="utf-8"))
+            p_rb = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.9, "activity_band": "tx_5_19", "log1p_tx_lifetime_days": 0.5, "jaccard_index": 0.3, "log1p_cv_delta_t_all": 1.5},
+                rule_cfg,
+            )
+            self.assertGreaterEqual(p_rb, 0.0)
+            self.assertLessEqual(p_rb, 1.0)
+
+    def test_ml_model_json_export_and_predict(self) -> None:
+        from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            out_dir = tmp_path / "ml_out"
+            run_statistical_learning(
+                snapshot_dir=snap_dir,
+                output_base_dir=out_dir,
+                mode="capped",
+                max_per_cohort=25,
+                k_folds=3,
+                verbose=False,
+            )
+            ml_path = out_dir / "capped" / "ml_model.json"
+            self.assertTrue(ml_path.exists())
+            artifact = json.loads(ml_path.read_text(encoding="utf-8"))
+            sample_feat = {"log1p_total_tx_count": 2.0, "burst_ratio_usdt": 0.8, "activity_band": "tx_5_19"}
+            p_glm = predict_wallet_from_ml_model(sample_feat, artifact, tier="glm")
+            p_gbdt = predict_wallet_from_ml_model(sample_feat, artifact, tier="gbdt")
+            self.assertGreaterEqual(p_glm, 0.0)
+            self.assertLessEqual(p_glm, 1.0)
+            self.assertGreaterEqual(p_gbdt, 0.0)
+            self.assertLessEqual(p_gbdt, 1.0)
 
 
 if __name__ == "__main__":
