@@ -1,0 +1,6 @@
+contrast,test,role,arms,n_total,statistic,df1,df2,p_value
+primary_2arm_illicit_vs_licit,welch_anova,primary,"illicit,licit",32082,890.0985690517439,1.0,31967.846070675372,6.196603688307102e-193
+primary_2arm_illicit_vs_licit,kruskal_wallis,distributional_sensitivity,"illicit,licit",32082,1375.8434582187776,1.0,,3.7301777817456254e-301
+primary_2arm_illicit_vs_licit,classic_anova,reference_only,"illicit,licit",32082,890.0985690517462,1.0,32080.0,6.068255590880941e-193
+omnibus_3arm_nested_caveat,welch_anova,primary,"illicit,suspicious,licit",68800,866.1890094880649,2.0,32087.93595107331,0.0
+omnibus_3arm_nested_caveat,kruskal_wallis,distributional_sensitivity,"illicit,suspicious,licit",68800,2895.586858039149,2.0,,0.0

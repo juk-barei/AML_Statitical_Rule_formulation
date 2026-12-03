@@ -262,10 +262,11 @@ def plot_assumption_diagnostics(
     bars = ax1.bar(x, normality_df["stddev"].fillna(0.0), color=colors, width=0.55, edgecolor="white", alpha=0.90)
     for bar, row in zip(bars, normality_df.itertuples(index=False), strict=True):
         if pd.notna(row.stddev):
+            w_str = f"W={row.shapiro_w:.3f}" if pd.notna(row.shapiro_w) else "W=N/A"
             ax1.text(
                 bar.get_x() + bar.get_width() / 2.0,
                 row.stddev + max(float(normality_df["stddev"].max()) * 0.02, 0.02),
-                f"SD={row.stddev:.3f}\nW={row.shapiro_w:.3f}",
+                f"SD={row.stddev:.3f}\n{w_str}",
                 ha="center",
                 va="bottom",
                 fontsize=7.8,

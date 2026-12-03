@@ -21,14 +21,14 @@ SAMPLER_NAMES: tuple[str, ...] = ("capped", "full", "matched")
 
 def add_sampler_args(parser: argparse.ArgumentParser) -> None:
     """Register ``--sampler`` and strategy-specific configuration flags."""
-    parser.add_argument("--sampler", choices=SAMPLER_NAMES, default="capped")
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-per-cohort", type=int, default=20_000)
-    parser.add_argument("--cohort-dir", type=Path, default=None)
-    parser.add_argument("--matching-ratio", type=float, default=1.0)
-    parser.add_argument("--n-suspicious-seeds", type=int, default=500)
-    parser.add_argument("--max-cluster-size", type=int, default=10_000)
-    parser.add_argument("--min-tx-count", type=int, default=0)
+    parser.add_argument("--sampler", choices=SAMPLER_NAMES, default="capped", help='Specify sampler.')
+    parser.add_argument("--seed", type=int, default=42, help='Random seed for reproducibility.')
+    parser.add_argument("--max-per-cohort", type=int, default=20_000, help='Maximum licit wallets per cohort in capped mode.')
+    parser.add_argument("--cohort-dir", type=Path, default=None, help='Specify cohort dir.')
+    parser.add_argument("--matching-ratio", type=float, default=1.0, help='Specify matching ratio.')
+    parser.add_argument("--n-suspicious-seeds", type=int, default=500, help='Specify n suspicious seeds.')
+    parser.add_argument("--max-cluster-size", type=int, default=10_000, help='Specify max cluster size.')
+    parser.add_argument("--min-tx-count", type=int, default=0, help='Specify min tx count.')
 
 
 def sampler_from_args(args: argparse.Namespace) -> Sampler:
