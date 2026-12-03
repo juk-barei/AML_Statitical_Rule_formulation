@@ -1,5 +1,5 @@
 # Statistical Learning — Two-Track Architecture (Phase 1 Rule-Based & Phase 2 ML) and Math Audit
-<!-- Created: 2026-12-02 | Last updated: 2026-12-02 | Edit count: 2 -->
+<!-- Created: 2026-12-02 | Last updated: 2026-12-03 | Edit count: 3 -->
 
 - **Scope:** Two-track statistical learning design (`src/scripts/statistical_learning/`) organized into `shared/` (common splitting, train-fold-only preprocessing, and evaluation), `rule_based/` (**Phase 1:** interpretable, activity-stratified rule formulation & weighted score $R(w)$ for backend/SQL deployment), and `ml/` (**Phase 2:** Tier-1 linear+interaction GLM & Tier-2 GBDT). Grounded in `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and *Elliptic2* (Bellei et al., 2024).
 - **Primary references:**
@@ -96,11 +96,10 @@ We separate **Phase 1 (Rule-Based Formulation)** from **Phase 2 (Machine Learnin
 ### 4.1 Track 1 — Phase 1: Rule-Based Formulation (`rule_based/`)
 Naive global binary rules (`S2`, `S4`, `S6`) returned `contradict` because `83.2%` of `licit` wallets are `0–1` tx dust and cadence flips sign across activity bands. A mathematically valid Phase-1 rule system requires:
 1. **Dust / Eligibility Gate:** Condition rules on `total_tx_count >= 2` (or `>= 5` for burst/cadence) and `has_usdt` so retail dust never triggers hub rules.
-2. **Activity-Stratified & Hurdle Sub-Rules ($S_i \in [0, 1]$ or $\{0, 1\}$):**
-   - `H1`: `elig_h1 AND min_passthrough_sec_usdt <= τ_1`
-   - `H2`: `elig_h2_ge5 AND tx_lifetime_days <= τ_{2,band} AND burst_ratio_usdt >= τ_{2b}` (band-conditioned)
-   - `H4`: `elig_h4 AND jaccard_index > 0` (hurdle indicator; `P(J > 0)` is 2.5× higher in `illicit`, whereas `>= 0.50` is diluted by hub degree)
-   - `H6`: `elig_h6_all` conditioned on `activity_band` (elevated CV in `tx_5_19`, depressed/robotic CV in `tx_100_plus`; Phase-2 intra-session CV `τ = 1h`).
+2. **Activity-Stratified & Hurdle Sub-Rules ($S_i \in [0, 1]$ or $\{0, 1\}$, strictly H2, H4, H6 scope):**
+   - `H2` (`rule_h2_burst`, `rule_h2_short_lifetime_ge5`): `burst_ratio_usdt >= τ_{2b}` and `elig_h2_ge5 AND log1p_tx_lifetime_days <= τ_{2,ge5}` (band-conditioned)
+   - `H4` (`rule_h4_gas_overlap`): `jaccard_index > τ_4` (hurdle indicator; `P(J > 0)` is 2.5× higher in `illicit`, whereas `>= 0.50` is diluted by hub degree)
+   - `H6` (`rule_h6_band_cv_delta_t`): finite `log1p_cv_delta_t_all` conditioned on `activity_band` (elevated CV in `tx_2_4`/`tx_5_19`, depressed/robotic CV in `tx_20_plus`; `NULL` never triggers; Phase-2 intra-session CV `τ = 1h`).
 3. **Train-Fold-Only Calibration & Threshold Selection:** Fit rule weights $w_i \in [0, 3]$ (non-negative constrained logistic regression or $F_\beta$ sweep) **inside training folds only**—never tune thresholds on the full `9.88M` frame (threshold leakage). Export $R(w) = \min(10, \sum w_i S_i(w))$ and tier cutoffs (`Low / Medium / High`) for O(1) SQL/backend execution.
 
 ### 4.2 Track 2 — Phase 2: Machine Learning (`ml/`)

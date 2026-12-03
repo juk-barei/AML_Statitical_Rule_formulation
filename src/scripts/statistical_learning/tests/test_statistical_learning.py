@@ -240,14 +240,14 @@ class TestStatisticalLearning(unittest.TestCase):
     def test_rule_based_theory_alignment_and_runner(self) -> None:
         from src.scripts.statistical_learning.rule_based import RuleBasedScorer, run_rule_based
 
-        # Verify H2 (ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus)
+        # Verify H2 (burst + ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus; NULL never fires)
         df_rules = pd.DataFrame(
             {
-                "burst_ratio_usdt": [0.8, 0.1, 0.8, 0.1],
-                "activity_band": ["tx_5_19", "tx_0_1", "tx_20_plus", "tx_20_plus"],
-                "log1p_tx_lifetime_days": [0.5, 0.5, 0.5, 3.0],
-                "jaccard_index": [0.2, 0.0, 0.2, 0.0],
-                "log1p_cv_delta_t_all": [1.5, 1.5, 0.3, 1.5],
+                "burst_ratio_usdt": [0.8, 0.1, 0.8, 0.1, 0.1],
+                "activity_band": ["tx_5_19", "tx_0_1", "tx_20_plus", "tx_20_plus", "tx_20_plus"],
+                "log1p_tx_lifetime_days": [0.5, 0.5, 0.5, 3.0, 3.0],
+                "jaccard_index": [0.2, 0.0, 0.2, 0.0, 0.0],
+                "log1p_cv_delta_t_all": [1.5, 1.5, 0.3, 1.5, float("nan")],
             }
         )
         scorer = RuleBasedScorer()
@@ -256,8 +256,9 @@ class TestStatisticalLearning(unittest.TestCase):
         self.assertEqual(S[1].tolist(), [0.0, 0.0, 0.0, 0.0])
         self.assertEqual(S[2].tolist(), [1.0, 1.0, 1.0, 1.0])
         self.assertEqual(S[3].tolist(), [0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(S[4].tolist(), [0.0, 0.0, 0.0, 0.0])
 
-        y_rules = np.array([1, 0, 1, 0])
+        y_rules = np.array([1, 0, 1, 0, 0])
         scorer.fit(df_rules, y_rules)
         probs = scorer.predict_proba(df_rules)
         self.assertGreater(probs[0], probs[1])
@@ -283,6 +284,8 @@ class TestStatisticalLearning(unittest.TestCase):
             cv_df = pd.read_csv(cv_files[0])
             self.assertTrue(any(str(f).startswith("band_tx_") for f in cv_df["fold"]))
             rw_df = pd.read_csv(rw_files[0]).set_index("rule")
+            self.assertIn("rule_h2_burst", rw_df.index)
+            self.assertNotIn("rule_h1_burst", rw_df.index)
             self.assertNotAlmostEqual(float(rw_df.loc["rule_h2_short_lifetime_ge5", "mean_weight"]), 0.0, places=6)
             self.assertNotAlmostEqual(float(rw_df.loc["rule_h6_band_cv_delta_t", "mean_weight"]), 0.0, places=6)
             rule_cfg_files = list((out_dir / "capped").glob("*_rule_config.json"))
@@ -292,12 +295,23 @@ class TestStatisticalLearning(unittest.TestCase):
             from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
 
             rule_cfg = json.loads(rule_cfg_files[0].read_text(encoding="utf-8"))
+            self.assertIn("rule_h2_burst", rule_cfg["weights"])
             p_rb = predict_wallet_from_rule_config(
                 {"burst_ratio_usdt": 0.9, "activity_band": "tx_5_19", "log1p_tx_lifetime_days": 0.5, "jaccard_index": 0.3, "log1p_cv_delta_t_all": 1.5},
                 rule_cfg,
             )
             self.assertGreaterEqual(p_rb, 0.0)
             self.assertLessEqual(p_rb, 1.0)
+            # Null CV on tx_20_plus must match finite non-triggering CV (neither fires s_h6)
+            p_null_cv = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.0, "activity_band": "tx_20_plus", "log1p_tx_lifetime_days": 3.0, "jaccard_index": 0.0, "log1p_cv_delta_t_all": None},
+                rule_cfg,
+            )
+            p_high_cv = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.0, "activity_band": "tx_20_plus", "log1p_tx_lifetime_days": 3.0, "jaccard_index": 0.0, "log1p_cv_delta_t_all": 1.5},
+                rule_cfg,
+            )
+            self.assertAlmostEqual(p_null_cv, p_high_cv, places=12)
 
     def test_ml_model_json_export_and_predict(self) -> None:
         from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
