@@ -58,7 +58,7 @@ def compute_threshold_sweeps(snapshot: TransformedSnapshot) -> pd.DataFrame:
             f"""
             SELECT 'h2_burst_ratio_usdt' AS sweep_name, {cutoff}::DOUBLE AS threshold, wallet_class,
                    COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE)::BIGINT AS n_eligible,
-                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE AND burst_ratio_usdt >= {cutoff})::BIGINT AS n_pass
+                   COUNT(*) FILTER (WHERE elig_h2_ge5 = TRUE AND tx_lifetime_days <= 7.0 AND burst_ratio_usdt >= {cutoff})::BIGINT AS n_pass
             FROM wallet_features GROUP BY wallet_class
             """
         )
@@ -364,14 +364,24 @@ def compute_h6_sessionization_metrics(
     )
 
     gap_sql = """
-        WITH raw_gaps AS (
-            SELECT
-                wf.wallet_class,
-                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+        WITH all_events AS (
+            SELECT tx.from_address AS wallet_address, wf.wallet_class, tx.block_timestamp, tx.tx_hash
             FROM clean_transactions tx
             JOIN wallet_features wf ON tx.from_address = wf.wallet_address
             WHERE tx.is_valid_for_features = TRUE
               AND wf.wallet_class IN ('illicit', 'licit')
+            UNION ALL
+            SELECT tx.to_address AS wallet_address, wf.wallet_class, tx.block_timestamp, tx.tx_hash
+            FROM clean_transactions tx
+            JOIN wallet_features wf ON tx.to_address = wf.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+              AND wf.wallet_class IN ('illicit', 'licit')
+        ),
+        raw_gaps AS (
+            SELECT
+                wallet_class,
+                epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
+            FROM all_events
         ),
         filtered_gaps AS (
             SELECT wallet_class, delta_t, log10(GREATEST(delta_t, 1.0)) AS log10_delta_t
@@ -410,34 +420,44 @@ def compute_h6_sessionization_metrics(
               AND total_tx_count >= 5
             {sample_filter}
         ),
-        ordered_tx AS (
-            SELECT
-                tx.from_address as wallet_address,
-                w.wallet_class,
-                w.cv_delta_t_all as lifetime_cv,
-                epoch(tx.block_timestamp) as ts,
-                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+        all_events AS (
+            SELECT tx.from_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
             FROM clean_transactions tx
             JOIN sample_w w ON tx.from_address = w.wallet_address
             WHERE tx.is_valid_for_features = TRUE
+            UNION ALL
+            SELECT tx.to_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
+            FROM clean_transactions tx
+            JOIN sample_w w ON tx.to_address = w.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+        ),
+        ordered_tx AS (
+            SELECT
+                wallet_address,
+                wallet_class,
+                lifetime_cv,
+                epoch(block_timestamp) as ts,
+                tx_hash,
+                epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
+            FROM all_events
         ),
         tau_runs AS (
-            SELECT 1800 AS tau_sec, '30m' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 1800 AS tau_sec, '30m' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
             UNION ALL
-            SELECT 3600 AS tau_sec, '1h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 3600 AS tau_sec, '1h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
             UNION ALL
-            SELECT 7200 AS tau_sec, '2h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 7200 AS tau_sec, '2h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
             UNION ALL
-            SELECT 14400 AS tau_sec, '4h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 14400 AS tau_sec, '4h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
             UNION ALL
-            SELECT 28800 AS tau_sec, '8h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 28800 AS tau_sec, '8h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
             UNION ALL
-            SELECT 86400 AS tau_sec, '24h' AS tau_label, wallet_address, wallet_class, ts, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
+            SELECT 86400 AS tau_sec, '24h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
         ),
         sessions AS (
             SELECT
                 tau_sec, tau_label, wallet_address, wallet_class, delta_t,
-                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts, delta_t DESC) AS session_id
+                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
             FROM tau_runs
         ),
         session_stats AS (
@@ -474,21 +494,31 @@ def compute_h6_sessionization_metrics(
               AND cv_delta_t_all IS NOT NULL
             {scatter_filter}
         ),
-        ordered_tx AS (
-            SELECT
-                tx.from_address as wallet_address,
-                w.wallet_class,
-                w.cv_delta_t_all as lifetime_cv,
-                epoch(tx.block_timestamp) as ts,
-                epoch(tx.block_timestamp) - epoch(LAG(tx.block_timestamp) OVER (PARTITION BY tx.from_address ORDER BY tx.block_timestamp)) AS delta_t
+        all_events AS (
+            SELECT tx.from_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
             FROM clean_transactions tx
             JOIN sample_w w ON tx.from_address = w.wallet_address
             WHERE tx.is_valid_for_features = TRUE
+            UNION ALL
+            SELECT tx.to_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
+            FROM clean_transactions tx
+            JOIN sample_w w ON tx.to_address = w.wallet_address
+            WHERE tx.is_valid_for_features = TRUE
+        ),
+        ordered_tx AS (
+            SELECT
+                wallet_address,
+                wallet_class,
+                lifetime_cv,
+                epoch(block_timestamp) as ts,
+                tx_hash,
+                epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
+            FROM all_events
         ),
         sessions AS (
             SELECT
                 wallet_address, wallet_class, lifetime_cv, delta_t,
-                SUM(CASE WHEN delta_t > 3600 THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts) AS session_id
+                SUM(CASE WHEN delta_t > 3600 THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
             FROM ordered_tx
             WHERE delta_t IS NOT NULL
         ),

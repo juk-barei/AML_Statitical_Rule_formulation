@@ -33,7 +33,7 @@ def plot_rule_threshold_sweeps(
     sweeps = compute_threshold_sweeps(snapshot)
     panels = (
         ("h2_lifetime_days", "A. [S2] Lifetime Cutoff (days, with burst >= 0.75)", RULE_THRESHOLDS["h2_lifetime_days"], "Max lifetime (days)"),
-        ("h2_burst_ratio_usdt", "B. [S2] USDT 1h Burst Cutoff (N >= 5 USDT)", RULE_THRESHOLDS["h2_burst_ratio_usdt"], "Min burst ratio"),
+        ("h2_burst_ratio_usdt", "B. [S2] USDT 1h Burst Cutoff (with lifetime <= 7d)", RULE_THRESHOLDS["h2_burst_ratio_usdt"], "Min burst ratio"),
         ("h4_jaccard_index", "C. [S4] Jaccard Overlap Cutoff (elig_h4)", RULE_THRESHOLDS["h4_jaccard_index"], "Min Jaccard index"),
         ("h6_cv_delta_t_all", "D. [S6] Inter-Arrival CV Cutoff (all tx)", RULE_THRESHOLDS["h6_cv_delta_t"], "Max CV(delta t)"),
     )

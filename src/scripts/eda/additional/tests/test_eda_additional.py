@@ -16,6 +16,7 @@ from src.scripts.eda.additional.metrics import (
     compute_h2_simpson_paradox_metrics,
     compute_h3_rolling_window_metrics,
     compute_h6_sessionization_metrics,
+    compute_threshold_sweeps,
     compute_unified_phase1_nflow,
 )
 
@@ -199,6 +200,13 @@ class TestEdaAdditional(unittest.TestCase):
             gap_df, sens_df, cv_scatter_df = compute_h6_sessionization_metrics(snapshot)
             self.assertGreater(len(gap_df), 0)
             self.assertGreater(len(sens_df), 0)
+            self.assertGreater(len(cv_scatter_df), 0)
+
+            sweeps_df = compute_threshold_sweeps(snapshot)
+            s2_lt7 = sweeps_df[(sweeps_df["sweep_name"] == "h2_lifetime_days") & (sweeps_df["threshold"] == 7.0)].set_index("wallet_class")["pass_rate"]
+            s2_b75 = sweeps_df[(sweeps_df["sweep_name"] == "h2_burst_ratio_usdt") & (sweeps_df["threshold"] == 0.75)].set_index("wallet_class")["pass_rate"]
+            for cohort in s2_lt7.index:
+                self.assertAlmostEqual(float(s2_lt7.loc[cohort]), float(s2_b75.loc[cohort]), places=12)
 
             deg_df, motif_df, time_df = compute_h3_rolling_window_metrics(snapshot)
             self.assertGreater(len(deg_df), 0)
