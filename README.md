@@ -68,7 +68,13 @@ Run everything from the repo root (`data_analysis`).
 
    # 1.3. Parallel ML CV + benchmark recording options (see src/scripts/benchmark/README.md):
    python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
+
+   # 1.4. Overwrite prior user artifacts & mark matching CSV rows as overwritten:
+   python main.py --mode capped --overwrite
    ```
+
+   - **Overwrite vs. Append (default):** By default (without `--overwrite`), non-appendable artifacts (PNG, PDF, JSON, MD) are written as new timestamped files alongside old ones, and appendable CSVs append new rows (`overwritten=False`). With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts for your user are deleted before writing the new timestamped file, and matching prior rows in appendable CSVs are marked `overwritten=True`.
+   - **Check module options:** Run `python main.py --help` (or `python -m <module> --help`) to see all available flags before running a script.
 
 ## DEP, WA, or reviewer setup.
 - **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).

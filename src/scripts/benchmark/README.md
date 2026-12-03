@@ -30,7 +30,10 @@ Run from `dev/data_analysis/`:
 # 3. Resume an interrupted run:
 .venv/bin/python3 -m src.scripts.benchmark.main --resume outputs/benchmark/records/benchmark_records_<ts>.json
 
-# 4. Compare multiple saved runs (e.g. capped vs full, or n_jobs=1 vs n_jobs=max, or different OS/devices):
+# 4. Compare saved runs (defaults to latest capped vs latest full if no files are passed):
+.venv/bin/python3 -m src.scripts.benchmark.main --compare
+
+# Or pass specific record files (e.g. capped vs capped, full vs full, or different OS/devices):
 .venv/bin/python3 -m src.scripts.benchmark.main --compare \
   outputs/benchmark/records/benchmark_records_<ts1>.json \
   outputs/benchmark/records/benchmark_records_<ts2>.json
@@ -40,6 +43,7 @@ Run from `dev/data_analysis/`:
 
 * `--n-jobs {1, N, max}` (default `1`): CPU worker count for parallelizable stages (`stl:ml` CV folds). Rejects `<= 0` or `> os.cpu_count()`. When `max` is used, reserves 2 cores (minimum 1) by default to prevent UI/laptop freezes.
 * `--no-cpu-margin`: Disables the 2-core safety margin when `--n-jobs max` is set.
+* `--compare [FILE ...]`: Compares benchmark record JSON files (defaults to the most recent `capped` and `full` record files in `outputs/benchmark/records/` if no files are passed).
 * `--stl-mode {ml, rule_based, both}` (default `ml`): Selects which Statistical Learning sub-stages to run (`rule_based` raises `NotImplementedError` until `rule_based/main.py` is implemented).
 
 ## Future Roadmap: GPU Acceleration & Comparison

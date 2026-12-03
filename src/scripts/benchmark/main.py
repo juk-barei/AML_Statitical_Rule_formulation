@@ -177,9 +177,26 @@ def run_benchmark(
             flush=True,
         )
 
-    if compare_paths:
+    if compare_paths is not None:
+        resolved_paths = list(compare_paths)
+        if not resolved_paths:
+            records_dir = out_dir / "records"
+            latest_by_mode: dict[str, Path] = {}
+            for p in sorted(records_dir.glob("*benchmark_records_*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+                recs = load_records(p)
+                for rec in recs.values():
+                    m = rec.get("mode")
+                    if m in ("capped", "full") and m not in latest_by_mode:
+                        latest_by_mode[m] = p
+                if "capped" in latest_by_mode and "full" in latest_by_mode:
+                    break
+            resolved_paths = list(dict.fromkeys(latest_by_mode.values()))
+            if len(latest_by_mode) < 2:
+                missing = [m for m in ("capped", "full") if m not in latest_by_mode]
+                raise ValueError(f"Auto-compare requires latest capped and full record files in {records_dir}; missing: {missing}")
+
         records: dict[str, dict[str, Any]] = {}
-        for p in compare_paths:
+        for p in resolved_paths:
             records.update(load_records(p))
         report_paths = generate_reports(
             out_dir, records, run_id=f"compare_{run_id}", snapshot_dir=snapshot_dir, env_meta=env_meta
@@ -256,7 +273,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42, help="Random seed for sampling and CV splits (default: 42).")
     parser.add_argument("--n-boot", type=int, default=1_000, help="Bootstrap iterations for hypothesis testing (default: 1000).")
     parser.add_argument("--resume", type=Path, default=None, help="Existing records JSON to resume.")
-    parser.add_argument("--compare", nargs="+", type=Path, default=None, help="Compare multiple records JSON files.")
+    parser.add_argument("--compare", nargs="*", type=Path, default=None, help="Compare records JSON files (defaults to latest capped vs latest full if no files are passed).")
     parser.add_argument("--overwrite", action="store_true", help="Re-run even if already recorded.")
     parser.add_argument("--report-only", action="store_true", help="Regenerate tables/plots from --resume records.")
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose benchmark progress output.")
