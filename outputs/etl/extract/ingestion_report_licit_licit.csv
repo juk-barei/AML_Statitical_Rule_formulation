@@ -1,2 +1,0 @@
-table_name,source_rows,ingested_rows,local_rows,delta_rows,coverage_percent,status,failed_shards,elapsed_seconds,rows_per_second
-transactions,11326298,11326298,11326298,0,100.0,complete,0,79319.778676,142.7928593480434

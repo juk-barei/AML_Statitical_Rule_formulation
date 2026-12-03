@@ -242,11 +242,19 @@ def write_cohort_nflow(
         },
     ]
 
+    from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    counts_path = output_dir / "cohort_counts.csv"
-    nflow_path = output_dir / "cohort_nflow.csv"
-    pd.DataFrame(count_records).to_csv(counts_path, index=False)
-    pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
+    counts_path = get_tabular_output_path(output_dir, "cohort_counts")
+    nflow_path = get_tabular_output_path(output_dir, "cohort_nflow")
+    if count_records:
+        append_csv_rows(counts_path, count_records)
+    else:
+        pd.DataFrame(count_records).to_csv(counts_path, index=False)
+    if nflow_records:
+        append_csv_rows(nflow_path, nflow_records)
+    else:
+        pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
     return counts_path, nflow_path
 
 
