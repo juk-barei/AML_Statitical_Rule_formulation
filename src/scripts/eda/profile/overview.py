@@ -26,6 +26,8 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path, with_user_metadata
+
 from src.scripts.eda.profile.io import (
     ProfileBundle,
     load_profile_bundle,
@@ -354,7 +356,8 @@ def run_side_by_side_overview(
                 print(f"[eda.profile:overview] skipped {out_filename} ({reason})")
             continue
 
-        out_path = overview_dir / out_filename
+        out_stem = f"{plot_stem}_side_by_side"
+        out_path = get_artifact_output_path(overview_dir, out_stem, "png")
         fig, _, combined_summary = plot_side_by_side_overview(
             plot_stem,
             raw_bundle,
@@ -370,23 +373,25 @@ def run_side_by_side_overview(
                 "group": group,
                 "source_plot": filename,
                 "figure": out_path.name,
-                "table": out_path.with_suffix(".csv").name,
+                "table": get_tabular_output_path(overview_dir, out_stem).name,
                 "summary_rows": int(len(combined_summary)),
             }
         )
 
-    manifest = {
-        "stage": "compare_overview",
-        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "raw_source_dir": str(raw_bundle.source_dir),
-        "transformed_source_dir": str(transformed_bundle.source_dir),
-        "raw_snapshot_at": raw_snap,
-        "transformed_snapshot_at": transformed_snap,
-        "is_partial": raw_bundle.metadata.is_partial or transformed_bundle.metadata.is_partial,
-        "generated": generated,
-        "skipped": skipped,
-    }
-    manifest_path = overview_dir / "manifest.json"
+    manifest = with_user_metadata(
+        {
+            "stage": "compare_overview",
+            "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "raw_source_dir": str(raw_bundle.source_dir),
+            "transformed_source_dir": str(transformed_bundle.source_dir),
+            "raw_snapshot_at": raw_snap,
+            "transformed_snapshot_at": transformed_snap,
+            "is_partial": raw_bundle.metadata.is_partial or transformed_bundle.metadata.is_partial,
+            "generated": generated,
+            "skipped": skipped,
+        }
+    )
+    manifest_path = get_artifact_output_path(overview_dir, "manifest", "json")
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if verbose:
         print(

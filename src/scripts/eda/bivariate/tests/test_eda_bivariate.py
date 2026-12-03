@@ -134,7 +134,8 @@ class TestEdaBivariate(unittest.TestCase):
                 for item in result["generated"]:
                     self.assertTrue((out_base / "bivariate" / run_mode / item["figure"]).exists())
                     self.assertTrue((out_base / "bivariate" / run_mode / item["table"]).exists())
-                self.assertTrue((out_base / "bivariate" / run_mode / "manifest.json").exists())
+                self.assertTrue(Path(result["manifest_path"]).exists())
+                self.assertIn("_manifest.json", Path(result["manifest_path"]).name)
 
 
 if __name__ == "__main__":

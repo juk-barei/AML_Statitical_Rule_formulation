@@ -20,6 +20,8 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path, with_user_metadata
+
 from src.scripts.eda.profile.io import (
     VALID_EDA_STAGES,
     ProfileBundle,
@@ -107,7 +109,8 @@ def run_stage_plots(
     if stage == "compare":
         raw_bundle = load_profile_bundle("raw", profile_base_dir=profile_base_dir)
         tr_bundle = load_profile_bundle("transformed", profile_base_dir=profile_base_dir)
-        out_path = out_dir / "12_raw_vs_transformed_shift.png"
+        stem = "12_raw_vs_transformed_shift"
+        out_path = get_artifact_output_path(out_dir, stem, "png")
         fig, _, summary = plot_raw_vs_transformed_shift(
             raw_bundle,
             tr_bundle,
@@ -120,7 +123,7 @@ def run_stage_plots(
             {
                 "group": "compare",
                 "figure": out_path.name,
-                "table": out_path.with_suffix(".csv").name,
+                "table": get_tabular_output_path(out_dir, stem).name,
                 "summary_rows": int(len(summary)),
             }
         )
@@ -146,14 +149,15 @@ def run_stage_plots(
                 if verbose:
                     print(f"[eda.profile:{stage}] skipped {filename} (missing required CSVs)")
                 continue
-            out_path = out_dir / filename
+            stem = Path(filename).stem
+            out_path = get_artifact_output_path(out_dir, stem, "png")
             fig, _, summary = fn(bundle, out_path=out_path, verbose=verbose)
             plt.close(fig)
             generated.append(
                 {
                     "group": group,
                     "figure": out_path.name,
-                    "table": out_path.with_suffix(".csv").name,
+                    "table": get_tabular_output_path(out_dir, stem).name,
                     "summary_rows": int(len(summary)),
                 }
             )
@@ -170,7 +174,8 @@ def run_stage_plots(
             "skipped": skipped,
         }
 
-    manifest_path = out_dir / "manifest.json"
+    manifest = with_user_metadata(manifest)
+    manifest_path = get_artifact_output_path(out_dir, "manifest", "json")
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if verbose:
         print(
