@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-12-03_19-01-40",
+  "timestamp": "2026-12-03_21-25-11",
   "username": "layhok14",
   "hypothesis": "h4",
   "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
-  "generated_at_utc": "2026-12-03T12:01:40Z",
+  "generated_at_utc": "2026-12-03T14:25:11Z",
   "artifacts": [
     {
       "file": "layhok14_seed_dependence.csv",
@@ -22,7 +22,7 @@
       "step": 7
     },
     {
-      "file": "2026-12-03_19-01-39_layhok14_h4_hurdle_and_pass_contrast.png",
+      "file": "2026-12-03_21-25-11_layhok14_h4_hurdle_and_pass_contrast.png",
       "step": 7
     },
     {
@@ -30,7 +30,7 @@
       "step": 7
     },
     {
-      "file": "2026-12-03_19-01-40_layhok14_verdict.md",
+      "file": "2026-12-03_21-25-11_layhok14_verdict.md",
       "step": 8
     }
   ],

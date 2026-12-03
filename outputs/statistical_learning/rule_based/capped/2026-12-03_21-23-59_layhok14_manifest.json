@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-03_21-23-59",
+  "username": "layhok14",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "mode": "capped",
+  "k_folds": 5,
+  "l2_reg": 1.0,
+  "oof_metrics": {
+    "pr_auc": 0.06721285032107857,
+    "roc_auc": 0.7049210371929179,
+    "recall_at_1pct_fpr": 0.3826117564237944,
+    "recall_at_5pct_fpr": 0.4227384723688842,
+    "brier": 0.003233062951039043,
+    "ece": 0.0006002243377931829
+  }
+}
