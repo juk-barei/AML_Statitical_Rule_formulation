@@ -34,9 +34,11 @@ from src.scripts.hypothesis_testing.shared import (
     seed_cluster_bootstrap_diff,
     two_proportion_contrast,
     welch_oneway_anova,
+    write_ht_csv,
     write_ht_manifest,
 )
 from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
 H2_REQUEST = SampleRequest(
@@ -93,7 +95,7 @@ def run_h2_pipeline(
     # Step 4a: Seed-cluster dependence audit on suspicious
     dep = audit_seed_cluster_dependence(snapshot, "log1p_tx_lifetime_days")
     dep_df = pd.DataFrame([dep])
-    dep_df.to_csv(out_dir / "seed_dependence.csv", index=False)
+    dep_csv = write_ht_csv(out_dir, "seed_dependence", dep_df)
 
     sample = sampler.draw(snapshot, H2_REQUEST)
     frame = sample.wallets
@@ -106,13 +108,14 @@ def run_h2_pipeline(
         response_name="log1p_tx_lifetime_days",
         seed=seed,
     )
+    assumptions_png = get_artifact_output_path(out_dir, "assumptions_log1p_tx_lifetime_days", "png")
     fig, _, _ = plot_assumption_diagnostics(
         groups_3arm,
         response_name="log1p_tx_lifetime_days",
         snapshot=snapshot,
         normality_df=norm_df,
         variance_df=var_df,
-        out_path=out_dir / "assumptions_log1p_tx_lifetime_days.png",
+        out_path=assumptions_png,
         seed=seed,
         sampler_label=sampler.name,
         verbose=verbose,
@@ -128,7 +131,7 @@ def run_h2_pipeline(
         {"contrast": "omnibus_3arm_nested_caveat", **kruskal_wallis_test(groups_3arm)},
     ]
     omnibus_df = pd.DataFrame(omnibus_rows)
-    omnibus_df.to_csv(out_dir / "omnibus.csv", index=False)
+    omnibus_csv = write_ht_csv(out_dir, "omnibus", omnibus_df)
 
     susp_frame = frame[frame["wallet_class"] == "suspicious"][["primary_seed_address", "log1p_tx_lifetime_days"]]
     boot_susp = seed_cluster_bootstrap_diff(
@@ -143,7 +146,7 @@ def run_h2_pipeline(
     gh_df = games_howell_posthoc(groups_3arm)
     dunn_df = dunn_posthoc(groups_3arm)
     posthoc_df = pd.concat([gh_df, dunn_df], ignore_index=True)
-    posthoc_df.to_csv(out_dir / "posthoc.csv", index=False)
+    posthoc_csv = write_ht_csv(out_dir, "posthoc", posthoc_df)
 
     # Step 7: Effect sizes (eta^2, omega^2, Cliff's delta, Cohen's d, seed-cluster bootstrap)
     eff_2 = eta_and_omega_squared(groups_2arm)
@@ -186,7 +189,7 @@ def run_h2_pipeline(
             },
         ]
     )
-    effects_df.to_csv(out_dir / "effects.csv", index=False)
+    effects_csv = write_ht_csv(out_dir, "effects", effects_df)
 
     # Full-frame binary pass-rate contrasts (ge5 AND any_usdt floor sensitivity)
     prop_rows = [
@@ -206,7 +209,7 @@ def run_h2_pipeline(
         ),
     ]
     prop_df = pd.DataFrame(prop_rows)
-    prop_df.to_csv(out_dir / "proportions.csv", index=False)
+    prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
     # Activity-band stratified sensitivity (illicit vs licit within matched tx-count strata)
     band_rows: list[dict[str, Any]] = []
@@ -235,7 +238,7 @@ def run_h2_pipeline(
                 }
             )
     band_df = pd.DataFrame(band_rows)
-    band_df.to_csv(out_dir / "activity_stratified.csv", index=False)
+    band_csv = write_ht_csv(out_dir, "activity_stratified", band_df)
 
     # Step 8: Rule-level verdict report
     w2 = omnibus_rows[0]
@@ -287,18 +290,19 @@ def run_h2_pipeline(
 - **Seed-cluster dependence (`suspicious`):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); seed-cluster bootstrap `illicit − suspicious = {boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{cluster_note}
 - **Rule Verdict:** **`{verdict}`** — {verdict_reason}
 """
-    (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
+    verdict_path = get_artifact_output_path(out_dir, "verdict", "md")
+    verdict_path.write_text(verdict_md, encoding="utf-8")
 
     artifacts = [
-        {"file": "assumptions_log1p_tx_lifetime_days.png", "step": 4},
-        {"file": "assumptions_log1p_tx_lifetime_days.csv", "step": 4},
-        {"file": "seed_dependence.csv", "step": 4},
-        {"file": "omnibus.csv", "step": 5},
-        {"file": "posthoc.csv", "step": 6},
-        {"file": "effects.csv", "step": 7},
-        {"file": "proportions.csv", "step": 7},
-        {"file": "activity_stratified.csv", "step": 7},
-        {"file": "verdict.md", "step": 8},
+        {"file": assumptions_png.name, "step": 4},
+        {"file": get_tabular_output_path(out_dir, "assumptions_log1p_tx_lifetime_days").name, "step": 4},
+        {"file": dep_csv.name, "step": 4},
+        {"file": omnibus_csv.name, "step": 5},
+        {"file": posthoc_csv.name, "step": 6},
+        {"file": effects_csv.name, "step": 7},
+        {"file": prop_csv.name, "step": 7},
+        {"file": band_csv.name, "step": 7},
+        {"file": verdict_path.name, "step": 8},
     ]
     manifest_path = write_ht_manifest(
         "h2",

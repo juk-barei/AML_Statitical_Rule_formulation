@@ -9,9 +9,16 @@ from pathlib import Path
 from typing import Any
 
 from scipy import stats
+import pandas as pd
 
 from src.scripts.config import HYPOTHESIS_TESTING_OUTPUT_DIR
 from src.scripts.eda.bivariate.metrics import wilson_ci
+from src.scripts.output_utils import (
+    append_csv_rows,
+    get_artifact_output_path,
+    get_tabular_output_path,
+    with_user_metadata,
+)
 
 
 def two_proportion_contrast(
@@ -90,6 +97,17 @@ def resolve_ht_output_dir(
     return root if root.name == hypothesis else root / hypothesis
 
 
+def write_ht_csv(output_dir: Path, name: str, df: pd.DataFrame) -> Path:
+    """Write or append a DataFrame to ``<output_dir>/<username>_<name>.csv``."""
+    csv_path = get_tabular_output_path(Path(output_dir), name)
+    if not df.empty:
+        append_csv_rows(csv_path, df.to_dict(orient="records"))
+    else:
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(csv_path, index=False)
+    return csv_path
+
+
 def write_ht_manifest(
     hypothesis: str,
     output_dir: Path,
@@ -101,14 +119,16 @@ def write_ht_manifest(
     """Write standardized ``manifest.json`` for a hypothesis testing run."""
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
-    payload: dict[str, Any] = {
-        "hypothesis": hypothesis,
-        "snapshot_id": snapshot_id,
-        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "artifacts": [dict(a) for a in artifacts],
-    }
+    payload: dict[str, Any] = with_user_metadata(
+        {
+            "hypothesis": hypothesis,
+            "snapshot_id": snapshot_id,
+            "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "artifacts": [dict(a) for a in artifacts],
+        }
+    )
     if extra:
         payload.update(dict(extra))
-    path = target / "manifest.json"
+    path = get_artifact_output_path(target, "manifest", "json")
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return path

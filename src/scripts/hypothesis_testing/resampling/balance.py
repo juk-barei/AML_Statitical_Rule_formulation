@@ -234,6 +234,19 @@ def write_love_plot(balance_df: pd.DataFrame, out_path: Path) -> Path:
     return out_path
 
 
+def _resolve_tabular_csv(directory: Path, stem: str) -> Path | None:
+    from src.scripts.output_utils import get_tabular_output_path
+
+    user_path = get_tabular_output_path(directory, stem)
+    if user_path.exists():
+        return user_path
+    matches = sorted(directory.glob(f"*_{stem}.csv"))
+    if matches:
+        return matches[-1]
+    legacy = directory / f"{stem}.csv"
+    return legacy if legacy.exists() else None
+
+
 def build_before_after_contrast(ht_root: Path) -> pd.DataFrame:
     """Thin join of ``before_resampling`` vs. ``after_resampling`` ``effects*.csv``."""
     rows: list[dict[str, Any]] = []
@@ -241,10 +254,16 @@ def build_before_after_contrast(ht_root: Path) -> pd.DataFrame:
         bef_dir = ht_root / "before_resampling" / hyp
         aft_dir = ht_root / "after_resampling" / hyp
         for fname in ("effects.csv", "effects_conditional_positive.csv"):
-            bp, ap = bef_dir / fname, aft_dir / fname
-            if not (bp.exists() and ap.exists()):
+            stem = Path(fname).stem
+            bp = _resolve_tabular_csv(bef_dir, stem)
+            ap = _resolve_tabular_csv(aft_dir, stem)
+            if bp is None or ap is None:
                 continue
             dfb, dfa = pd.read_csv(bp), pd.read_csv(ap)
+            if "overwritten" in dfb.columns:
+                dfb = dfb[dfb["overwritten"].astype(str).str.lower() != "true"]
+            if "overwritten" in dfa.columns:
+                dfa = dfa[dfa["overwritten"].astype(str).str.lower() != "true"]
             key_col = "metric" if "metric" in dfb.columns else dfb.columns[0]
             merged = dfb.merge(dfa, on=key_col, suffixes=("_before", "_after"))
             for _, r in merged.iterrows():
@@ -273,17 +292,18 @@ def write_balance_diagnostics(
     min_tx_count: int = 0,
 ) -> dict[str, Path]:
     """Generate ``balance.csv``, ``balance_love.png``, and ``before_after_contrast.csv``."""
+    from src.scripts.hypothesis_testing.shared.proportions import write_ht_csv
+    from src.scripts.output_utils import get_artifact_output_path
+
     out_dir.mkdir(parents=True, exist_ok=True)
     bal_df = _query_balance_stats(snapshot, matched_parquet, seed=seed, min_tx_count=min_tx_count)
-    bal_path = out_dir / BALANCE_CSV
-    bal_df.to_csv(bal_path, index=False)
+    bal_path = write_ht_csv(out_dir, "balance", bal_df)
 
-    love_path = write_love_plot(bal_df, out_dir / LOVE_PLOT_PNG)
+    love_path = write_love_plot(bal_df, get_artifact_output_path(out_dir, "balance_love", "png"))
 
     root = ht_root or out_dir.parent.parent
     contrast_df = build_before_after_contrast(root)
-    contrast_path = out_dir / BEFORE_AFTER_CSV
-    contrast_df.to_csv(contrast_path, index=False)
+    contrast_path = write_ht_csv(out_dir, "before_after_contrast", contrast_df)
 
     return {
         "balance": bal_path,
