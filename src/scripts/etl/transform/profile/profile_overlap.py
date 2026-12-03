@@ -9,7 +9,7 @@ import pandas as pd
 from sqlalchemy import MetaData, Table, distinct, func, select, tablesample
 
 from src.scripts.config import PROFILING_OUTPUT_DIR
-from src.scripts.etl.extract.main import (
+from src.scripts.etl.db import (
     create_database_engine,
     get_illicit_online_db_link,
     get_licit_online_db_link,
@@ -17,7 +17,7 @@ from src.scripts.etl.extract.main import (
     validate_schema_name,
 )
 
-OUTPUT_DIR = PROFILING_OUTPUT_DIR
+OUTPUT_DIR = PROFILING_OUTPUT_DIR / "raw"
 def table_obj(engine, schema: str, name: str) -> Table:
     return Table(name, MetaData(), schema=schema, autoload_with=engine)
 
@@ -111,9 +111,9 @@ def row(label: str, left: int, right: int, overlap: int, method: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", default="public")
-    parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
-    parser.add_argument("--suspicious-sample", type=int, default=5000)
+    parser.add_argument("--schema", default="public", help='Specify schema.')
+    parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--suspicious-sample", type=int, default=5000, help='Specify suspicious sample.')
     args = parser.parse_args()
     load_environment()
     schema = validate_schema_name(args.schema)

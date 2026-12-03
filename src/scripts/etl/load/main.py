@@ -38,7 +38,7 @@ from sqlalchemy import Engine, MetaData, Table, case, func, inspect, select
 from sqlalchemy.sql.sqltypes import DateTime, Numeric
 
 from src.scripts.config import ROOT
-from src.scripts.etl.extract.main import (
+from src.scripts.etl.db import (
     get_local_engine,
     load_environment,
     safe_error_message,
@@ -167,7 +167,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default="",
         help=(
             "Snapshot directory. Default: "
-            "outputs/etl/export/phase<phase>_<stage>_<schema>_<UTC>.\n"
+            "outputs/etl/load/phase<phase>_<stage>_<schema>_<UTC>.\n"
             "An external/mounted path is allowed; it is recorded in the manifest."
         ),
     )
@@ -480,9 +480,15 @@ def load_coverage(
 def completeness(
     coverage: Coverage | None,
     local_rows: int,
+    *,
+    stage: str = "raw",
 ) -> tuple[str, float]:
     """Return (status, coverage percent) for one table."""
     if coverage is None or coverage.shard_count == 0:
+        # Transformed schemas are materialized locally by SQL rather than sharded
+        # ingestion runs, so absence of _etl_runs/_etl_progress is expected.
+        if stage == "transformed" and coverage is None:
+            return "complete", 100.0
         return "unknown", 0.0
     percent = (
         100.0
@@ -504,7 +510,7 @@ def default_out_dir(phase: int, stage: str, schema: str, stamp: str) -> Path:
         ROOT
         / "outputs"
         / "etl"
-        / "export"
+        / "load"
         / snapshot_name(phase, stage, schema, stamp)
     )
 
@@ -540,7 +546,7 @@ def build_plan(engine: Engine, args: argparse.Namespace) -> ExportPlan:
         )
         local_rows = table_row_count(engine, schema, table)
         coverage = coverage_by_table.get(table)
-        status, percent = completeness(coverage, local_rows)
+        status, percent = completeness(coverage, local_rows, stage=stage)
         plans.append(
             TablePlan(
                 table=table,

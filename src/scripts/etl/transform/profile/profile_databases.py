@@ -9,7 +9,7 @@ import pandas as pd
 from sqlalchemy import MetaData, Table, distinct, func, select
 
 from src.scripts.config import PROFILING_OUTPUT_DIR
-from src.scripts.etl.extract.main import (
+from src.scripts.etl.db import (
     create_database_engine,
     get_illicit_online_db_link,
     get_licit_online_db_link,
@@ -17,7 +17,7 @@ from src.scripts.etl.extract.main import (
     validate_schema_name,
 )
 
-OUTPUT_DIR = PROFILING_OUTPUT_DIR
+OUTPUT_DIR = PROFILING_OUTPUT_DIR / "raw"
 KEY_COLUMNS = {
     "accounts": ("address",),
     "transactions": ("token_symbol", "from_address", "to_address"),
@@ -98,9 +98,9 @@ def profile_table(engine, schema: str, table: str) -> tuple[dict, list[dict]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sources", default="illicit,licit")
-    parser.add_argument("--schema", default="public")
-    parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
+    parser.add_argument("--sources", default="illicit,licit", help='Specify sources.')
+    parser.add_argument("--schema", default="public", help='Specify schema.')
+    parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
     args = parser.parse_args()
     load_environment()
     schema = validate_schema_name(args.schema)

@@ -4,7 +4,7 @@ Every query runs as ``EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)``; the script
 writes one row per run to ``query_benchmarks.csv`` and the raw plan to
 ``query_plans/<query>.json``. Query results are never exported.
 
-    python -m src.scripts.etl.profile.benchmark_queries --schema licit \
+    python -m src.scripts.etl.transform.profile.benchmark_queries --schema licit \
       --queries accounts_count --limit 1000
 """
 from __future__ import annotations
@@ -20,8 +20,8 @@ from typing import Any
 from sqlalchemy import Connection, bindparam, text
 
 from src.scripts.config import PROFILING_OUTPUT_DIR
-from src.scripts.etl.extract.main import get_local_engine, validate_schema_name
-from src.scripts.etl.transform.profile.schema import utc_snapshot_id
+from src.scripts.etl.db import get_local_engine, validate_schema_name
+from src.scripts.etl.transform.profile.schema import VALID_STAGES, stage_output_dir, utc_snapshot_id
 
 
 @dataclass(frozen=True)
@@ -409,13 +409,14 @@ def write_benchmarks(rows: list[dict[str, Any]], output_dir: Path) -> Path:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", required=True)
-    parser.add_argument("--queries", default="all")
-    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR))
-    parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--snapshot-id", default="")
+    parser.add_argument("--schema", required=True, help='Specify schema.')
+    parser.add_argument("--queries", default="all", help='Specify queries.')
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--repeat", type=int, default=1, help='Specify repeat.')
+    parser.add_argument("--limit", type=int, default=None, help='Maximum number of rows or items to process.')
+    parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
+    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
@@ -435,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("at least one schema is required")
     queries = select_queries(args.queries)
     snapshot_id = args.snapshot_id or utc_snapshot_id()
-    output_dir = Path(args.output_dir)
+    output_dir = stage_output_dir(Path(args.output_dir), args.stage)
 
     if args.dry_run:
         for schema in schemas:

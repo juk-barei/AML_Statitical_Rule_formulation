@@ -1,4 +1,5 @@
 # ETL — extract, transform, load
+<!-- Last updated: 2026-11-27 | Edit count: 2 -->
 
 The data pipeline lives in `src/scripts/etl/`. It has exactly three stages — `extract/`, `transform/`, `load/` — matching the name. Profiling is not a fourth stage; it is a read-only first step inside `transform/`. Every file is written under the matching `outputs/etl/` stage folder.
 
@@ -8,13 +9,13 @@ Data authority, cohort rules, and inference rules are in [`AGENTS.md`](../../../
 | --- | --- | --- |
 | Extract | `extract/main.py` — online PostgreSQL or a frozen Parquet snapshot → local PostgreSQL mirror. **Only writer of the mirror.** `extract/parquet_source.py` is the Parquet adapter behind `--source parquet`; `extract/ingest_licit.py` resumes and verifies the licit load. | Mirror database; `outputs/etl/extract/` reports |
 | Transform | `transform/` — SQL for cleaning, cohort priority, eligibility, and features. `transform/profile/` is the read-only first step. See [`transform/README.md`](transform/README.md). | `outputs/etl/transform/` |
-| Load | `load/load.py` — frozen snapshot exporter: schema/table selection, Parquet or CSV, manifest, hashes. | `outputs/etl/load/<snapshot>/` |
+| Load | `load/main.py` — frozen snapshot exporter: schema/table selection, Parquet or CSV, manifest, hashes. | `outputs/etl/load/<snapshot>/` |
 
 **Tests live with their stage.** `extract/tests/`, `transform/profile/tests/`, and `load/tests/` hold the assert-based checks for that stage. There is no top-level `etl/tests/`, and no test writes into `outputs/etl/tests/`.
 
-> The stage move is in progress: files are in the new directories, but imports and output constants still point at the old paths. The layout and commands in this README are the target contract. The export stage still uses `load/load.py`; it becomes `load/main.py` when the move completes.
+> Stage migration note: The ETL stages are organized into `extract/`, `transform/`, and `load/`. The export stage entry point is `load/main.py` (accessible via `python -m src.scripts.etl.load.main` or `uv run load`). Helper modules keep their own names.
 
-Notebooks are **read-only** against the mirror: no `INSERT`, `UPDATE`, `DELETE`, or DDL. A cleaned or aggregated table that must persist is written by `extract/main.py`, `load/load.py`, or a dedicated writer script under `src/scripts/etl/` — never created by hand in a notebook.
+Notebooks are **read-only** against the mirror: no `INSERT`, `UPDATE`, `DELETE`, or DDL. A cleaned or aggregated table that must persist is written by `extract/main.py`, `load/main.py`, or a dedicated writer script under `src/scripts/etl/` — never created by hand in a notebook.
 
 ## Extract
 
@@ -80,19 +81,19 @@ python -m src.scripts.etl.extract.verify_ingestion --schema licit
 
 `ingest_licit` resumes the latest licit run, then prints status and coverage.
 `verify_ingestion` is read-only and exits non-zero until every table is 100%.
-It is a command-line check, not a test fixture, and lives under `extract/tests/`.
+It is a command-line check, not a test fixture, and lives at `extract/verify_ingestion.py`.
 Always pass `--schema licit`; `--status` without it targets `public` and fails
 with `permission denied for schema public`.
 
 Requires the variables in `src/.env.example`. Never read or print `src/.env`.
 
-Before any export, confirm per-table coverage. `load.py` reads the newest run that includes each table; a table is complete only when all shards completed and local rows equal ingested rows. Local and online counts drift; never quote a moving partial as a frozen `N`.
+Before any export, confirm per-table coverage. `load/main.py` reads the newest run that includes each table; a table is complete only when all shards completed and local rows equal ingested rows. Local and online counts drift; never quote a moving partial as a frozen `N`.
 
 ## Transform
 
-Transform in SQL, not in pandas. SQL lives in `transform/` and covers cleaning, cohort priority, eligibility, and per-wallet features (CTEs, window functions, `GROUP BY wallet_address`). The rule for each clean is documented once in SQL and applied identically to every arm, with the `group × filter` n-flow recorded — see [`transform/README.md`](transform/README.md).
+Transform in SQL, not in pandas. SQL lives in `transform/` and covers cleaning, cohort priority, eligibility, and per-wallet features (CTEs, window functions, `GROUP BY wallet_address`). Keep L0 mirror schemas (`illicit.*`, `licit.*`) strictly read-only; L1/L2 derived layers may be materialized as views/tables in a dedicated transform schema (with documented `DROP SCHEMA` cleanup at project end). Apply each clean rule identically to every arm and record the `wallet_class × filter` n-flow — see [`transform/README.md`](transform/README.md).
 
-Profiling is the first transform step: `transform/profile/` reads the source and mirror, writes CSVs to `outputs/etl/transform/profile/`, and EDA plots those results. Profiling never writes to the mirror and is not a separate ETL stage.
+Profiling is the first transform step: `transform/profile/` reads the source, mirror, and frozen Parquet snapshots, writes stage-scoped CSVs to `outputs/etl/transform/profile/{raw,transformed}/` (`--stage raw|transformed`), and EDA plots those results. Full-frame stage profiling (`profile_stage.py`) runs DuckDB over frozen Parquet snapshots without mutating PostgreSQL (see [`docs/dev/etl/transform/profile/duckdb-stage-profiling.md`](../../../docs/dev/etl/transform/profile/duckdb-stage-profiling.md)). Profiling never writes to the mirror and is not a separate ETL stage.
 
 Keep results wallet-level or bounded; never return raw event rows to pandas.
 
@@ -112,19 +113,19 @@ Run `--dry-run` first. It prints per-table coverage and row counts without writi
 
 ```bash
 # Full raw illicit snapshot, default phase/stage path
-python -m src.scripts.etl.load.load --schema illicit --tables all --dry-run
+python -m src.scripts.etl.load.main --schema illicit --tables all --dry-run
 
 # Full licit snapshot, explicit transformed stage
-python -m src.scripts.etl.load.load --schema licit --tables all --stage transformed
+python -m src.scripts.etl.load.main --schema licit --tables all --stage transformed
 
 # H1/H3 transactions only, gzip CSV (explicit large-CSV opt-in)
-python -m src.scripts.etl.load.load \
+python -m src.scripts.etl.load.main \
   --schema illicit --tables transactions \
   --out-dir /shared/handoff/h1_h3 --name illicit_transactions \
   --format csv --compression gzip --allow-large-csv
 
 # H5 graph handoff
-python -m src.scripts.etl.load.load \
+python -m src.scripts.etl.load.main \
   --schema illicit --tables wallet_hops,blacklisted_wallets \
   --out-dir /shared/handoff/h5 --name illicit_h5
 ```
@@ -191,6 +192,8 @@ wallet_serving(address PK, group, risk_score, rule_flags, min_hop, seed, updated
 
 Expose it through an API with a read-only role. Do not expose the raw event table or database credentials. If the app must score arbitrary addresses outside the snapshot, that needs a live feature job, not a static export.
 
+**Indexing by consumer role:** Parquet files do not carry PostgreSQL B-tree indexes. Analytical consumers (`H1`–`H6`) scan columnar Parquet directly without DB indexes (sorting by `wallet_class` before export enables Parquet row-group pruning). In the local transform schema, build join-key indexes (`wallet_address` on L1/L2) **after** bulk materialization only when a PostgreSQL join needs them; `COPY` export is a full sequential scan and does not use indexes. In managed PostgreSQL, `wallet_serving` builds `address PRIMARY KEY` **after** bulk load to serve millisecond point lookups (`WHERE address = $1`), and the web app team owns any additional secondary indexes for extra API filter routes.
+
 ## Tests
 
 Each stage owns its checks under `<stage>/tests/`. Run them from the repo root:
@@ -225,7 +228,7 @@ The failure mode is not the database; it is materializing millions of address st
 ```python
 from sqlalchemy import text
 
-from src.scripts.etl.extract.main import get_local_engine, load_environment
+from src.scripts.etl.db import get_local_engine, load_environment
 
 load_environment()
 engine = get_local_engine()
