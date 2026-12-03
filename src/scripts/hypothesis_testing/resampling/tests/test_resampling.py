@@ -298,9 +298,9 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
                     "--quiet",
                 ]
             )
-            self.assertTrue((cohort_dir / "matched_cohort.parquet").exists())
-            self.assertTrue((cohort_dir / "sampling_manifest.json").exists())
-            self.assertTrue((cohort_dir / "nflow.csv").exists())
+            self.assertTrue(any(cohort_dir.glob("*_matched_cohort.parquet")))
+            self.assertTrue(any(cohort_dir.glob("*_sampling_manifest.json")))
+            self.assertTrue(any(cohort_dir.glob("*_nflow.csv")))
 
             sampler = matched_sampler(
                 design=SamplingDesign(n_suspicious_seeds=3, max_cluster_size=10),
@@ -314,7 +314,7 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
                 verbose=False,
             )
             self.assertIn("omnibus", res)
-            h2_manifest = json.loads((root / "after_h2" / "manifest.json").read_text())
+            h2_manifest = json.loads(Path(res["manifest_path"]).read_text())
             self.assertEqual(h2_manifest["sampler"], "matched")
             self.assertEqual(h2_manifest["output_stage"], "after_resampling")
 

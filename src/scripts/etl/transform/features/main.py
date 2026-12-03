@@ -151,9 +151,14 @@ def write_feature_nflow(
                 }
             )
 
+    from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    nflow_path = output_dir / "feature_nflow.csv"
-    pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
+    nflow_path = get_tabular_output_path(output_dir, "feature_nflow")
+    if nflow_records:
+        append_csv_rows(nflow_path, nflow_records)
+    else:
+        pd.DataFrame(nflow_records).to_csv(nflow_path, index=False)
     return nflow_path
 
 

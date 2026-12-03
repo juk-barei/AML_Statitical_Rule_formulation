@@ -24,6 +24,7 @@ from src.scripts.hypothesis_testing.shared.proportions import (
     OUTPUT_STAGES,
     resolve_ht_output_dir,
     two_proportion_contrast,
+    write_ht_csv,
     write_ht_manifest,
 )
 from src.scripts.hypothesis_testing.shared.sampling import (
@@ -52,6 +53,7 @@ __all__ = [
     "holm_adjust",
     "resolve_ht_output_dir",
     "two_proportion_contrast",
+    "write_ht_csv",
     "write_ht_manifest",
     "OUTPUT_STAGES",
     "SampleRequest",

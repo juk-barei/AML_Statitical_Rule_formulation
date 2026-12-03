@@ -218,16 +218,34 @@ def save_figure_and_table(
     """Save figure PNG and companion supporting CSV beside each other."""
     if out_path is None:
         return None, None
+    import re
+
+    from src.scripts.output_utils import append_csv_rows, get_timestamp_str, get_username
+
     resolved_path = Path(out_path)
     resolved_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(resolved_path, dpi=dpi, bbox_inches="tight")
-    csv_path = resolved_path.with_suffix(".csv")
-    from src.scripts.output_utils import get_timestamp_str, get_username
 
-    out_df = summary_table.copy()
-    if "username" not in out_df.columns:
-        out_df.insert(0, "username", get_username())
-    if "timestamp" not in out_df.columns:
-        out_df.insert(0, "timestamp", get_timestamp_str())
-    out_df.to_csv(csv_path, index=False)
+    # Strip leading YYYY-MM-DD_HH-MM-SS_ from artifact PNG names so companion CSVs
+    # remain appendable per-user tables (<username>_<name>.csv).
+    ts_match = re.match(r"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$", resolved_path.name)
+    if ts_match:
+        ts_from_name = ts_match.group(1)
+        csv_path = resolved_path.with_name(f"{Path(ts_match.group(2)).stem}.csv")
+    else:
+        ts_from_name = get_timestamp_str()
+        csv_path = resolved_path.with_suffix(".csv")
+
+    if not summary_table.empty:
+        rows = summary_table.to_dict(orient="records")
+        append_csv_rows(csv_path, rows, timestamp=ts_from_name)
+    else:
+        out_df = summary_table.copy()
+        if "username" not in out_df.columns:
+            out_df.insert(0, "username", get_username())
+        if "timestamp" not in out_df.columns:
+            out_df.insert(0, "timestamp", ts_from_name)
+        if "overwritten" not in out_df.columns:
+            out_df["overwritten"] = False
+        out_df.to_csv(csv_path, index=False)
     return resolved_path, csv_path

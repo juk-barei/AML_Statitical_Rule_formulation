@@ -168,8 +168,13 @@ def write_csv_report(
     subpart_rows: list[dict[str, Any]],
     stage_rows: list[dict[str, Any]],
     overview: dict[str, Any],
+    *,
+    timestamp: str | None = None,
+    overwrite: bool = False,
 ) -> None:
-    fieldnames = [
+    from src.scripts.output_utils import append_csv_rows
+
+    fieldnames = (
         "level",
         "stage",
         "subpart",
@@ -187,14 +192,9 @@ def write_csv_report(
         "full_swap_delta_mb",
         "capped_peak_heap_mb",
         "full_peak_heap_mb",
-    ]
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerow(overview)
-        writer.writerows(stage_rows)
-        writer.writerows(subpart_rows)
+    )
+    all_rows = [{k: row.get(k, "") for k in fieldnames} for row in (overview, *stage_rows, *subpart_rows)]
+    append_csv_rows(out_path, all_rows, timestamp=timestamp, overwrite=overwrite)
 
 
 def _extract_env_context(records: dict[str, dict[str, Any]], env_meta: dict[str, Any] | None) -> dict[str, Any]:
@@ -461,20 +461,30 @@ def generate_reports(
     records: dict[str, dict[str, Any]],
     *,
     run_id: str,
+    compare: bool = False,
     snapshot_dir: Path | None = None,
     env_meta: dict[str, Any] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Path]:
-    from src.scripts.output_utils import get_username
+    from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
-    username = get_username()
     subpart_rows, stage_rows, overview = build_comparison_rows(records)
-    csv_path = output_dir / "tables" / f"{username}_benchmark_breakdown_{run_id}.csv"
-    md_path = output_dir / "reports" / f"{username}_benchmark_summary_{run_id}.md"
-    overview_png = output_dir / "plots" / f"{username}_benchmark_overview_{run_id}.png"
-    breakdown_png = output_dir / "plots" / f"{username}_benchmark_breakdown_{run_id}.png"
-    parallel_png = output_dir / "plots" / f"{username}_benchmark_parallelism_{run_id}.png"
+    suffix = "_compare" if compare else ""
+    csv_path = get_tabular_output_path(output_dir / "tables", f"benchmark_breakdown{suffix}")
+    md_path = get_artifact_output_path(
+        output_dir / "reports", f"benchmark_summary{suffix}", "md", timestamp=run_id, overwrite=overwrite
+    )
+    overview_png = get_artifact_output_path(
+        output_dir / "plots", f"benchmark_overview{suffix}", "png", timestamp=run_id, overwrite=overwrite
+    )
+    breakdown_png = get_artifact_output_path(
+        output_dir / "plots", f"benchmark_breakdown{suffix}", "png", timestamp=run_id, overwrite=overwrite
+    )
+    parallel_png = get_artifact_output_path(
+        output_dir / "plots", f"benchmark_parallelism{suffix}", "png", timestamp=run_id, overwrite=overwrite
+    )
 
-    write_csv_report(csv_path, subpart_rows, stage_rows, overview)
+    write_csv_report(csv_path, subpart_rows, stage_rows, overview, timestamp=run_id, overwrite=overwrite)
     write_markdown_report(
         md_path, subpart_rows, stage_rows, overview, records, snapshot_dir=snapshot_dir, env_meta=env_meta
     )

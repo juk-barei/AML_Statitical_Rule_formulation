@@ -36,6 +36,12 @@ from src.scripts.statistical_learning.ml.model import (
     out_of_fold_platt_calibrate,
     outer_holdout_split,
 )
+from src.scripts.output_utils import (
+    append_csv_rows,
+    get_artifact_output_path,
+    get_tabular_output_path,
+    with_user_metadata,
+)
 from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
     CONTINUOUS_FEATURES,
@@ -249,7 +255,8 @@ def run_statistical_learning(
         extra_rows.append({"fold": "outer_holdout_20pct", "n_val": int(np.sum(holdout_mask)), **hm})
 
     metrics_df = pd.DataFrame(fold_rows + extra_rows)
-    metrics_df.to_csv(out_dir / "cv_metrics.csv", index=False)
+    cv_csv = get_tabular_output_path(out_dir, "cv_metrics")
+    append_csv_rows(cv_csv, metrics_df.to_dict(orient="records"))
 
     coef_arr = np.vstack(coef_mat)
     coef_df = pd.DataFrame(
@@ -259,7 +266,8 @@ def run_statistical_learning(
             "std_coef": np.std(coef_arr, axis=0),
         }
     ).sort_values("mean_coef", ascending=False)
-    coef_df.to_csv(out_dir / "coefficients.csv", index=False)
+    coef_csv = get_tabular_output_path(out_dir, "coefficients")
+    append_csv_rows(coef_csv, coef_df.to_dict(orient="records"))
 
     full_pre = FoldPreprocessor()
     X_full = full_pre.fit_transform(df, sample_weight=weights)
@@ -268,14 +276,17 @@ def run_statistical_learning(
         X_full, y, sample_weight=weights
     )
     full_cal = PlattCalibrator().fit(oof_probs, y, sample_weight=weights)
-    ml_artifact = export_ml_model(
-        full_pre,
-        full_glm,
-        full_gbdt,
-        platt_slope=full_cal.slope_,
-        platt_intercept=full_cal.intercept_,
+    ml_artifact = with_user_metadata(
+        export_ml_model(
+            full_pre,
+            full_glm,
+            full_gbdt,
+            platt_slope=full_cal.slope_,
+            platt_intercept=full_cal.intercept_,
+        )
     )
-    (out_dir / "ml_model.json").write_text(json.dumps(ml_artifact, indent=2), encoding="utf-8")
+    ml_model_path = get_artifact_output_path(out_dir, "ml_model", "json")
+    ml_model_path.write_text(json.dumps(ml_artifact, indent=2), encoding="utf-8")
 
     # Out-of-sample suspicious (min_hop_level 1..5) monotonicity check if available
     suspicious_mono: dict[str, float] | None = None
@@ -301,6 +312,7 @@ def run_statistical_learning(
 
     n_il = int(sample.sample_counts_by_stratum.get("illicit", 0))
     n_li = int(sample.sample_counts_by_stratum.get("licit", 0))
+    pr_png = get_artifact_output_path(out_dir, "pr_and_calibration", "png")
     _plot_cv_summary(
         y,
         oof_probs,
@@ -312,23 +324,25 @@ def run_statistical_learning(
         is_partial=snapshot.is_partial,
         n_illicit=n_il,
         n_licit=n_li,
-        out_path=out_dir / "pr_and_calibration.png",
+        out_path=pr_png,
     )
 
-    manifest = {
-        "area": "statistical_learning",
-        "mode": mode,
-        "snapshot_id": snapshot.snapshot_id,
-        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "seed": int(seed),
-        "k_folds": int(k_folds),
-        "max_per_cohort": int(max_per_cohort) if mode == "capped" else None,
-        "sample_counts": dict(sample.sample_counts_by_stratum),
-        "full_counts": dict(sample.full_counts_by_stratum),
-        "oof_metrics": oof_metrics,
-        "artifacts": ["cv_metrics.csv", "coefficients.csv", "pr_and_calibration.png"],
-    }
-    manifest_path = out_dir / "manifest.json"
+    manifest = with_user_metadata(
+        {
+            "area": "statistical_learning",
+            "mode": mode,
+            "snapshot_id": snapshot.snapshot_id,
+            "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "seed": int(seed),
+            "k_folds": int(k_folds),
+            "max_per_cohort": int(max_per_cohort) if mode == "capped" else None,
+            "sample_counts": dict(sample.sample_counts_by_stratum),
+            "full_counts": dict(sample.full_counts_by_stratum),
+            "oof_metrics": oof_metrics,
+            "artifacts": [cv_csv.name, coef_csv.name, pr_png.name, ml_model_path.name],
+        }
+    )
+    manifest_path = get_artifact_output_path(out_dir, "manifest", "json")
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     if verbose:

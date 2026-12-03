@@ -135,6 +135,7 @@ def write_section_manifest(
     }
     if extra:
         manifest.update(dict(extra))
-    manifest_path = target_dir / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_payload = with_user_metadata(manifest)
+    manifest_path = get_artifact_output_path(target_dir, "manifest", "json")
+    manifest_path.write_text(json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8")
     return manifest_path

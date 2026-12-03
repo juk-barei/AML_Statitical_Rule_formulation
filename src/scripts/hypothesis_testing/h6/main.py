@@ -34,9 +34,11 @@ from src.scripts.hypothesis_testing.shared import (
     seed_cluster_bootstrap_diff,
     two_proportion_contrast,
     welch_oneway_anova,
+    write_ht_csv,
     write_ht_manifest,
 )
 from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
 ARMS_2: tuple[str, ...] = ("illicit", "licit")
@@ -94,7 +96,7 @@ def run_h6_pipeline(
     ).set_index("wallet_class")
 
     dep = audit_seed_cluster_dependence(snapshot, "log1p_cv_delta_t_all", elig_sql="elig_h6_all = TRUE")
-    pd.DataFrame([dep]).to_csv(out_dir / "seed_dependence.csv", index=False)
+    dep_csv = write_ht_csv(out_dir, "seed_dependence", pd.DataFrame([dep]))
 
     # All-tx primary sample + OUT-only directional sensitivity sample
     sample_all = sampler.draw(snapshot, H6_ALL_REQUEST)
@@ -107,13 +109,14 @@ def run_h6_pipeline(
 
     # Step 4: Normality & equal-variance diagnostics
     norm_df, var_df = run_normality_and_variance_checks(g_all_3, response_name="log1p_cv_delta_t_all", seed=seed)
+    assumptions_png = get_artifact_output_path(out_dir, "assumptions_log1p_cv_delta_t_all", "png")
     fig, _, _ = plot_assumption_diagnostics(
         g_all_3,
         response_name="log1p_cv_delta_t_all",
         snapshot=snapshot,
         normality_df=norm_df,
         variance_df=var_df,
-        out_path=out_dir / "assumptions_log1p_cv_delta_t_all.png",
+        out_path=assumptions_png,
         seed=seed,
         sampler_label=sampler.name,
         verbose=verbose,
@@ -131,7 +134,7 @@ def run_h6_pipeline(
         {"response": "log1p_cv_delta_t_out", "contrast": "out_only_2arm_illicit_vs_licit", **kruskal_wallis_test(g_out_2)},
     ]
     omnibus_df = pd.DataFrame(omnibus_rows)
-    omnibus_df.to_csv(out_dir / "omnibus.csv", index=False)
+    omnibus_csv = write_ht_csv(out_dir, "omnibus", omnibus_df)
 
     susp_df = frame_all[frame_all["wallet_class"] == "suspicious"][["primary_seed_address", "log1p_cv_delta_t_all"]]
     boot_susp = seed_cluster_bootstrap_diff(
@@ -144,7 +147,7 @@ def run_h6_pipeline(
 
     # Step 6: Post-hoc Games-Howell + Dunn
     posthoc_df = pd.concat([games_howell_posthoc(g_all_3), dunn_posthoc(g_all_3)], ignore_index=True)
-    posthoc_df.to_csv(out_dir / "posthoc.csv", index=False)
+    posthoc_csv = write_ht_csv(out_dir, "posthoc", posthoc_df)
 
     # Step 7: Effect sizes (all-tx + OUT-only + seed-cluster bootstrap)
     eff_all = eta_and_omega_squared(g_all_2)
@@ -208,7 +211,7 @@ def run_h6_pipeline(
             },
         ]
     )
-    effects_df.to_csv(out_dir / "effects.csv", index=False)
+    effects_csv = write_ht_csv(out_dir, "effects", effects_df)
 
     # Full-frame binary pass-rate contrasts (h6_pass_all & h6_pass_out)
     prop_rows = [
@@ -228,7 +231,7 @@ def run_h6_pipeline(
         ),
     ]
     prop_df = pd.DataFrame(prop_rows)
-    prop_df.to_csv(out_dir / "proportions.csv", index=False)
+    prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
     # Activity-band stratified sensitivity
     band_rows: list[dict[str, Any]] = []
@@ -251,7 +254,7 @@ def run_h6_pipeline(
                     "magnitude": cd_b["magnitude"],
                 }
             )
-    pd.DataFrame(band_rows).to_csv(out_dir / "activity_stratified.csv", index=False)
+    band_csv = write_ht_csv(out_dir, "activity_stratified", pd.DataFrame(band_rows))
 
     w_all = omnibus_rows[0]
     w_out = omnibus_rows[5]
@@ -295,18 +298,19 @@ def run_h6_pipeline(
 - **Caveat:** Computed over full observed wallet history (no operational session segmentation).
 - **Rule Verdict:** **`{verdict}`** — {verdict_reason}
 """
-    (out_dir / "verdict.md").write_text(verdict_md, encoding="utf-8")
+    verdict_path = get_artifact_output_path(out_dir, "verdict", "md")
+    verdict_path.write_text(verdict_md, encoding="utf-8")
 
     artifacts = [
-        {"file": "assumptions_log1p_cv_delta_t_all.png", "step": 4},
-        {"file": "assumptions_log1p_cv_delta_t_all.csv", "step": 4},
-        {"file": "seed_dependence.csv", "step": 4},
-        {"file": "omnibus.csv", "step": 5},
-        {"file": "posthoc.csv", "step": 6},
-        {"file": "effects.csv", "step": 7},
-        {"file": "proportions.csv", "step": 7},
-        {"file": "activity_stratified.csv", "step": 7},
-        {"file": "verdict.md", "step": 8},
+        {"file": assumptions_png.name, "step": 4},
+        {"file": get_tabular_output_path(out_dir, "assumptions_log1p_cv_delta_t_all").name, "step": 4},
+        {"file": dep_csv.name, "step": 4},
+        {"file": omnibus_csv.name, "step": 5},
+        {"file": posthoc_csv.name, "step": 6},
+        {"file": effects_csv.name, "step": 7},
+        {"file": prop_csv.name, "step": 7},
+        {"file": band_csv.name, "step": 7},
+        {"file": verdict_path.name, "step": 8},
     ]
     manifest_path = write_ht_manifest(
         "h6",
