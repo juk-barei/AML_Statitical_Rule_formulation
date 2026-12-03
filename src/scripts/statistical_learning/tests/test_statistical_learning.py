@@ -34,9 +34,14 @@ def _write_synthetic_stl_snapshot(base_dir: Path) -> Path:
     rows: list[dict[str, object]] = []
     for cohort, n_rows, shift in (("illicit", 30, 1.8), ("licit", 90, 0.0), ("suspicious", 20, 0.9)):
         for i in range(n_rows):
+            band_tx = (0, 3, 10, 40)[i % 4]
             row: dict[str, object] = {
                 "wallet_address": f"T{cohort[:2].upper()}{i:04d}",
                 "wallet_class": cohort,
+                "total_tx_count": band_tx,
+                "usdt_tx_count": band_tx if i % 3 != 0 else 0,
+                "primary_seed_address": f"TSEED{i % 5:02d}" if cohort != "licit" else None,
+                "min_hop_level": float((i % 5) + 1) if cohort == "suspicious" else None,
             }
             for col in CONTINUOUS_FEATURES:
                 val = float(rng.normal(loc=shift, scale=0.6))
@@ -73,6 +78,19 @@ def _write_synthetic_stl_snapshot(base_dir: Path) -> Path:
 
 
 class TestStatisticalLearning(unittest.TestCase):
+    def test_derive_stl_stratification_columns(self) -> None:
+        from src.scripts.statistical_learning.shared.preprocessing import derive_stl_stratification_columns
+
+        df_in = pd.DataFrame({"total_tx_count": [0, 1, 2, 4, 5, 19, 20, 150], "usdt_tx_count": [0, 1, 0, 2, 5, 0, 10, 50]})
+        out = derive_stl_stratification_columns(df_in)
+        self.assertEqual(
+            out["activity_band"].tolist(),
+            ["tx_0_1", "tx_0_1", "tx_2_4", "tx_2_4", "tx_5_19", "tx_5_19", "tx_20_plus", "tx_20_plus"],
+        )
+        self.assertEqual(out["has_usdt"].tolist(), [False, True, False, True, True, False, True, True])
+        with self.assertRaises(ValueError):
+            derive_stl_stratification_columns(pd.DataFrame({"usdt_tx_count": [1]}))
+
     def test_fold_preprocessor_zero_leakage(self) -> None:
         train_df = pd.DataFrame(
             {
@@ -129,11 +147,19 @@ class TestStatisticalLearning(unittest.TestCase):
                 )
                 self.assertEqual(res["mode"], run_mode)
                 mode_dir = out_dir / run_mode
-                self.assertTrue(any(mode_dir.glob("*_cv_metrics.csv")))
-                self.assertTrue(any(mode_dir.glob("*_coefficients.csv")))
+                cv_files = list(mode_dir.glob("*_cv_metrics.csv"))
+                coef_files = list(mode_dir.glob("*_coefficients.csv"))
+                self.assertEqual(len(cv_files), 1)
+                self.assertEqual(len(coef_files), 1)
                 self.assertTrue(any(mode_dir.glob("*_pr_and_calibration.png")))
+                cv_df = pd.read_csv(cv_files[0])
+                self.assertTrue(any(str(f).startswith("band_tx_") for f in cv_df["fold"]))
+                coef_df = pd.read_csv(coef_files[0]).set_index("feature")
+                for feat in ("log1p_min_passthrough_sec_usdt", "in_out_vol_ratio_usdt", "band_tx_5_19"):
+                    self.assertNotAlmostEqual(float(coef_df.loc[feat, "mean_coef"]), 0.0, places=6)
                 manifest = json.loads(Path(res["manifest_path"]).read_text(encoding="utf-8"))
                 self.assertEqual(manifest["mode"], run_mode)
+                self.assertIsNotNone(manifest["suspicious_monotonicity"])
                 self.assertGreater(manifest["oof_metrics"]["roc_auc"], 0.80)
 
             rc = main(
@@ -250,8 +276,15 @@ class TestStatisticalLearning(unittest.TestCase):
                 verbose=False,
             )
             self.assertEqual(manifest["mode"], "capped")
-            self.assertTrue(any((out_dir / "capped").glob("*_cv_metrics.csv")))
-            self.assertTrue(any((out_dir / "capped").glob("*_rule_weights.csv")))
+            cv_files = list((out_dir / "capped").glob("*_cv_metrics.csv"))
+            rw_files = list((out_dir / "capped").glob("*_rule_weights.csv"))
+            self.assertEqual(len(cv_files), 1)
+            self.assertEqual(len(rw_files), 1)
+            cv_df = pd.read_csv(cv_files[0])
+            self.assertTrue(any(str(f).startswith("band_tx_") for f in cv_df["fold"]))
+            rw_df = pd.read_csv(rw_files[0]).set_index("rule")
+            self.assertNotAlmostEqual(float(rw_df.loc["rule_h2_short_lifetime_ge5", "mean_weight"]), 0.0, places=6)
+            self.assertNotAlmostEqual(float(rw_df.loc["rule_h6_band_cv_delta_t", "mean_weight"]), 0.0, places=6)
             rule_cfg_files = list((out_dir / "capped").glob("*_rule_config.json"))
             self.assertEqual(len(rule_cfg_files), 1)
             self.assertTrue(any((out_dir / "capped").glob("*_manifest.json")))

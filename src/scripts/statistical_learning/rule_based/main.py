@@ -27,6 +27,8 @@ from src.scripts.statistical_learning.ml.model import (
 )
 from src.scripts.statistical_learning.rule_based.model import RULE_NAMES, RuleBasedScorer, export_rule_config
 from src.scripts.statistical_learning.shared.preprocessing import (
+    STL_METADATA_COLUMNS,
+    derive_stl_stratification_columns,
     stratified_group_kfold_indices,
     temporal_era_split,
 )
@@ -57,14 +59,14 @@ def run_rule_based(
 
     sample = sample_wallets_for_mode(
         snapshot,
-        list(RULE_REQUIRED_FEATURES),
+        list(RULE_REQUIRED_FEATURES + STL_METADATA_COLUMNS),
         mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
         illicit_census=True,
         cohorts=("illicit", "licit"),
     )
-    df = sample.wallets.reset_index(drop=True)
+    df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)

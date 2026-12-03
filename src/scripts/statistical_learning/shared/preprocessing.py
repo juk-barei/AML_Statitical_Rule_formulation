@@ -33,6 +33,37 @@ ELIGIBILITY_FLAGS: tuple[str, ...] = (
 )
 
 ACTIVITY_BANDS: tuple[str, ...] = ("tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus")
+STL_METADATA_COLUMNS: tuple[str, ...] = (
+    "total_tx_count",
+    "usdt_tx_count",
+    "primary_seed_address",
+)
+
+
+def derive_stl_stratification_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Derive ``activity_band`` and ``has_usdt`` from raw tx counts when absent.
+
+    ``wallet_features.parquet`` does not materialize ``activity_band``; deriving it
+    explicitly prevents silent fallback to ``tx_0_1`` in band-conditioned rules
+    and interaction terms. Raises ``ValueError`` if ``activity_band`` is absent
+    and ``total_tx_count`` is also missing.
+    """
+    out = df.copy()
+    if "activity_band" not in out.columns:
+        if "total_tx_count" not in out.columns:
+            raise ValueError(
+                "Cannot derive 'activity_band': 'total_tx_count' is missing from DataFrame."
+            )
+        tx = pd.to_numeric(out["total_tx_count"], errors="coerce").fillna(0).to_numpy(dtype=np.int64)
+        out["activity_band"] = np.select(
+            [tx <= 1, (tx >= 2) & (tx <= 4), (tx >= 5) & (tx <= 19)],
+            ["tx_0_1", "tx_2_4", "tx_5_19"],
+            default="tx_20_plus",
+        )
+    if "has_usdt" not in out.columns and "usdt_tx_count" in out.columns:
+        usdt = pd.to_numeric(out["usdt_tx_count"], errors="coerce").fillna(0).to_numpy(dtype=np.int64)
+        out["has_usdt"] = usdt > 0
+    return out
 
 DERIVED_FEATURES: tuple[str, ...] = (
     "has_gas_overlap",
