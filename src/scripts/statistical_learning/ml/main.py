@@ -48,22 +48,11 @@ from src.scripts.statistical_learning.shared.preprocessing import (
     ELIGIBILITY_FLAGS,
     STL_METADATA_COLUMNS,
     FoldPreprocessor,
+    attach_first_tx_ts,
     derive_stl_stratification_columns,
     stratified_group_kfold_indices,
     temporal_era_split,
 )
-
-
-def _stratified_fold_indices(y: np.ndarray, *, k_folds: int, seed: int) -> np.ndarray:
-    """Assign deterministic stratified fold IDs 0..k_folds-1 without external dependencies."""
-    rng = np.random.default_rng(seed)
-    folds = np.empty(y.size, dtype=int)
-    for cls_val in (0, 1):
-        idx = np.flatnonzero(y == cls_val)
-        rng.shuffle(idx)
-        for rank, row_idx in enumerate(idx):
-            folds[row_idx] = rank % k_folds
-    return folds
 
 
 def _plot_cv_summary(
@@ -164,7 +153,7 @@ def run_statistical_learning(
     mode: str = "capped",
     max_per_cohort: int = 50_000,
     k_folds: int = 5,
-    l2_reg: float = 1.0,
+    l2_reg: float = 1e-3,
     seed: int = 42,
     n_jobs: int = 1,
     verbose: bool = True,
@@ -178,9 +167,12 @@ def run_statistical_learning(
     out_dir = base_dir if base_dir.name == mode else base_dir / mode
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    req_cols = list(CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + STL_METADATA_COLUMNS)
+    if "first_tx_ts" in snapshot.table_columns.get("wallet_features", ()):
+        req_cols.append("first_tx_ts")
     sample = sample_wallets_for_mode(
         snapshot,
-        list(CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + STL_METADATA_COLUMNS),
+        req_cols,
         mode=mode,
         seed=seed,
         max_per_cohort=max_per_cohort,
@@ -188,6 +180,7 @@ def run_statistical_learning(
         cohorts=("illicit", "licit"),
     )
     df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
+    df = attach_first_tx_ts(df, snapshot)
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
@@ -219,7 +212,8 @@ def run_statistical_learning(
 
     oof_platt = out_of_fold_platt_calibrate(oof_probs, y, folds, sample_weight=weights)
     oof_metrics = compute_pr_and_roc_auc(y, oof_platt, sample_weight=weights)
-    gbdt_metrics = compute_pr_and_roc_auc(y, oof_gbdt_probs, sample_weight=weights)
+    oof_gbdt_platt = out_of_fold_platt_calibrate(oof_gbdt_probs, y, folds, sample_weight=weights)
+    gbdt_metrics = compute_pr_and_roc_auc(y, oof_gbdt_platt, sample_weight=weights)
 
     extra_rows = [
         {"fold": "oof_overall_platt", "n_val": int(len(df)), **oof_metrics},
@@ -241,13 +235,13 @@ def run_statistical_learning(
         tm = compute_pr_and_roc_auc(y[va_t], clf_t.predict_proba(X_va_t), sample_weight=weights[va_t])
         extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
 
-    # Locked 20% outer holdout evaluation
+    # Locked 20% class-stratified outer holdout evaluation (GLM + GBDT)
     groups = (
         df["primary_seed_address"].fillna(df["wallet_address"]).astype(str).to_numpy()
         if "primary_seed_address" in df.columns and "wallet_address" in df.columns
         else np.arange(len(df)).astype(str)
     )
-    dev_mask, holdout_mask = outer_holdout_split(groups, holdout_frac=0.2, seed=seed)
+    dev_mask, holdout_mask = outer_holdout_split(groups, y=y, holdout_frac=0.2, seed=seed)
     if np.any(dev_mask) and np.any(holdout_mask) and len(np.unique(y[holdout_mask])) > 1:
         pre_h = FoldPreprocessor()
         X_dev = pre_h.fit_transform(df.loc[dev_mask], sample_weight=weights[dev_mask])
@@ -255,6 +249,14 @@ def run_statistical_learning(
         clf_h = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_dev, y[dev_mask], sample_weight=weights[dev_mask])
         hm = compute_pr_and_roc_auc(y[holdout_mask], clf_h.predict_proba(X_hold), sample_weight=weights[holdout_mask])
         extra_rows.append({"fold": "outer_holdout_20pct", "n_val": int(np.sum(holdout_mask)), **hm})
+
+        gbdt_h = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0)).fit(
+            X_dev, y[dev_mask], sample_weight=weights[dev_mask]
+        )
+        h_gbdt_m = compute_pr_and_roc_auc(
+            y[holdout_mask], gbdt_h.predict_proba(X_hold), sample_weight=weights[holdout_mask]
+        )
+        extra_rows.append({"fold": "outer_holdout_20pct_gbdt", "n_val": int(np.sum(holdout_mask)), **h_gbdt_m})
 
     metrics_df = pd.DataFrame(fold_rows + extra_rows)
     cv_csv = get_tabular_output_path(out_dir, "cv_metrics")
@@ -278,6 +280,7 @@ def run_statistical_learning(
         X_full, y, sample_weight=weights
     )
     full_cal = PlattCalibrator().fit(oof_probs, y, sample_weight=weights)
+    full_gbdt_cal = PlattCalibrator().fit(oof_gbdt_probs, y, sample_weight=weights)
     ml_artifact = with_user_metadata(
         export_ml_model(
             full_pre,
@@ -285,6 +288,8 @@ def run_statistical_learning(
             full_gbdt,
             platt_slope=full_cal.slope_,
             platt_intercept=full_cal.intercept_,
+            gbdt_platt_slope=full_gbdt_cal.slope_,
+            gbdt_platt_intercept=full_gbdt_cal.intercept_,
         )
     )
     ml_model_path = get_artifact_output_path(out_dir, "ml_model", "json")
@@ -364,7 +369,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--mode", choices=VALID_RUN_MODES, default="capped", help="Sampling mode: 'capped' (HT-weighted) or 'full' (default: capped).")
     parser.add_argument("--max-per-cohort", type=int, default=50_000, help="Max licit wallets per cohort in capped mode (default: 50000).")
     parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
-    parser.add_argument("--l2-reg", type=float, default=1.0, help="L2 regularization strength for GLM/GBDT (default: 1.0).")
+    parser.add_argument("--l2-reg", type=float, default=1e-3, help="L2 regularization strength for GLM (default: 0.001).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
     parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
     parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")

@@ -73,7 +73,6 @@ DERIVED_FEATURES: tuple[str, ...] = (
     "band_tx_2_4_x_log1p_tx_lifetime_days",
     "band_tx_5_19_x_log1p_tx_lifetime_days",
     "band_tx_20_plus_x_log1p_tx_lifetime_days",
-    "band_tx_2_4_x_log1p_cv_delta_t_all",
     "band_tx_5_19_x_log1p_cv_delta_t_all",
     "band_tx_20_plus_x_log1p_cv_delta_t_all",
 )
@@ -130,16 +129,44 @@ def _extract_derived_matrix(df: pd.DataFrame, x_cont_imputed: np.ndarray, cont_c
             b_2_4 * lifetime,
             b_5_19 * lifetime,
             b_20p * lifetime,
-            b_2_4 * cv_all,
             b_5_19 * cv_all,
             b_20p * cv_all,
         ]
     )
 
 
+def _extract_flag_matrix(df: pd.DataFrame, flag_cols: Sequence[str]) -> np.ndarray:
+    """Extract binary eligibility flag columns as float array."""
+    if not flag_cols:
+        return np.empty((len(df), 0), dtype=float)
+    return np.column_stack(
+        [
+            pd.to_numeric(df[c], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+            if c in df.columns
+            else np.zeros(len(df), dtype=float)
+            for c in flag_cols
+        ]
+    )
+
+
+def _weighted_mean_std(matrix: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compute column-wise weighted means and SDs with zero-variance guard."""
+    if matrix.shape[1] == 0:
+        return np.empty(0, dtype=float), np.empty(0, dtype=float)
+    w_sum = float(np.sum(weights))
+    if w_sum > 0.0:
+        means = np.average(matrix, axis=0, weights=weights)
+        var = np.average((matrix - means) ** 2, axis=0, weights=weights)
+        stds = np.sqrt(var)
+    else:
+        means = np.mean(matrix, axis=0)
+        stds = np.std(matrix, axis=0)
+    return means, np.where(stds > 1e-12, stds, 1.0)
+
+
 @dataclass
 class FoldPreprocessor:
-    """Fit-on-train-only Winsorizer, median imputer, and standardizer."""
+    """Fit-on-train-only Winsorizer, median imputer, and standardizer across all predictors."""
 
     continuous_cols: tuple[str, ...] = CONTINUOUS_FEATURES
     flag_cols: tuple[str, ...] = ELIGIBILITY_FLAGS
@@ -150,6 +177,10 @@ class FoldPreprocessor:
     medians_: np.ndarray | None = None
     means_: np.ndarray | None = None
     stds_: np.ndarray | None = None
+    flag_means_: np.ndarray | None = None
+    flag_stds_: np.ndarray | None = None
+    derived_means_: np.ndarray | None = None
+    derived_stds_: np.ndarray | None = None
 
     def fit(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> FoldPreprocessor:
         x_cont = _extract_continuous_matrix(df, self.continuous_cols)
@@ -182,16 +213,13 @@ class FoldPreprocessor:
         self.medians_ = medians
 
         imputed = self._clip_and_impute(x_cont)
-        w_sum = float(np.sum(w))
-        if w_sum > 0.0:
-            means = np.average(imputed, axis=0, weights=w)
-            var = np.average((imputed - means) ** 2, axis=0, weights=w)
-            stds = np.sqrt(var)
-        else:
-            means = np.mean(imputed, axis=0)
-            stds = np.std(imputed, axis=0)
-        self.means_ = means
-        self.stds_ = np.where(stds > 1e-12, stds, 1.0)
+        self.means_, self.stds_ = _weighted_mean_std(imputed, w)
+
+        flags = _extract_flag_matrix(df, self.flag_cols)
+        self.flag_means_, self.flag_stds_ = _weighted_mean_std(flags, w)
+
+        derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
+        self.derived_means_, self.derived_stds_ = _weighted_mean_std(derived, w)
         return self
 
     def _clip_and_impute(self, x_cont: np.ndarray) -> np.ndarray:
@@ -212,16 +240,13 @@ class FoldPreprocessor:
         imputed = self._clip_and_impute(x_cont)
         scaled = (imputed - self.means_) / self.stds_
         derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
+        if self.derived_means_ is not None and self.derived_stds_ is not None:
+            derived = (derived - self.derived_means_) / self.derived_stds_
         if not self.flag_cols:
             return np.hstack([scaled, derived])
-        flags = np.column_stack(
-            [
-                pd.to_numeric(df[c], errors="coerce").fillna(0.0).to_numpy(dtype=float)
-                if c in df.columns
-                else np.zeros(len(df), dtype=float)
-                for c in self.flag_cols
-            ]
-        )
+        flags = _extract_flag_matrix(df, self.flag_cols)
+        if self.flag_means_ is not None and self.flag_stds_ is not None:
+            flags = (flags - self.flag_means_) / self.flag_stds_
         return np.hstack([scaled, flags, derived])
 
     def fit_transform(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> np.ndarray:
@@ -289,6 +314,57 @@ def stratified_group_kfold_indices(
         fold_totals[best_fold] += len(idxs)
 
     return folds
+
+
+def attach_first_tx_ts(df: pd.DataFrame, snapshot: object) -> pd.DataFrame:
+    """Ensure ``first_tx_ts`` is populated, falling back to ``clean_transactions.parquet`` via DuckDB.
+
+    When a frozen snapshot predates the L3 ``first_tx_ts`` column, queries
+    ``MIN(EPOCH(block_timestamp))`` per wallet from ``clean_transactions.parquet``
+    so ``temporal_era_split`` remains active without forcing a full ETL re-run.
+    """
+    if "first_tx_ts" in df.columns:
+        ts = pd.to_numeric(df["first_tx_ts"], errors="coerce")
+        if ts.notna().sum() >= 10 and ts.nunique() > 1:
+            return df
+    table_paths = getattr(snapshot, "table_paths", {})
+    clean_path = table_paths.get("clean_transactions")
+    if clean_path is None or "wallet_address" not in df.columns:
+        return df
+
+    import duckdb
+
+    table_cols = getattr(snapshot, "table_columns", {}).get("clean_transactions", ())
+    valid_clause = "WHERE COALESCE(t.is_valid_for_features, TRUE)" if "is_valid_for_features" in table_cols else ""
+    con = duckdb.connect(database=":memory:")
+    try:
+        con.register("stl_wallets", df[["wallet_address"]].drop_duplicates())
+        escaped = str(clean_path).replace("'", "''")
+        ts_df = con.execute(
+            f"""
+            WITH ev AS (
+                SELECT t.from_address AS wallet_address, EPOCH(t.block_timestamp) AS ts
+                FROM read_parquet('{escaped}') t
+                INNER JOIN stl_wallets w ON t.from_address = w.wallet_address
+                {valid_clause}
+                UNION ALL
+                SELECT t.to_address AS wallet_address, EPOCH(t.block_timestamp) AS ts
+                FROM read_parquet('{escaped}') t
+                INNER JOIN stl_wallets w ON t.to_address = w.wallet_address
+                {valid_clause}
+            )
+            SELECT wallet_address, MIN(ts)::DOUBLE PRECISION AS first_tx_ts
+            FROM ev
+            GROUP BY wallet_address
+            """
+        ).fetchdf()
+    finally:
+        con.close()
+
+    if ts_df.empty:
+        return df
+    out = df.drop(columns=["first_tx_ts"], errors="ignore")
+    return out.merge(ts_df, on="wallet_address", how="left")
 
 
 def temporal_era_split(

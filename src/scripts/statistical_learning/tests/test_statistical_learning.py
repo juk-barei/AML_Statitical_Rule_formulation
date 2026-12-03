@@ -92,10 +92,14 @@ class TestStatisticalLearning(unittest.TestCase):
             derive_stl_stratification_columns(pd.DataFrame({"usdt_tx_count": [1]}))
 
     def test_fold_preprocessor_zero_leakage(self) -> None:
+        from src.scripts.statistical_learning.shared.preprocessing import DERIVED_FEATURES
+
+        self.assertNotIn("band_tx_2_4_x_log1p_cv_delta_t_all", DERIVED_FEATURES)
         train_df = pd.DataFrame(
             {
                 **{c: np.linspace(0.0, 10.0, 20) for c in CONTINUOUS_FEATURES},
                 **{f: np.ones(20, dtype=bool) for f in ELIGIBILITY_FLAGS},
+                "activity_band": np.tile(["tx_2_4", "tx_5_19", "tx_20_plus", "tx_0_1"], 5),
             }
         )
         val_extreme = train_df.copy()
@@ -107,17 +111,28 @@ class TestStatisticalLearning(unittest.TestCase):
         X_val = pre.transform(val_extreme)
         # Extreme validation value must be clipped to training cap, never leaking 1e9
         self.assertLess(float(np.max(X_val[:, 1])), 10.0)
+        # Training columns (including derived interactions) must be standardized
+        X_tr = pre.transform(train_df)
+        self.assertAlmostEqual(float(np.mean(X_tr[:, -1])), 0.0, places=6)
+        self.assertAlmostEqual(float(np.std(X_tr[:, -1])), 1.0, places=6)
 
     def test_weighted_glm_and_metrics(self) -> None:
         rng = np.random.default_rng(7)
         X = rng.normal(size=(200, 3))
         y = (X[:, 0] - 0.5 * X[:, 1] + rng.normal(scale=0.3, size=200) > 0).astype(int)
-        clf = WeightedLogisticRegression(l2_reg=0.5).fit(X, y)
+        clf = WeightedLogisticRegression(l2_reg=1e-2).fit(X, y)
         probs = clf.predict_proba(X)
         m = compute_pr_and_roc_auc(y, probs)
         self.assertGreater(m["roc_auc"], 0.90)
         self.assertGreater(m["pr_auc"], 0.85)
         self.assertLess(m["brier"], 0.15)
+
+        # Scaling sample weights or duplicating rows identically must leave L2 GLM weights invariant
+        clf_scaled = WeightedLogisticRegression(l2_reg=1e-2).fit(X, y, sample_weight=np.full(200, 100.0))
+        clf_duped = WeightedLogisticRegression(l2_reg=1e-2).fit(np.vstack([X, X]), np.concatenate([y, y]))
+        assert clf.weights_ is not None and clf_scaled.weights_ is not None and clf_duped.weights_ is not None
+        np.testing.assert_allclose(clf.weights_, clf_scaled.weights_, atol=1e-5)
+        np.testing.assert_allclose(clf.weights_, clf_duped.weights_, atol=1e-5)
 
         cal = calibrate_prior_odds(probs, train_prior=0.5, pop_prior=0.01)
         self.assertLess(float(np.mean(cal)), float(np.mean(probs)))
@@ -217,17 +232,25 @@ class TestStatisticalLearning(unittest.TestCase):
         t_split = temporal_era_split(df)
         self.assertIsNotNone(t_split)
 
-        dev_mask, holdout_mask = outer_holdout_split(seeds, holdout_frac=0.2, seed=42)
+        dev_mask, holdout_mask = outer_holdout_split(seeds, y=y, holdout_frac=0.2, seed=42)
         self.assertTrue(np.any(dev_mask) and np.any(holdout_mask))
         self.assertEqual(len(set(seeds[dev_mask]) & set(seeds[holdout_mask])), 0)
+        self.assertEqual(len(np.unique(y[holdout_mask])), 2)
 
         X = df[["burst_ratio_usdt", "jaccard_index", "log1p_cv_delta_t_all"]].to_numpy()
-        gbdt = WeightedGBDT(n_estimators=15, learning_rate=0.2).fit(X[dev_mask], y[dev_mask])
+        gbdt = WeightedGBDT(n_estimators=15, learning_rate=0.2, max_depth=3).fit(X[dev_mask], y[dev_mask])
         probs = gbdt.predict_proba(X)
         cal = out_of_fold_platt_calibrate(probs, y, folds)
         strat = compute_stratified_metrics(y, cal, bands)
         self.assertIn("overall", strat)
         self.assertGreater(strat["overall"]["roc_auc"], 0.85)
+
+        # Depth-3 GBDT must learn pure XOR feature interactions that single stumps cannot separate
+        X_xor = rng.uniform(-1.0, 1.0, size=(200, 2))
+        y_xor = ((X_xor[:, 0] > 0) ^ (X_xor[:, 1] > 0)).astype(int)
+        gbdt_xor = WeightedGBDT(n_estimators=20, learning_rate=0.3, max_depth=3, l2_reg=0.1).fit(X_xor, y_xor)
+        xor_m = compute_pr_and_roc_auc(y_xor, gbdt_xor.predict_proba(X_xor))
+        self.assertGreater(xor_m["roc_auc"], 0.90)
 
         rb = evaluate_rule_based(df, y, scorer=RuleBasedScorer())
         self.assertGreater(rb["overall"]["roc_auc"], 0.85)
@@ -240,14 +263,14 @@ class TestStatisticalLearning(unittest.TestCase):
     def test_rule_based_theory_alignment_and_runner(self) -> None:
         from src.scripts.statistical_learning.rule_based import RuleBasedScorer, run_rule_based
 
-        # Verify H2 (ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus)
+        # Verify H2 (burst + ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus; NULL never fires)
         df_rules = pd.DataFrame(
             {
-                "burst_ratio_usdt": [0.8, 0.1, 0.8, 0.1],
-                "activity_band": ["tx_5_19", "tx_0_1", "tx_20_plus", "tx_20_plus"],
-                "log1p_tx_lifetime_days": [0.5, 0.5, 0.5, 3.0],
-                "jaccard_index": [0.2, 0.0, 0.2, 0.0],
-                "log1p_cv_delta_t_all": [1.5, 1.5, 0.3, 1.5],
+                "burst_ratio_usdt": [0.8, 0.1, 0.8, 0.1, 0.1],
+                "activity_band": ["tx_5_19", "tx_0_1", "tx_20_plus", "tx_20_plus", "tx_20_plus"],
+                "log1p_tx_lifetime_days": [0.5, 0.5, 0.5, 3.0, 3.0],
+                "jaccard_index": [0.2, 0.0, 0.2, 0.0, 0.0],
+                "log1p_cv_delta_t_all": [1.5, 1.5, 0.3, 1.5, float("nan")],
             }
         )
         scorer = RuleBasedScorer()
@@ -256,8 +279,9 @@ class TestStatisticalLearning(unittest.TestCase):
         self.assertEqual(S[1].tolist(), [0.0, 0.0, 0.0, 0.0])
         self.assertEqual(S[2].tolist(), [1.0, 1.0, 1.0, 1.0])
         self.assertEqual(S[3].tolist(), [0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(S[4].tolist(), [0.0, 0.0, 0.0, 0.0])
 
-        y_rules = np.array([1, 0, 1, 0])
+        y_rules = np.array([1, 0, 1, 0, 0])
         scorer.fit(df_rules, y_rules)
         probs = scorer.predict_proba(df_rules)
         self.assertGreater(probs[0], probs[1])
@@ -283,6 +307,8 @@ class TestStatisticalLearning(unittest.TestCase):
             cv_df = pd.read_csv(cv_files[0])
             self.assertTrue(any(str(f).startswith("band_tx_") for f in cv_df["fold"]))
             rw_df = pd.read_csv(rw_files[0]).set_index("rule")
+            self.assertIn("rule_h2_burst", rw_df.index)
+            self.assertNotIn("rule_h1_burst", rw_df.index)
             self.assertNotAlmostEqual(float(rw_df.loc["rule_h2_short_lifetime_ge5", "mean_weight"]), 0.0, places=6)
             self.assertNotAlmostEqual(float(rw_df.loc["rule_h6_band_cv_delta_t", "mean_weight"]), 0.0, places=6)
             rule_cfg_files = list((out_dir / "capped").glob("*_rule_config.json"))
@@ -292,12 +318,23 @@ class TestStatisticalLearning(unittest.TestCase):
             from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
 
             rule_cfg = json.loads(rule_cfg_files[0].read_text(encoding="utf-8"))
+            self.assertIn("rule_h2_burst", rule_cfg["weights"])
             p_rb = predict_wallet_from_rule_config(
                 {"burst_ratio_usdt": 0.9, "activity_band": "tx_5_19", "log1p_tx_lifetime_days": 0.5, "jaccard_index": 0.3, "log1p_cv_delta_t_all": 1.5},
                 rule_cfg,
             )
             self.assertGreaterEqual(p_rb, 0.0)
             self.assertLessEqual(p_rb, 1.0)
+            # Null CV on tx_20_plus must match finite non-triggering CV (neither fires s_h6)
+            p_null_cv = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.0, "activity_band": "tx_20_plus", "log1p_tx_lifetime_days": 3.0, "jaccard_index": 0.0, "log1p_cv_delta_t_all": None},
+                rule_cfg,
+            )
+            p_high_cv = predict_wallet_from_rule_config(
+                {"burst_ratio_usdt": 0.0, "activity_band": "tx_20_plus", "log1p_tx_lifetime_days": 3.0, "jaccard_index": 0.0, "log1p_cv_delta_t_all": 1.5},
+                rule_cfg,
+            )
+            self.assertAlmostEqual(p_null_cv, p_high_cv, places=12)
 
     def test_ml_model_json_export_and_predict(self) -> None:
         from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
@@ -324,6 +361,49 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertLessEqual(p_glm, 1.0)
             self.assertGreaterEqual(p_gbdt, 0.0)
             self.assertLessEqual(p_gbdt, 1.0)
+            self.assertIn("trees", artifact["gbdt"])
+            self.assertIn("platt_calibration", artifact["gbdt"])
+
+    def test_duckdb_first_tx_ts_fallback_enables_temporal_era_split(self) -> None:
+        from src.scripts.statistical_learning.rule_based import run_rule_based
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(root / "load")
+            con = duckdb.connect(database=":memory:")
+            wf_df = con.execute(
+                f"SELECT wallet_address FROM read_parquet('{snap_dir / f'{SNAPSHOT_ID}__wallet_features.parquet'}')"
+            ).fetchdf()
+            # Build clean_transactions.parquet WITHOUT adding first_tx_ts to wallet_features
+            tx_df = pd.DataFrame(
+                {
+                    "from_address": wf_df["wallet_address"],
+                    "to_address": ["TRECEIVER000"] * len(wf_df),
+                    "block_timestamp": pd.date_range("2025-01-01", periods=len(wf_df), freq="1h", tz="UTC"),
+                    "is_valid_for_features": [True] * len(wf_df),
+                }
+            )
+            tx_name = f"{SNAPSHOT_ID}__clean_transactions.parquet"
+            con.register("tx_df", tx_df)
+            con.execute(f"COPY tx_df TO '{snap_dir / tx_name}' (FORMAT PARQUET)")
+            con.close()
+            manifest_path = snap_dir / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["tables"]["clean_transactions"] = {
+                "file": tx_name,
+                "rows": len(tx_df),
+                "columns": list(tx_df.columns),
+            }
+            manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+            ml_out = root / "ml_out"
+            rb_out = root / "rb_out"
+            run_statistical_learning(snapshot_dir=snap_dir, output_base_dir=ml_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False)
+            run_rule_based(snapshot_dir=snap_dir, output_base_dir=rb_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False)
+            ml_cv = pd.read_csv(next((ml_out / "capped").glob("*_cv_metrics.csv")))
+            rb_cv = pd.read_csv(next((rb_out / "capped").glob("*_cv_metrics.csv")))
+            self.assertIn("temporal_forward", set(ml_cv["fold"].astype(str)))
+            self.assertIn("temporal_forward", set(rb_cv["fold"].astype(str)))
 
 
 if __name__ == "__main__":
