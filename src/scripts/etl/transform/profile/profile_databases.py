@@ -98,8 +98,8 @@ def profile_table(engine, schema: str, table: str) -> tuple[dict, list[dict]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sources", default="illicit,licit", help='Specify sources.')
-    parser.add_argument("--schema", default="public", help='Specify schema.')
+    parser.add_argument("--sources", default="illicit,licit", help="Comma-separated database sources to profile (e.g., illicit,licit).")
+    parser.add_argument("--schema", default="public", help="Database schema name to profile (default: public).")
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
     args = parser.parse_args()
     load_environment()

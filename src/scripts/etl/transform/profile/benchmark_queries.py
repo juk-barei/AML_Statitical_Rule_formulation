@@ -409,14 +409,14 @@ def write_benchmarks(rows: list[dict[str, Any]], output_dir: Path) -> Path:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schema", required=True, help='Specify schema.')
-    parser.add_argument("--queries", default="all", help='Specify queries.')
-    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
+    parser.add_argument("--schema", required=True, help="Target database schema to benchmark (e.g., illicit, licit).")
+    parser.add_argument("--queries", default="all", help="Comma-separated query names to run, or 'all'.")
+    parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help="Data stage to benchmark (raw or transformed).")
     parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
-    parser.add_argument("--repeat", type=int, default=1, help='Specify repeat.')
+    parser.add_argument("--repeat", type=int, default=1, help="Number of times to repeat each query (default: 1).")
     parser.add_argument("--limit", type=int, default=None, help='Maximum number of rows or items to process.')
     parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
-    parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
+    parser.add_argument("--snapshot-id", default="", help="Optional snapshot identifier to tag output files.")
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
