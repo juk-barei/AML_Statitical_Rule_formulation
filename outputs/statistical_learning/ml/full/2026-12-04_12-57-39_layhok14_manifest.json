@@ -1,0 +1,37 @@
+{
+  "timestamp": "2026-12-04_12-57-39",
+  "username": "layhok14",
+  "area": "statistical_learning",
+  "mode": "full",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-04T05:57:39Z",
+  "seed": 42,
+  "k_folds": 5,
+  "max_per_cohort": null,
+  "sample_counts": {
+    "illicit": 17046,
+    "licit": 5180495
+  },
+  "full_counts": {
+    "illicit": 17046,
+    "licit": 5180495
+  },
+  "oof_metrics": {
+    "pr_auc": 0.6341092107938671,
+    "roc_auc": 0.9722668053649254,
+    "recall_at_1pct_fpr": 0.8624897336618561,
+    "recall_at_5pct_fpr": 0.941628534553561,
+    "brier": 0.0017389768925090226,
+    "ece": 0.0002725569783294819
+  },
+  "suspicious_monotonicity": {
+    "spearman_rho": -0.057979605978262835,
+    "is_monotone_nonincreasing": 0.0
+  },
+  "artifacts": [
+    "layhok14_cv_metrics.csv",
+    "layhok14_coefficients.csv",
+    "2026-12-04_12-57-31_layhok14_pr_and_calibration.png",
+    "2026-12-04_12-57-31_layhok14_ml_model.json"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "timestamp": "2026-12-04_12-32-01",
+  "username": "layhok14",
+  "section": "univariate",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-04T05:32:01Z",
+  "generated": [
+    {
+      "figure": "2026-12-04_12-31-12_layhok14_01_univariate_numerical_distributions.png",
+      "table": "layhok14_01_univariate_numerical_distributions.csv",
+      "summary_rows": 9
+    },
+    {
+      "figure": "2026-12-04_12-31-55_layhok14_02_univariate_skew_and_outliers.png",
+      "table": "layhok14_02_univariate_skew_and_outliers.csv",
+      "summary_rows": 9
+    },
+    {
+      "figure": "2026-12-04_12-31-58_layhok14_03_monthly_tx_timeseries.png",
+      "table": "layhok14_03_monthly_tx_timeseries.csv",
+      "summary_rows": 178
+    },
+    {
+      "figure": "2026-12-04_12-32-00_layhok14_04_univariate_categorical_overview.png",
+      "table": "layhok14_04_univariate_categorical_overview.csv",
+      "summary_rows": 15
+    }
+  ],
+  "skipped": [],
+  "mode": "full",
+  "seed": 42,
+  "max_per_cohort": null
+}

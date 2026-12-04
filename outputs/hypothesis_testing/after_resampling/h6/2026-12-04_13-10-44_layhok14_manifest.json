@@ -1,0 +1,54 @@
+{
+  "timestamp": "2026-12-04_13-10-44",
+  "username": "layhok14",
+  "hypothesis": "h6",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-04T06:10:44Z",
+  "artifacts": [
+    {
+      "file": "2026-12-04_13-10-37_layhok14_assumptions_log1p_cv_delta_t_all.png",
+      "step": 4
+    },
+    {
+      "file": "layhok14_assumptions_log1p_cv_delta_t_all.csv",
+      "step": 4
+    },
+    {
+      "file": "layhok14_seed_dependence.csv",
+      "step": 4
+    },
+    {
+      "file": "layhok14_omnibus.csv",
+      "step": 5
+    },
+    {
+      "file": "layhok14_posthoc.csv",
+      "step": 6
+    },
+    {
+      "file": "layhok14_effects.csv",
+      "step": 7
+    },
+    {
+      "file": "layhok14_proportions.csv",
+      "step": 7
+    },
+    {
+      "file": "layhok14_activity_stratified.csv",
+      "step": 7
+    },
+    {
+      "file": "2026-12-04_13-10-44_layhok14_verdict.md",
+      "step": 8
+    }
+  ],
+  "verdict": "support",
+  "test_seed": 42,
+  "sampler": "matched",
+  "output_stage": "after_resampling",
+  "seed": 42,
+  "matching_ratio": 1.0,
+  "n_suspicious_seeds": 500,
+  "max_cluster_size": 10000,
+  "min_tx_count": 0
+}
