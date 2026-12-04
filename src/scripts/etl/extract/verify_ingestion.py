@@ -181,7 +181,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Return 0 even when a table is incomplete (status check only).",
     )
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option output.")
     args = parser.parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[verify_ingestion] Options: {opts}")
     return verify_schema(
         args.schema,
         require_complete=not args.allow_incomplete,
