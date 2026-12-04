@@ -202,7 +202,7 @@ Each stage owns its checks under `<stage>/tests/`. Run them from the repo root:
 python -m src.scripts.etl.extract.tests.validate_ingest_args
 python -m src.scripts.etl.extract.tests.verify_ingestion --schema illicit  # read-only coverage check
 python -m src.scripts.etl.load.tests.load_export
-python -m src.scripts.etl.load.tests.parquet_source
+python -m src.scripts.etl.extract.tests.validate_parquet_source
 
 pytest src/scripts/etl/transform/profile/tests
 ```
