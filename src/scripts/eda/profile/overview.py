@@ -444,6 +444,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point for side-by-side raw vs. transformed overview plots."""
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[eda.profile.overview] Options: {opts}")
     plots = [token.strip() for token in args.plots.split(",") if token.strip()]
     groups = [token.strip().lower() for token in args.groups.split(",") if token.strip()]
     unknown_groups = [group for group in groups if group not in VALID_GROUPS]

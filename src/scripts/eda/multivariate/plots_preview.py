@@ -68,7 +68,7 @@ def plot_multivariate_pair_grid(
             illicit_census=True,
         )
     )
-    frame = wallet_sample.wallets.copy()
+    frame = wallet_sample.wallets.copy(deep=False)
     frame["_weight"] = wallet_sample.row_weights(frame)
     rng = np.random.default_rng(seed)
     n_feat = len(MULTIVARIATE_FEATURES)

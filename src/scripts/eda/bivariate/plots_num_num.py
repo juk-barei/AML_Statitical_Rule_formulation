@@ -57,7 +57,7 @@ def plot_bivariate_num_num_relationships(
             illicit_census=True,
         )
     )
-    frame = wallet_sample.wallets.copy()
+    frame = wallet_sample.wallets.copy(deep=False)
     frame["_weight"] = wallet_sample.row_weights(frame)
     frame["log1p_trx_tx_count"] = np.log1p(pd.to_numeric(frame["trx_tx_count"], errors="coerce").clip(lower=0))
     frame["log1p_out_degree_usdt"] = np.log1p(pd.to_numeric(frame["out_degree_usdt"], errors="coerce").clip(lower=0))

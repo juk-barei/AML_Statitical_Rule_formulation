@@ -200,7 +200,9 @@ def plot_univariate_skew_and_outliers(
     ax1.barh(y_pos + 0.17, zero_pct, height=0.32, color=STATUS_COLORS["neutral"], alpha=0.82, label="Exact zero share (%)")
     for yi, out_v, zero_v in zip(y_pos, outlier_pct, zero_pct, strict=True):
         ax1.text(max(out_v, zero_v) + 1.2, yi, f"out={out_v:.1f}% | zero={zero_v:.1f}%", va="center", fontsize=7.8, color=INK_PRIMARY)
-    ax1.set_xlim(0, max(float(outlier_pct.max()), float(zero_pct.max()), 15.0) * 1.48)
+    max_out = float(outlier_pct.dropna().max()) if outlier_pct.notna().any() else 0.0
+    max_zero = float(zero_pct.dropna().max()) if zero_pct.notna().any() else 0.0
+    ax1.set_xlim(0, max(max_out, max_zero, 15.0) * 1.48)
     ax1.set_yticks(y_pos)
     ax1.set_yticklabels([])
     ax1.set_xlabel("Share of eligible wallets (%)")

@@ -158,7 +158,8 @@ def plot_raw_vs_transformed_shift(
                 fontweight="bold" if tr_c == 0 and raw_c > 0 else "normal",
             )
         ax2.set_xscale("log")
-        ax2.set_xlim(0.35, max(float(cm["count_raw"].max()), 10.0) * 80.0)
+        max_raw_cnt = float(cm["count_raw"].dropna().max()) if cm["count_raw"].notna().any() else 0.0
+        ax2.set_xlim(0.35, max(max_raw_cnt, 10.0) * 80.0)
         ax2.set_yticks(y2)
         ax2.set_yticklabels(cm["label"], fontsize=7.8)
         ax2.set_xlabel("Flagged rows (log10 scale; 0 shown at 0.5 floor)")

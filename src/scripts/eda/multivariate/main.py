@@ -95,6 +95,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[eda.multivariate] Options: {opts}")
     run_multivariate_eda(
         snapshot_dir=args.snapshot_dir,
         output_base_dir=args.output_dir,
