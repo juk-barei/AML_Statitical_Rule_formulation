@@ -253,7 +253,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("quick", "full"), default="quick", help="Profiling mode: quick (sampled) or full (entire dataset).")
     parser.add_argument("--sample-percent", type=float, default=2.0, help="Percentage of rows to sample in quick mode (default: 2.0).")
     parser.add_argument("--snapshot-id", default="", help="Optional snapshot identifier to tag output files.")
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option output.")
     args = parser.parse_args(argv)
+    if not args.quiet:
+        print(f"[profile_local] Options: {vars(args)}")
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()
     output_dir = stage_output_dir(Path(args.output_dir), args.stage)

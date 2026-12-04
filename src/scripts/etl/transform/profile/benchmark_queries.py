@@ -417,6 +417,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=None, help='Maximum number of rows or items to process.')
     parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
     parser.add_argument("--snapshot-id", default="", help="Optional snapshot identifier to tag output files.")
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option output.")
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
@@ -427,6 +428,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        print(f"[benchmark_queries] Options: {vars(args)}")
     schemas = [
         validate_schema_name(item.strip())
         for item in args.schema.split(",")

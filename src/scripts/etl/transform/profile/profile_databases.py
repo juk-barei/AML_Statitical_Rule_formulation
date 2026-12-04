@@ -101,7 +101,11 @@ def main() -> int:
     parser.add_argument("--sources", default="illicit,licit", help="Comma-separated database sources to profile (e.g., illicit,licit).")
     parser.add_argument("--schema", default="public", help="Database schema name to profile (default: public).")
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress resolved-option output.')
     args = parser.parse_args()
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[profile_databases] Options: {opts}")
     load_environment()
     schema = validate_schema_name(args.schema)
     output_dir = Path(args.output_dir)
@@ -111,45 +115,46 @@ def main() -> int:
     overviews, columns, relations = [], [], []
     snapshot_at = datetime.now(UTC).isoformat()
     engines = {}
-    for source in [s.strip() for s in args.sources.split(",") if s.strip()]:
-        if source not in links:
-            raise ValueError(f"Unknown source: {source}")
-        print(f"[{source}] connecting", flush=True)
-        engine = create_database_engine(links[source], is_source=True, pool_size=4)
-        engines[source] = engine
-        inspector = __import__("sqlalchemy").inspect(engine)
-        tables = inspector.get_table_names(schema=schema)
-        print(f"[{source}] tables: {tables}", flush=True)
-        for table in tables:
-            print(f"[{source}] profiling {table}", flush=True)
-            overview, column_rows = profile_table(engine, schema, table)
-            overview["source"] = source
-            overview["schema"] = schema
-            overview["snapshot_at"] = snapshot_at
-            overviews.append(overview)
-            for item in column_rows:
-                item["source"] = source
-                item["schema"] = schema
-                columns.append(item)
-            for fk in inspector.get_foreign_keys(table, schema=schema):
-                relations.append(
-                    {
-                        "source": source,
-                        "schema": schema,
-                        "table": table,
-                        "column": ", ".join(fk.get("constrained_columns") or []),
-                        "references": f"{fk.get('referred_schema') or schema}.{fk.get('referred_table')}",
-                        "referred_columns": ", ".join(fk.get("referred_columns") or []),
-                    }
-                )
+    try:
+        for source in [s.strip() for s in args.sources.split(",") if s.strip()]:
+            if source not in links:
+                raise ValueError(f"Unknown source: {source}")
+            print(f"[{source}] connecting", flush=True)
+            engine = create_database_engine(links[source], is_source=True, pool_size=4)
+            engines[source] = engine
+            inspector = __import__("sqlalchemy").inspect(engine)
+            tables = inspector.get_table_names(schema=schema)
+            print(f"[{source}] tables: {tables}", flush=True)
+            for table in tables:
+                print(f"[{source}] profiling {table}", flush=True)
+                overview, column_rows = profile_table(engine, schema, table)
+                overview["source"] = source
+                overview["schema"] = schema
+                overview["snapshot_at"] = snapshot_at
+                overviews.append(overview)
+                for item in column_rows:
+                    item["source"] = source
+                    item["schema"] = schema
+                    columns.append(item)
+                for fk in inspector.get_foreign_keys(table, schema=schema):
+                    relations.append(
+                        {
+                            "source": source,
+                            "schema": schema,
+                            "table": table,
+                            "column": ", ".join(fk.get("constrained_columns") or []),
+                            "references": f"{fk.get('referred_schema') or schema}.{fk.get('referred_table')}",
+                            "referred_columns": ", ".join(fk.get("referred_columns") or []),
+                        }
+                    )
 
-    pd.DataFrame(overviews).to_csv(output_dir / "db_overview.csv", index=False)
-    pd.DataFrame(columns).to_csv(output_dir / "columns.csv", index=False)
-    pd.DataFrame(relations).to_csv(output_dir / "relations.csv", index=False)
-    print(f"Wrote {output_dir}/db_overview.csv, columns.csv, relations.csv", flush=True)
-
-    for engine in engines.values():
-        engine.dispose()
+        pd.DataFrame(overviews).to_csv(output_dir / "db_overview.csv", index=False)
+        pd.DataFrame(columns).to_csv(output_dir / "columns.csv", index=False)
+        pd.DataFrame(relations).to_csv(output_dir / "relations.csv", index=False)
+        print(f"Wrote {output_dir}/db_overview.csv, columns.csv, relations.csv", flush=True)
+    finally:
+        for engine in engines.values():
+            engine.dispose()
     return 0
 
 

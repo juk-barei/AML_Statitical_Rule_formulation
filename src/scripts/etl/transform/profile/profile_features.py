@@ -283,12 +283,26 @@ def build_cohort(
 
     if source.has_table("blacklisted_wallets"):
         blacklist = source.table("blacklisted_wallets")
-        blacklisted = (
-            select(blacklist.c.wallet_address.label("address"))
-            .where(
-                blacklist.c.label == 1,
-                blacklist.c.wallet_address.is_not(None),
+        bl_select = select(blacklist.c.wallet_address.label("address")).where(
+            blacklist.c.label == 1,
+            blacklist.c.wallet_address.is_not(None),
+        )
+        if source.has_table("wallet_hops"):
+            hops_tbl = source.table("wallet_hops")
+            bl_select = bl_select.union(
+                select(hops_tbl.c.wallet_address.label("address")).where(
+                    hops_tbl.c.hop_level == 0,
+                    hops_tbl.c.wallet_address.is_not(None),
+                )
             )
+        else:
+            bl_select = bl_select.distinct()
+        blacklisted = bl_select.subquery("blacklisted")
+    elif source.has_table("wallet_hops"):
+        hops_tbl = source.table("wallet_hops")
+        blacklisted = (
+            select(hops_tbl.c.wallet_address.label("address"))
+            .where(hops_tbl.c.hop_level == 0, hops_tbl.c.wallet_address.is_not(None))
             .distinct()
             .subquery("blacklisted")
         )
@@ -370,7 +384,7 @@ def _wallet_events(transactions: Table, cohort: Select) -> Subquery:
     ).select_from(
         transactions.join(scope, scope.c.address == transactions.c.to_address)
     )
-    return outgoing.union(incoming).subquery("wallet_events")
+    return outgoing.union_all(incoming).subquery("wallet_events")
 
 
 def _event_aggregates(events: Subquery) -> Subquery:
@@ -467,6 +481,7 @@ def _jaccard_counts(transactions: Table, cohort: Select) -> Subquery:
             transactions.c.token_symbol == literal("TRX"),
             transactions.c.to_address.is_not(None),
             transactions.c.from_address.is_not(None),
+            transactions.c.from_address != transactions.c.to_address,
         )
         .group_by(transactions.c.to_address, transactions.c.from_address)
         .subquery("trx_funders")
@@ -485,6 +500,7 @@ def _jaccard_counts(transactions: Table, cohort: Select) -> Subquery:
             transactions.c.token_symbol == literal("USDT"),
             transactions.c.to_address.is_not(None),
             transactions.c.from_address.is_not(None),
+            transactions.c.from_address != transactions.c.to_address,
         )
         .group_by(transactions.c.from_address, transactions.c.to_address)
         .subquery("usdt_recipients")
@@ -1001,7 +1017,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
     parser.add_argument("--limit-wallets", type=int, default=None, help='Specify limit wallets.')
     parser.add_argument("--dry-run", action="store_true", help='Run without writing output files or mutating state.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress resolved-option output.')
     args = parser.parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[profile_features] Options: {opts}")
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()
     try:

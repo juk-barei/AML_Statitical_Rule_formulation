@@ -93,11 +93,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Validate paths and print summary without writing CSV output.",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress resolved-option output.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        print(f"[compare_stages] Options: {vars(args)}")
     raw_dist = Path(args.raw_dir) / "local_wallet_distributions.csv"
     tr_dist = Path(args.transformed_dir) / "local_wallet_distributions.csv"
     out_path = Path(args.transformed_dir) / "raw_vs_transformed_diff.csv"

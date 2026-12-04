@@ -52,7 +52,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--benchmark-limit", type=int, default=None, help="Maximum rows per benchmark query (default: no limit).")
     parser.add_argument("--benchmark-repeat", type=int, default=1, help="Number of times to repeat each benchmark query (default: 1).")
     parser.add_argument("--load-dir", default=str(ETL_OUTPUT_DIR / "load"), help="Directory containing loaded ETL Parquet/DuckDB files.")
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option output.")
     args = parser.parse_args(argv)
+    if not args.quiet:
+        print(f"[run_profile] Options: {vars(args)}")
 
     requested = AVAILABLE_PARTS if args.parts == "all" else tuple(
         part.strip() for part in args.parts.split(",") if part.strip()
