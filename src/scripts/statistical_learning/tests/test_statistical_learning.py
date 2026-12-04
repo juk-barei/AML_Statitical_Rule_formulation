@@ -473,6 +473,71 @@ class TestStatisticalLearning(unittest.TestCase):
                 )
             self.assertGreater(res["oof_metrics"]["roc_auc"], 0.80)
 
+    def test_phase4_parity_ties_and_holdout_guards(self) -> None:
+        from scipy import stats
+
+        from src.scripts.statistical_learning.ml.model import (
+            check_suspicious_monotonicity,
+            outer_holdout_split,
+            predict_wallet_from_ml_model,
+        )
+        from src.scripts.statistical_learning.rule_based import run_rule_based
+        from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+
+        # 1. Tie-averaged Spearman in check_suspicious_monotonicity
+        hops = np.repeat([1.0, 2.0, 3.0, 4.0, 5.0], 4)
+        scores = np.array([0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6, 0.6, 0.5, 0.5, 0.4, 0.4, 0.3, 0.3, 0.2, 0.2, 0.1, 0.1, 0.05, 0.05])
+        mono = check_suspicious_monotonicity(scores, hops)
+        expected_rho = float(stats.spearmanr(hops, scores).statistic)  # type: ignore[attr-defined]
+        self.assertAlmostEqual(mono["spearman_rho"], expected_rho, places=10)
+
+        # 2. outer_holdout_split must not exhaust a 1-group class from dev_mask
+        groups_single = np.array(["pos_only", "pos_only", "neg_1", "neg_2", "neg_3"])
+        y_single = np.array([1, 1, 0, 0, 0])
+        dev_m, hold_m = outer_holdout_split(groups_single, y=y_single, holdout_frac=0.5, seed=42)
+        self.assertTrue(np.any(dev_m & (y_single == 1)))
+        self.assertTrue(np.any(hold_m))
+
+        # 3. Serving helpers derive activity_band from total_tx_count and handle NaN/strings
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            ml_out = tmp_path / "ml_out"
+            rb_out = tmp_path / "rb_out" / "capped"
+            run_statistical_learning(
+                snapshot_dir=snap_dir, output_base_dir=ml_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False
+            )
+            run_rule_based(
+                snapshot_dir=snap_dir, output_base_dir=rb_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False
+            )
+            # Double-nesting guard: passing .../capped must not create .../capped/capped
+            self.assertFalse((rb_out / "capped").exists())
+            ml_art = json.loads(next((ml_out / "capped").glob("*_ml_model.json")).read_text(encoding="utf-8"))
+            rb_cfg = json.loads(next(rb_out.glob("*_rule_config.json")).read_text(encoding="utf-8"))
+
+            feat_explicit = {
+                "total_tx_count": 25,
+                "activity_band": "tx_20_plus",
+                "burst_ratio_usdt": 0.9,
+                "log1p_tx_lifetime_days": 0.5,
+                "jaccard_index": 0.3,
+                "log1p_cv_delta_t_all": 0.2,
+                "elig_h1": float("nan"),
+                "amount_cv_usdt": "invalid",
+            }
+            feat_derived = {**feat_explicit}
+            del feat_derived["activity_band"]
+            self.assertAlmostEqual(
+                predict_wallet_from_ml_model(feat_explicit, ml_art, tier="glm"),
+                predict_wallet_from_ml_model(feat_derived, ml_art, tier="glm"),
+                places=12,
+            )
+            self.assertAlmostEqual(
+                predict_wallet_from_rule_config(feat_explicit, rb_cfg),
+                predict_wallet_from_rule_config(feat_derived, rb_cfg),
+                places=12,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
