@@ -221,6 +221,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[eda.profile] Options: {opts}")
     groups = [g.strip().lower() for g in args.groups.split(",") if g.strip()]
     unknown = [g for g in groups if g not in VALID_GROUPS]
     if unknown:

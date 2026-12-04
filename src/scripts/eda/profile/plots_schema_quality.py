@@ -368,7 +368,8 @@ def plot_quality_and_cleaning_anomalies(
                 color=INK_PRIMARY,
             )
         ax.set_xscale("log")
-        ax.set_xlim(1, max(anom["count"].max(), 10.0) * 60.0)
+        max_cnt = float(anom["count"].dropna().max()) if anom["count"].notna().any() else 0.0
+        ax.set_xlim(1, max(max_cnt, 10.0) * 60.0)
         ax.set_ylim(-2.8, len(anom) - 0.3)
         ax.set_yticks(y)
         ax.set_yticklabels(anom["label"], fontsize=8.1)

@@ -14,7 +14,7 @@ from src.scripts.config import COHORT_ORDER, HOP_LEVELS, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     WalletSample,
-    sample_wallets_stratified,
+    sample_wallets_for_mode,
 )
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
@@ -39,6 +39,7 @@ def plot_bivariate_4arm_comparison(
     snapshot: TransformedSnapshot,
     *,
     sample: WalletSample | None = None,
+    mode: str = "capped",
     seed: int = 42,
     max_per_cohort: int = 12_000,
     out_path: Path | None = None,
@@ -57,9 +58,10 @@ def plot_bivariate_4arm_comparison(
     wallet_sample = (
         sample
         if sample is not None
-        else sample_wallets_stratified(
+        else sample_wallets_for_mode(
             snapshot,
             list(feature_cols),
+            mode=mode,
             seed=seed,
             max_per_cohort=max_per_cohort,
             illicit_census=True,
@@ -221,7 +223,9 @@ def plot_bivariate_h4_hurdle_and_hops(
         )
     ax0.set_xticks(x0)
     ax0.set_xticklabels(hurdle["wallet_class"], fontsize=8.8, fontweight="bold")
-    ax0.set_ylim(0, max(float((hurdle["nonzero_ci_high"] * 100.0).max()), 10.0) * 1.38)
+    ci_high_vals = pd.to_numeric(hurdle["nonzero_ci_high"], errors="coerce").dropna()
+    max_ci_pct = float((ci_high_vals * 100.0).max()) if not ci_high_vals.empty else 0.0
+    ax0.set_ylim(0, max(max_ci_pct, 10.0) * 1.38)
     ax0.set_ylabel("Non-zero Jaccard rate: P(jaccard > 0 | elig_h4) (%)")
     ax0.set_title("A. [H4] Zero-Inflation Hurdle Rate & Conditional Positive Median", loc="left")
     ax0.grid(axis="x", visible=False)

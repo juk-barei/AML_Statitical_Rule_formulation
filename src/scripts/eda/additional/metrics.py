@@ -336,7 +336,7 @@ def compute_h2_simpson_paradox_metrics(snapshot: TransformedSnapshot) -> tuple[p
         FROM wallet_features
         WHERE log1p_tx_lifetime_days IS NOT NULL
           AND wallet_class IN ('illicit', 'licit', 'suspicious')
-        QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= 10000
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY md5(wallet_address || ':42')) <= 10000
     """
     scatter_df = query_full_frame(snapshot, scatter_sql)
     return strat_df, scatter_df
@@ -360,7 +360,7 @@ def compute_h6_sessionization_metrics(
     )
     snapshot.validate_columns(
         "clean_transactions",
-        ["from_address", "block_timestamp", "is_valid_for_features"],
+        ["from_address", "to_address", "block_timestamp", "tx_hash", "is_valid_for_features"],
     )
 
     gap_sql = """
@@ -409,136 +409,118 @@ def compute_h6_sessionization_metrics(
     sample_filter = (
         ""
         if mode == "full"
-        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY md5(wallet_address || ':42')) <= {sample_wallets_per_cohort}"
     )
 
-    tau_sql = f"""
-        WITH sample_w AS (
-            SELECT wallet_address, wallet_class, cv_delta_t_all
-            FROM wallet_features
-            WHERE wallet_class IN ('illicit', 'licit')
-              AND total_tx_count >= 5
-            {sample_filter}
-        ),
-        all_events AS (
-            SELECT tx.from_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
-            FROM clean_transactions tx
-            JOIN sample_w w ON tx.from_address = w.wallet_address
-            WHERE tx.is_valid_for_features = TRUE
-            UNION ALL
-            SELECT tx.to_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
-            FROM clean_transactions tx
-            JOIN sample_w w ON tx.to_address = w.wallet_address
-            WHERE tx.is_valid_for_features = TRUE
-        ),
-        ordered_tx AS (
+    from src.scripts.eda._shared.snapshot_io import open_snapshot_duckdb
+
+    # Materialize ordered_tx ONCE and evaluate each tau sequentially so DuckDB never replicates 6x in memory
+    con = open_snapshot_duckdb(snapshot)
+    try:
+        con.execute(
+            f"""
+            CREATE TEMP TABLE _h6_ordered_tx AS
+            WITH sample_w AS (
+                SELECT wallet_address, wallet_class, cv_delta_t_all
+                FROM wallet_features
+                WHERE wallet_class IN ('illicit', 'licit')
+                  AND total_tx_count >= 5
+                {sample_filter}
+            ),
+            all_events AS (
+                SELECT tx.from_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
+                FROM clean_transactions tx
+                JOIN sample_w w ON tx.from_address = w.wallet_address
+                WHERE tx.is_valid_for_features = TRUE
+                UNION ALL
+                SELECT tx.to_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
+                FROM clean_transactions tx
+                JOIN sample_w w ON tx.to_address = w.wallet_address
+                WHERE tx.is_valid_for_features = TRUE
+            ),
+            ordered AS (
+                SELECT
+                    wallet_address,
+                    wallet_class,
+                    lifetime_cv,
+                    epoch(block_timestamp) AS ts,
+                    tx_hash,
+                    epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
+                FROM all_events
+            )
+            SELECT wallet_address, wallet_class, lifetime_cv, ts, tx_hash, delta_t
+            FROM ordered
+            WHERE delta_t IS NOT NULL AND delta_t > 0
+            """
+        )
+        sens_frames: list[pd.DataFrame] = []
+        for tau_sec, tau_label in (
+            (1800, "30m"),
+            (3600, "1h"),
+            (7200, "2h"),
+            (14400, "4h"),
+            (28800, "8h"),
+            (86400, "24h"),
+        ):
+            sens_frames.append(
+                con.execute(
+                    f"""
+                    WITH sessions AS (
+                        SELECT
+                            wallet_address, wallet_class, delta_t,
+                            SUM(CASE WHEN delta_t > {tau_sec} THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
+                        FROM _h6_ordered_tx
+                    ),
+                    session_stats AS (
+                        SELECT
+                            wallet_address, wallet_class, session_id,
+                            STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) AS session_cv
+                        FROM sessions
+                        GROUP BY wallet_address, wallet_class, session_id
+                        HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
+                    )
+                    SELECT
+                        {tau_sec} AS tau_sec,
+                        '{tau_label}' AS tau_label,
+                        wallet_class,
+                        COUNT(*)::BIGINT AS n_sessions,
+                        QUANTILE_CONT(session_cv, 0.50)::DOUBLE AS median_session_cv,
+                        ROUND((COUNT(*) FILTER (WHERE session_cv < 0.15)::DOUBLE / GREATEST(COUNT(*), 1) * 100.0), 2) AS robotic_share_pct
+                    FROM session_stats
+                    GROUP BY wallet_class
+                    ORDER BY wallet_class
+                    """
+                ).fetch_df()
+            )
+        sens_df = pd.concat(sens_frames, ignore_index=True) if sens_frames else pd.DataFrame()
+        scatter_df = con.execute(
+            """
+            WITH sessions AS (
+                SELECT
+                    wallet_address, wallet_class, lifetime_cv, delta_t,
+                    SUM(CASE WHEN delta_t > 3600 THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
+                FROM _h6_ordered_tx
+                WHERE lifetime_cv IS NOT NULL
+            ),
+            session_cvs AS (
+                SELECT
+                    wallet_address, wallet_class, lifetime_cv, session_id,
+                    STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) AS session_cv
+                FROM sessions
+                GROUP BY wallet_address, wallet_class, lifetime_cv, session_id
+                HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
+            )
             SELECT
                 wallet_address,
                 wallet_class,
                 lifetime_cv,
-                epoch(block_timestamp) as ts,
-                tx_hash,
-                epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
-            FROM all_events
-        ),
-        tau_runs AS (
-            SELECT 1800 AS tau_sec, '30m' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-            UNION ALL
-            SELECT 3600 AS tau_sec, '1h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-            UNION ALL
-            SELECT 7200 AS tau_sec, '2h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-            UNION ALL
-            SELECT 14400 AS tau_sec, '4h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-            UNION ALL
-            SELECT 28800 AS tau_sec, '8h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-            UNION ALL
-            SELECT 86400 AS tau_sec, '24h' AS tau_label, wallet_address, wallet_class, ts, tx_hash, delta_t FROM ordered_tx WHERE delta_t IS NOT NULL
-        ),
-        sessions AS (
-            SELECT
-                tau_sec, tau_label, wallet_address, wallet_class, delta_t,
-                SUM(CASE WHEN delta_t > tau_sec THEN 1 ELSE 0 END) OVER (PARTITION BY tau_sec, wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
-            FROM tau_runs
-        ),
-        session_stats AS (
-            SELECT
-                tau_sec, tau_label, wallet_address, wallet_class, session_id,
-                COUNT(*) as session_n,
-                STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) as session_cv
-            FROM sessions
-            GROUP BY tau_sec, tau_label, wallet_address, wallet_class, session_id
-            HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
-        )
-        SELECT
-            tau_sec, tau_label, wallet_class,
-            COUNT(*)::BIGINT as n_sessions,
-            QUANTILE_CONT(session_cv, 0.50)::DOUBLE as median_session_cv,
-            ROUND((COUNT(*) FILTER (WHERE session_cv < 0.15)::DOUBLE / GREATEST(COUNT(*), 1) * 100.0), 2) as robotic_share_pct
-        FROM session_stats
-        GROUP BY tau_sec, tau_label, wallet_class
-        ORDER BY tau_sec, wallet_class
-    """
-    sens_df = query_full_frame(snapshot, tau_sql)
-
-    scatter_filter = (
-        ""
-        if mode == "full"
-        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
-    )
-    scatter_sql = f"""
-        WITH sample_w AS (
-            SELECT wallet_address, wallet_class, cv_delta_t_all
-            FROM wallet_features
-            WHERE wallet_class IN ('illicit', 'licit')
-              AND total_tx_count >= 5
-              AND cv_delta_t_all IS NOT NULL
-            {scatter_filter}
-        ),
-        all_events AS (
-            SELECT tx.from_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
-            FROM clean_transactions tx
-            JOIN sample_w w ON tx.from_address = w.wallet_address
-            WHERE tx.is_valid_for_features = TRUE
-            UNION ALL
-            SELECT tx.to_address AS wallet_address, w.wallet_class, w.cv_delta_t_all AS lifetime_cv, tx.block_timestamp, tx.tx_hash
-            FROM clean_transactions tx
-            JOIN sample_w w ON tx.to_address = w.wallet_address
-            WHERE tx.is_valid_for_features = TRUE
-        ),
-        ordered_tx AS (
-            SELECT
-                wallet_address,
-                wallet_class,
-                lifetime_cv,
-                epoch(block_timestamp) as ts,
-                tx_hash,
-                epoch(block_timestamp) - epoch(LAG(block_timestamp) OVER (PARTITION BY wallet_address ORDER BY block_timestamp ASC, tx_hash ASC)) AS delta_t
-            FROM all_events
-        ),
-        sessions AS (
-            SELECT
-                wallet_address, wallet_class, lifetime_cv, delta_t,
-                SUM(CASE WHEN delta_t > 3600 THEN 1 ELSE 0 END) OVER (PARTITION BY wallet_address ORDER BY ts ASC, tx_hash ASC) AS session_id
-            FROM ordered_tx
-            WHERE delta_t IS NOT NULL
-        ),
-        session_cvs AS (
-            SELECT
-                wallet_address, wallet_class, lifetime_cv, session_id,
-                STDDEV(delta_t) / NULLIF(AVG(delta_t), 0) as session_cv
-            FROM sessions
-            GROUP BY wallet_address, wallet_class, lifetime_cv, session_id
-            HAVING COUNT(*) >= 3 AND STDDEV(delta_t) IS NOT NULL
-        )
-        SELECT
-            wallet_address,
-            wallet_class,
-            lifetime_cv,
-            AVG(session_cv)::DOUBLE as mean_session_cv
-        FROM session_cvs
-        GROUP BY wallet_address, wallet_class, lifetime_cv
-    """
-    scatter_df = _query_mode_frame(snapshot, scatter_sql, mode=mode)
+                AVG(session_cv)::DOUBLE AS mean_session_cv
+            FROM session_cvs
+            GROUP BY wallet_address, wallet_class, lifetime_cv
+            """
+        ).fetch_df()
+    finally:
+        con.close()
     return gap_df, sens_df, scatter_df
 
 
@@ -566,7 +548,7 @@ def compute_h3_rolling_window_metrics(
     deg_filter = (
         ""
         if mode == "full"
-        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY hash(wallet_address)) <= {sample_wallets_per_cohort}"
+        else f"QUALIFY wallet_class = 'illicit' OR ROW_NUMBER() OVER (PARTITION BY wallet_class ORDER BY md5(wallet_address || ':42')) <= {sample_wallets_per_cohort}"
     )
     deg_sql = f"""
         WITH sample_w AS (
