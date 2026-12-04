@@ -1,9 +1,13 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-11-28 | Edit count: 1 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-04 | Edit count: 2 -->
 
-- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot, builds and indexes the managed PostgreSQL `wallet_serving` table, and maps `S1`–`S6` AML rules to UI/API responses.
+- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
-- **Related:** [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`handoff-ds-hypothesis-team.md`](handoff-ds-hypothesis-team.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/dev/software_concepts/02-layers-and-boundaries.md`](../../software_concepts/02-layers-and-boundaries.md).
+- **Calibrated model/rule exports (`full` mode):**
+  - Rule-based (`4` files): `outputs/statistical_learning/rule_based/full/` (`2026-12-04_12-36-06_layhok14_rule_config.json`, `*_manifest.json`, `layhok14_cv_metrics.csv`, `layhok14_rule_weights.csv`).
+  - ML Tier-1 GLM + Tier-2 GBDT (`5` files): `outputs/statistical_learning/ml/full/` (`2026-12-04_12-57-31_layhok14_ml_model.json`, `*_manifest.json`, `layhok14_coefficients.csv`, `layhok14_cv_metrics.csv`, `*_pr_and_calibration.png`).
+  - *(Matching `capped/` exports live under `outputs/statistical_learning/{rule_based,ml}/capped/` for lightweight reference.)*
+- **Related:** [`WA_guides.md`](../../WA_guides.md), [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`handoff-ds-hypothesis-team.md`](handoff-ds-hypothesis-team.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/dev/software_concepts/02-layers-and-boundaries.md`](../../software_concepts/02-layers-and-boundaries.md).
 
 > [!NOTE]
 > `manifest.json` records `"partial": true` and per-table `"status": "unknown"` solely because the derived PostgreSQL `transform` schema has no `_etl_progress` ingestion tracking table. All 5 exported Parquet tables are **100% row-complete** and SHA-256 verified against the materialized local database.
@@ -29,8 +33,14 @@ Verify SHA-256 hashes from `manifest.json` before loading anything.
 | `wallet_features.parquet` | `9,876,867` | `632 MB` | **Required (Primary).** Wallet-grain behavioral metrics, eligibility flags, and draft rule flags for `S1`–`S6`. |
 | `cohort_wallet.parquet` | `9,876,867` | `261 MB` | **Required (Metadata join).** Provides `blacklisted_utc` and `has_blacklist_timestamp` (1:1 join on `wallet_address`). |
 | `clean_wallet_hops.parquet` | `6,965,210` | `642 MB` | **Optional.** Load only if the UI renders seed-to-wallet hop lineage (`seed_address -> parent_address -> wallet_address`, `via_tx_hash`, `via_tx_status`). |
-| `clean_transactions.parquet` | `26,189,701` | `2.65 GB` | **Do NOT load into web DB.** Analytical L1 archive used offline by DS (and offline batch job for `S3` 1.5h windowing). |
+| `clean_transactions.parquet` | `26,189,701` | `2.65 GB` | **Do NOT load into web DB.** Analytical L1 archive used offline by DS (and offline batch job for `S3` 1.5h windowing). Can be omitted when transferring the serving bundle. |
 | `clean_tx_conflicts.parquet` | `3,194` | `386 KB` | **Do NOT load into web DB.** ETL cross-schema audit log only. |
+
+> [!WARNING]
+> **Using `extract/main.py --source parquet` vs. DuckDB direct build:** `src/scripts/etl/extract/parquet_source.py` is designed to restore raw/transform mirror schemas (`--schema transform`), not to build `wallet_serving` directly. If you choose to ingest into a local staging PostgreSQL database with it:
+> 1. Pass `--parq-allow-partial` (required because the derived `transform` manifest carries `"partial": true` / `"status": "unknown"`).
+> 2. Pass `--tables wallet_features,cohort_wallet` (otherwise `--tables all` copies all `26,189,701` `clean_transactions` rows).
+> 3. Create `wallet_serving` and `PRIMARY KEY (address)` afterward via SQL — `POST_INGEST_INDEXES` in `extract/main.py` only indexes raw L0 tables (`accounts`, `transactions`, `blacklisted_wallets`, `wallet_hops`).
 
 ### Handling `*_exact` Columns in `wallet_features.parquet`
 
@@ -62,19 +72,35 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
     min_passthrough_sec_usdt   DOUBLE PRECISION,       -- S1 raw metric
     in_out_vol_ratio_usdt      DOUBLE PRECISION,       -- S1 volume ratio
     burst_ratio_usdt           DOUBLE PRECISION,       -- S2 (>=5 USDT events)
+    burst_ratio_usdt_any       DOUBLE PRECISION,       -- STL feature (>=1 USDT event)
+    in_degree_usdt             BIGINT,                 -- S3 / STL feature
+    out_degree_usdt            BIGINT,                 -- S3 / STL feature
     fan_out_in_ratio_usdt      DOUBLE PRECISION,       -- S3 lifetime proxy
     amount_cv_usdt             DOUBLE PRECISION,       -- S3 lifetime proxy
     jaccard_index              DOUBLE PRECISION,       -- S4 gas co-occurrence
     cv_delta_t_all             DOUBLE PRECISION,       -- S6 inter-arrival CV
 
-    -- Draft rule flags & final score (updated once DS calibrates thresholds/weights)
+    -- Log1p & eligibility inputs consumed by rule_config.json and ml_model.json
+    log1p_total_tx_count         DOUBLE PRECISION,
+    log1p_usdt_volume            DOUBLE PRECISION,
+    log1p_tx_lifetime_days       DOUBLE PRECISION,
+    log1p_cv_delta_t_all         DOUBLE PRECISION,
+    log1p_cv_delta_t_out         DOUBLE PRECISION,
+    log1p_min_passthrough_sec_usdt DOUBLE PRECISION,
+    elig_h1                      BOOLEAN,
+    elig_h2_ge5                  BOOLEAN,
+    elig_h4                      BOOLEAN,
+    elig_h6_all                  BOOLEAN,
+    elig_h6_out                  BOOLEAN,
+
+    -- Draft rule flags & scores (score at API runtime from rule_config.json / ml_model.json, or pre-populate)
     s1_pass                    BOOLEAN,                -- h1_pass_15m = 1 AND in_out_vol_ratio_usdt >= 0.95
     s2_pass                    BOOLEAN,                -- h2_pass_ge5 = 1
-    s3_pass                    BOOLEAN,                -- NULL until DS computes 1.5h window S3 batch
+    s3_pass                    BOOLEAN,                -- NULL until 1.5h window S3 batch runs
     s4_pass                    BOOLEAN,                -- h4_pass = 1
     s5_score                   DOUBLE PRECISION,       -- 10 * 2^(1-min_hop_level) for 1..4, 0 else (10 if illicit)
     s6_pass                    BOOLEAN,                -- h6_pass_all = 1
-    risk_score                 DOUBLE PRECISION,       -- R(A) = min(10, sum w_i * S_i); NULL until calibrated
+    risk_score                 DOUBLE PRECISION,       -- Optional precomputed probability/score; NULL if scored at API runtime
 
     snapshot_id                VARCHAR(80)  NOT NULL,
     updated_at                 TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -129,7 +155,7 @@ ANALYZE wallet_serving_next;
 | **S4** (TRON Gas Co-Occurrence) | **Ready** | `jaccard_index`, `h4_pass`, `elig_h4` | Wait for DS (`H4`) to verify `>= 0.50` cutoff (note: only `52 / 13,417` eligible illicit wallets pass at `0.50`; threshold/direction may change). |
 | **S5** (Seed Proximity) | **Ready (1-line formula)** | `wallet_class`, `min_hop_level`, `seed_count`, `primary_seed_address` | Compute `s5_score = 10 * 2^(1 - min_hop_level)` for `min_hop_level BETWEEN 1 AND 4` (`0` for `5` or `NULL`; override to `10` for `wallet_class = 'illicit'`). |
 | **S6** (Inter-Arrival Consistency) | **Ready** | `cv_delta_t_all`, `cv_delta_t_out`, `h6_pass_all`, `h6_pass_out`, `elig_h6_all` | Wait for DS (`H6`) to confirm/re-calibrate `< 0.15` cutoff (and decide all-direction vs OUT-only / session-split). |
-| **Combined `R(A)` Risk Score** | **Pending DS Calibration** | Individual feature inputs ready | DS / ML team delivers calibrated thresholds + rule weights `w1..w6` (`R(A) = min(10, sum w_i * S_i)`). |
+| **Calibrated Rule & ML Risk Scoring** | **Ready (`full` & `capped` JSON exported)** | `rule_config.json` & `ml_model.json` + feature/eligibility inputs above | Consume `2026-12-04_12-36-06_layhok14_rule_config.json` (`predict_wallet_from_rule_config`) and/or `2026-12-04_12-57-31_layhok14_ml_model.json` (`predict_wallet_from_ml_model`, `tier="glm"` or `"gbdt"`) in your API or batch loader. |
 | **Unseen Live Wallets** | **Out of snapshot scope** | Snapshot covers `9,876,867` wallets up to `2026-11-23` | Lookup misses (`404` in `wallet_serving`) need either an "Address not in static snapshot" state or an on-demand TronGrid fetcher running the exact `S1`–`S6` scoring logic. |
 
 ---
@@ -137,7 +163,7 @@ ANALYZE wallet_serving_next;
 ## 6. Main Operational Steps (Snapshot to Production API)
 
 1. **Verify integrity:** Check `sha256sum` on all downloaded Parquet files against `manifest.json` before touching PostgreSQL.
-2. **Build `wallet_serving.csv` or stream via DuckDB:** Run a local DuckDB query joining `wallet_features.parquet` and `cohort_wallet.parquet` on `wallet_address`, dropping all `*_exact` columns, computing `s1_pass` and `s5_score`, and tagging `snapshot_id = 'phase1_transformed_transform_20261127T224625Z'`.
+2. **Option A — Build `wallet_serving_load.csv` via DuckDB (Recommended, streaming `< 2 GB` RAM):** Run a local DuckDB query joining `wallet_features.parquet` and `cohort_wallet.parquet` on `wallet_address`, dropping all `*_exact` columns, keeping all `log1p_*` and `elig_*` inputs needed by `rule_config.json` / `ml_model.json`, computing `s1_pass` and `s5_score`, and tagging `snapshot_id = 'phase1_transformed_transform_20261127T224625Z'`.
    ```sql
    -- DuckDB one-shot assembly into COPY-ready CSV (streaming, < 2 GB RAM)
    COPY (
@@ -156,10 +182,24 @@ ANALYZE wallet_serving_next;
        f.min_passthrough_sec_usdt,
        f.in_out_vol_ratio_usdt,
        f.burst_ratio_usdt,
+       f.burst_ratio_usdt_any,
+       f.in_degree_usdt,
+       f.out_degree_usdt,
        f.fan_out_in_ratio_usdt,
        f.amount_cv_usdt,
        f.jaccard_index,
        f.cv_delta_t_all,
+       f.log1p_total_tx_count,
+       f.log1p_usdt_volume,
+       f.log1p_tx_lifetime_days,
+       f.log1p_cv_delta_t_all,
+       f.log1p_cv_delta_t_out,
+       f.log1p_min_passthrough_sec_usdt,
+       f.elig_h1,
+       f.elig_h2_ge5,
+       f.elig_h4,
+       f.elig_h6_all,
+       f.elig_h6_out,
        CASE WHEN f.elig_h1 THEN (f.h1_pass_15m = 1 AND f.in_out_vol_ratio_usdt >= 0.95) END AS s1_pass,
        CASE WHEN f.elig_h2_ge5 THEN (f.h2_pass_ge5 = 1) END AS s2_pass,
        CAST(NULL AS BOOLEAN) AS s3_pass,
@@ -177,9 +217,39 @@ ANALYZE wallet_serving_next;
        USING (wallet_address)
    ) TO 'wallet_serving_load.csv' (HEADER, FORMAT CSV);
    ```
-3. **Bulk load into staging table (`wallet_serving_next`):** Use PostgreSQL `\copy wallet_serving_next FROM 'wallet_serving_load.csv' WITH (FORMAT csv, HEADER true)` with zero indexes present.
+   **Option B — Load separate `transform` tables via `extract/main.py --source parquet` (if staging inside PostgreSQL):**
+   ```bash
+   python -m src.scripts.etl.extract.main \
+     --source parquet \
+     --parq-source-path /absolute/path/to/phase1_transformed_transform_20261127T224625Z \
+     --schema transform \
+     --tables wallet_features,cohort_wallet \
+     --parq-allow-partial
+   ```
+   Then run `CREATE TABLE wallet_serving_next AS SELECT ...` inside PostgreSQL joining `transform.wallet_features` and `transform.cohort_wallet`, and apply step 4 below (`PRIMARY KEY (address)` + `ANALYZE`).
+3. **Bulk load into staging table (`wallet_serving_next`, Option A):** Use PostgreSQL `\copy wallet_serving_next FROM 'wallet_serving_load.csv' WITH (FORMAT csv, HEADER true)` with zero indexes present.
 4. **Create PK, secondary indexes, and `ANALYZE`:** Run the index block in §4, verify row count equals `9,876,867`, and test `EXPLAIN ANALYZE SELECT * FROM wallet_serving_next WHERE address = '<sample>';` (must show `Index Scan using wallet_serving_next_pkey`, `< 5 ms`).
 5. **Atomic table swap & read-only role:** Swap `wallet_serving` ↔ `wallet_serving_next` inside a single `BEGIN; ... COMMIT;` transaction, grant `SELECT` only to the web API user, and log `snapshot_id` in your API health/metadata endpoint.
+
+### 6.1 Scoring a Wallet Row from `rule_config.json` & `ml_model.json`
+
+Once the API queries a row `wallet_row` (`dict`) from `wallet_serving`, score it directly with the exported JSON artifacts (or run the same helpers offline in a batch job before `COPY` if populating `wallet_serving.risk_score`):
+
+```python
+import json
+from pathlib import Path
+from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
+
+rule_cfg = json.loads(Path("outputs/statistical_learning/rule_based/full/2026-12-04_12-36-06_layhok14_rule_config.json").read_text())
+ml_cfg = json.loads(Path("outputs/statistical_learning/ml/full/2026-12-04_12-57-31_layhok14_ml_model.json").read_text())
+
+p_rule = predict_wallet_from_rule_config(wallet_row, rule_cfg)              # calibrated probability in [0, 1]
+p_glm = predict_wallet_from_ml_model(wallet_row, ml_cfg, tier="glm")        # Tier-1 GLM probability
+p_gbdt = predict_wallet_from_ml_model(wallet_row, ml_cfg, tier="gbdt")      # Tier-2 GBDT probability
+```
+
+`predict_wallet_from_rule_config` and `predict_wallet_from_ml_model` derive `activity_band` automatically from `total_tx_count` when omitted and handle `NULL`/`NaN` metrics without mutating raw feature columns.
 
 ---
 
