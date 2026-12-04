@@ -355,6 +355,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[ht.h4] Options: {opts}")
     sampler = sampler_from_args(args)
     run_h4_pipeline(
         snapshot=load_transformed_snapshot(args.snapshot_dir),
