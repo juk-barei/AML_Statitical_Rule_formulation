@@ -314,6 +314,38 @@ class TestEdaShared(unittest.TestCase):
         mat = weighted_corr_matrix(pd.DataFrame({"x": x, "y": y}), ["x", "y"], w)
         self.assertLess(mat.loc["x", "y"], -0.95)
 
+        # Vectorized _weighted_midranks must handle ties and matched provenance cleanly
+        import numpy as np
+        from src.scripts.eda._shared.snapshot_io import WalletSample, _weighted_midranks
+        from src.scripts.eda._shared.style import save_figure_and_table
+
+        ranks = _weighted_midranks(np.array([10.0, 20.0, 10.0, 30.0]), np.array([1.0, 2.0, 3.0, 4.0]))
+        # 10.0 has total weight 1+3=4 -> midrank 2.0; 20.0 -> 4+1=5.0; 30.0 -> 6+2=8.0
+        np.testing.assert_allclose(ranks, [2.0, 5.0, 2.0, 8.0], atol=1e-12)
+
+        ws_matched = WalletSample(
+            wallets=pd.DataFrame({"wallet_class": ["illicit", "licit"]}),
+            snapshot_id="snap",
+            seed=42,
+            strata_column="wallet_class",
+            illicit_census=True,
+            max_per_stratum=1,
+            full_counts_by_stratum={"illicit": 10, "licit": 100},
+            sample_counts_by_stratum={"illicit": 1, "licit": 1},
+            sampling_weights_by_stratum={"illicit": 10.0, "licit": 100.0},
+            mode="matched",
+        )
+        self.assertIn("Mode: matched", ws_matched.provenance_text())
+
+        with tempfile.TemporaryDirectory() as tmp2:
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
+            p_png = Path(tmp2) / "2026-01-01_00-00-00_alice_empty_guard.png"
+            _, p_csv = save_figure_and_table(fig, pd.DataFrame([{"col": 1}]), p_png)
+            save_figure_and_table(fig, pd.DataFrame(columns=["col"]), p_png)
+            plt.close(fig)
+            self.assertEqual(len(pd.read_csv(p_csv)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

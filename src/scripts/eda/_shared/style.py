@@ -239,7 +239,7 @@ def save_figure_and_table(
     if not summary_table.empty:
         rows = summary_table.to_dict(orient="records")
         append_csv_rows(csv_path, rows, timestamp=ts_from_name)
-    else:
+    elif not csv_path.exists() or csv_path.stat().st_size == 0:
         out_df = summary_table.copy()
         if "username" not in out_df.columns:
             out_df.insert(0, "username", get_username())

@@ -143,14 +143,22 @@ class WalletSample:
         target = self.wallets if frame is None else frame
         if target.empty:
             return np.empty(0, dtype=float)
+        weight_map = {str(k): float(v) for k, v in self.sampling_weights_by_stratum.items()}
         return (
             target[self.strata_column]
-            .map(lambda c: float(self.sampling_weights_by_stratum.get(str(c), 1.0)))
+            .astype(str)
+            .map(weight_map)
+            .fillna(1.0)
             .to_numpy(dtype=float)
         )
 
     def provenance_text(self) -> str:
         """Format reproducible sampling provenance for figure footers and captions."""
+        if self.mode == "matched":
+            return (
+                f"Mode: matched | Sample: {self.sample_total:,} / {self.full_total:,} wallets "
+                f"(seed={self.seed}, 2D-CEM + seed-cluster draw)"
+            )
         if self.mode == "full" or (self.sample_total == self.full_total and self.max_per_stratum == 0):
             return f"Mode: full | Full-frame: {self.sample_total:,} / {self.full_total:,} wallets (100% census)"
         census_note = "illicit=census" if self.illicit_census else f"cap={self.max_per_stratum:,}/arm"
@@ -247,6 +255,7 @@ def open_snapshot_duckdb(
 ) -> duckdb.DuckDBPyConnection:
     """Open an in-memory DuckDB connection with read-only views over snapshot Parquet files."""
     conn = duckdb.connect(database=":memory:")
+    conn.execute("SET preserve_insertion_order = false")
     if threads is not None:
         conn.execute(f"SET threads = {int(threads)}")
     for table_name, parquet_path in snapshot.table_paths.items():
@@ -463,7 +472,6 @@ def load_wallets_full_frame(
             SELECT {select_list}
             FROM {table_name}
             WHERE {combined_where}
-            ORDER BY wallet_class, wallet_address
             """
         ).fetch_df()
     finally:
@@ -566,24 +574,21 @@ def weighted_pearsonr(
 
 def _weighted_midranks(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
     """Compute survey-weighted fractional midranks for Spearman correlation."""
+    n = values.size
+    if n == 0:
+        return np.empty(0, dtype=float)
     order = np.argsort(values, kind="mergesort")
     sorted_vals = values[order]
     sorted_w = weights[order]
-    ranks_sorted = np.empty_like(sorted_vals, dtype=float)
-    cum_w = 0.0
-    n = sorted_vals.size
-    i = 0
-    while i < n:
-        j = i + 1
-        while j < n and sorted_vals[j] == sorted_vals[i]:
-            j += 1
-        tie_w = float(np.sum(sorted_w[i:j]))
-        mid_rank = cum_w + 0.5 * tie_w
-        ranks_sorted[i:j] = mid_rank
-        cum_w += tie_w
-        i = j
-    out = np.empty_like(ranks_sorted)
-    out[order] = ranks_sorted
+    starts = np.r_[0, np.flatnonzero(np.diff(sorted_vals) != 0) + 1]
+    ends = np.r_[starts[1:], n]
+    w_cum = np.concatenate(([0.0], np.cumsum(sorted_w)))
+    cum_before = w_cum[starts]
+    tie_w = w_cum[ends] - cum_before
+    group_mid_ranks = cum_before + 0.5 * tie_w
+    group_ids = np.repeat(np.arange(starts.size), ends - starts)
+    out = np.empty(n, dtype=float)
+    out[order] = group_mid_ranks[group_ids]
     return out
 
 
