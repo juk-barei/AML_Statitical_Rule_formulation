@@ -164,6 +164,79 @@ class TestMainCli(unittest.TestCase):
             self.assertEqual(len(res_df), 1)
             self.assertEqual(int(res_df.loc[0, "val"]), 10)
 
+    def test_ragged_legacy_csv_normalization_and_overwrite(self) -> None:
+        import csv
+        import pandas as pd
+        from src.scripts.output_utils import (
+            append_csv_rows,
+            append_dataframe_csv,
+            normalize_csv_file,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+
+            # Type A: K-column header followed by (K+3)-column metadata+overwritten rows
+            k3_csv = out / "alice_k3.csv"
+            k3_csv.write_text(
+                "hypothesis,metric,val\n"
+                "H2,mean,1.5\n"
+                "2026-12-03_18-04-25,alice,H2,mean,2.5,False\n",
+                encoding="utf-8",
+            )
+            append_csv_rows(
+                k3_csv,
+                [{"hypothesis": "H2", "metric": "mean", "val": 3.5}],
+                username="alice",
+                timestamp="2026-12-04_12-00-00",
+                overwrite=True,
+            )
+            with k3_csv.open("r", encoding="utf-8") as f:
+                k3_rows = list(csv.DictReader(f))
+            self.assertEqual(len(k3_rows), 3)
+            self.assertEqual(
+                list(k3_rows[0].keys()),
+                ["timestamp", "username", "hypothesis", "metric", "val", "overwritten"],
+            )
+            self.assertEqual(k3_rows[0]["val"], "1.5")
+            self.assertEqual(k3_rows[0]["overwritten"], "True")
+            self.assertEqual(k3_rows[1]["val"], "2.5")
+            self.assertEqual(k3_rows[1]["overwritten"], "True")
+            self.assertEqual(k3_rows[2]["val"], "3.5")
+            self.assertEqual(k3_rows[2]["overwritten"], "False")
+            self.assertFalse(normalize_csv_file(k3_csv))
+
+            # Type B: (K)-column header with timestamp,username followed by (K+1)-column rows
+            k1_csv = out / "alice_k1.csv"
+            k1_csv.write_text(
+                "timestamp,username,mode,val\n"
+                "2026-12-03_16-44-12,alice,capped,10\n"
+                "2026-12-03_21-22-35,alice,capped,20,False\n",
+                encoding="utf-8",
+            )
+            append_dataframe_csv(
+                k1_csv,
+                pd.DataFrame([{"mode": "capped", "val": 30}]),
+                username="alice",
+                timestamp="2026-12-04_12-00-00",
+                overwrite=True,
+            )
+            df = pd.read_csv(k1_csv)
+            self.assertEqual(list(df.columns), ["timestamp", "username", "mode", "val", "overwritten"])
+            self.assertEqual(list(df["val"]), [10, 20, 30])
+            self.assertEqual(list(df["overwritten"]), [True, True, False])
+
+            # Direct normalize_csv_file on legacy K+1 file is idempotent
+            norm_csv = out / "alice_norm.csv"
+            norm_csv.write_text(
+                "timestamp,username,mode,val\n"
+                "2026-12-03_16-44-12,alice,capped,10\n"
+                "2026-12-03_21-22-35,alice,capped,20,False\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(normalize_csv_file(norm_csv))
+            self.assertFalse(normalize_csv_file(norm_csv))
+
 
 if __name__ == "__main__":
     unittest.main()
