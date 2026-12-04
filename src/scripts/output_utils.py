@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import os
 import re
 import tempfile
@@ -69,6 +70,7 @@ def get_artifact_output_path(
 
 _OVERWRITE_OUTPUTS: bool = False
 _OVERWRITE_KEY_COLUMNS: tuple[str, ...] = ("mode", "stage", "hypothesis", "rule", "metric", "model", "cohort")
+_TIMESTAMP_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$")
 
 
 def set_overwrite_outputs(enabled: bool) -> None:
@@ -108,13 +110,113 @@ def _atomic_write_csv(
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
         os.replace(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def _read_existing_csv_rows(path: Path) -> tuple[list[str], list[dict[str, object]], bool]:
+    """Read an existing CSV and align legacy ragged metadata rows into one canonical header.
+
+    Handles legacy files where rows with leading ``timestamp,username`` and/or trailing
+    ``overwritten`` were appended onto an older narrower header line without rewriting it.
+    Returns ``(fieldnames, normalized_rows, needs_rewrite)``.
+    """
+    with path.open("r", newline="", encoding="utf-8") as handle:
+        raw_rows = list(csv.reader(handle))
+    if not raw_rows:
+        return [], [], False
+
+    raw_header = list(raw_rows[0])
+    data_rows = raw_rows[1:]
+    k = len(raw_header)
+    has_leading_meta = k >= 2 and raw_header[0] == "timestamp" and raw_header[1] == "username"
+    has_overwritten = "overwritten" in raw_header
+
+    has_k3_meta = (
+        not has_leading_meta
+        and not has_overwritten
+        and any(len(r) == k + 3 and _TIMESTAMP_PREFIX_RE.match(r[0]) and r[-1] in ("True", "False") for r in data_rows)
+    )
+    has_k2_meta = (
+        not has_leading_meta
+        and "timestamp" not in raw_header
+        and "username" not in raw_header
+        and any(len(r) == k + 2 and _TIMESTAMP_PREFIX_RE.match(r[0]) for r in data_rows)
+    )
+    has_k1_ovw = (
+        not has_overwritten
+        and any(len(r) == k + 1 and r[-1] in ("True", "False") for r in data_rows)
+    )
+
+    if has_k3_meta:
+        target_fields = ["timestamp", "username", *raw_header, "overwritten"]
+    elif has_k2_meta:
+        target_fields = ["timestamp", "username", *raw_header]
+    elif has_k1_ovw:
+        target_fields = [*raw_header, "overwritten"]
+    else:
+        target_fields = list(raw_header)
+
+    needs_rewrite = target_fields != raw_header or any(len(r) != len(target_fields) for r in data_rows)
+    normalized: list[dict[str, object]] = []
+    for row in data_rows:
+        if has_k3_meta:
+            if len(row) >= k + 3 and _TIMESTAMP_PREFIX_RE.match(row[0]):
+                rec = dict(zip(target_fields, row[: k + 3]))
+            elif len(row) == k + 2 and _TIMESTAMP_PREFIX_RE.match(row[0]):
+                rec = {**dict(zip(target_fields[:-1], row[: k + 2])), "overwritten": False}
+            else:
+                padded = [*row[:k], *([""] * max(0, k - len(row)))]
+                rec = {"timestamp": "", "username": "", **dict(zip(raw_header, padded)), "overwritten": False}
+        elif has_k2_meta:
+            if len(row) >= k + 2 and _TIMESTAMP_PREFIX_RE.match(row[0]):
+                rec = dict(zip(target_fields, row[: k + 2]))
+            else:
+                padded = [*row[:k], *([""] * max(0, k - len(row)))]
+                rec = {"timestamp": "", "username": "", **dict(zip(raw_header, padded))}
+        elif has_k1_ovw:
+            if len(row) >= k + 1 and row[k] in ("True", "False"):
+                rec = dict(zip(target_fields, row[: k + 1]))
+            else:
+                padded = [*row[:k], *([""] * max(0, k - len(row)))]
+                rec = {**dict(zip(raw_header, padded)), "overwritten": False}
+        else:
+            padded = [*row[:k], *([""] * max(0, k - len(row)))]
+            rec = dict(zip(target_fields, padded))
+        normalized.append(rec)
+
+    return target_fields, normalized, needs_rewrite
+
+
+def normalize_csv_file(path: Path) -> bool:
+    """Normalize an existing CSV in place if it contains ragged legacy rows; return True if modified."""
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    fieldnames, rows, needs_rewrite = _read_existing_csv_rows(path)
+    if not needs_rewrite or not fieldnames:
+        return False
+    _atomic_write_csv(path, fieldnames, rows)
+    return True
+
+
+def _read_existing_dataframe(path: Path) -> tuple[object, bool]:
+    """Read an existing CSV into a DataFrame, aligning any legacy ragged rows first."""
+    import pandas as pd
+
+    fieldnames, rows, needs_rewrite = _read_existing_csv_rows(path)
+    if not needs_rewrite:
+        return pd.read_csv(path), False
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    buf.seek(0)
+    return pd.read_csv(buf), True
 
 
 def append_csv_rows(
@@ -140,10 +242,7 @@ def append_csv_rows(
     path.parent.mkdir(parents=True, exist_ok=True)
     file_has_content = path.exists() and path.stat().st_size > 0
     if should_overwrite and file_has_content:
-        with path.open("r", newline="", encoding="utf-8") as handle:
-            reader = csv.DictReader(handle)
-            existing_fields = list(reader.fieldnames or [])
-            existing_rows = list(reader)
+        existing_fields, existing_rows, _ = _read_existing_csv_rows(path)
         key_cols = [c for c in _OVERWRITE_KEY_COLUMNS if c in existing_fields and c in fieldnames]
         incoming_keys = {tuple(str(r.get(c, "")) for c in key_cols) for r in enriched_rows} if key_cols else set()
         for prev in existing_rows:
@@ -156,16 +255,13 @@ def append_csv_rows(
         return path
 
     if file_has_content:
-        with path.open("r", newline="", encoding="utf-8") as handle:
-            reader = csv.DictReader(handle)
-            existing_fields = list(reader.fieldnames or [])
-            if any(col not in existing_fields for col in fieldnames):
-                existing_rows = list(reader)
-                merged_fields = list(dict.fromkeys([*existing_fields, *fieldnames]))
-                _atomic_write_csv(path, merged_fields, [*existing_rows, *enriched_rows])
-                return path
+        existing_fields, existing_rows, needs_rewrite = _read_existing_csv_rows(path)
+        if needs_rewrite or any(col not in existing_fields for col in fieldnames):
+            merged_fields = list(dict.fromkeys([*existing_fields, *fieldnames]))
+            _atomic_write_csv(path, merged_fields, [*existing_rows, *enriched_rows])
+            return path
         with path.open("a", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=existing_fields)
+            writer = csv.DictWriter(handle, fieldnames=existing_fields, extrasaction="ignore")
             writer.writerows(enriched_rows)
         return path
 
@@ -203,7 +299,7 @@ def append_dataframe_csv(
         return path
 
     if should_overwrite and file_has_content:
-        existing_df = pd.read_csv(path)
+        existing_df, _ = _read_existing_dataframe(path)
         if "overwritten" not in existing_df.columns:
             existing_df["overwritten"] = False
         if not existing_df.empty:
@@ -231,8 +327,8 @@ def append_dataframe_csv(
         return path
 
     if file_has_content:
-        existing_df = pd.read_csv(path)
-        if list(existing_df.columns) != list(out_df.columns):
+        existing_df, needs_rewrite = _read_existing_dataframe(path)
+        if needs_rewrite or list(existing_df.columns) != list(out_df.columns):
             combined = pd.concat([existing_df, out_df], ignore_index=True)
             fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
             tmp_path = Path(tmp_name)
