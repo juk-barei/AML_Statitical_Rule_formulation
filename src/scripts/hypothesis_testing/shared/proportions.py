@@ -42,7 +42,7 @@ def two_proportion_contrast(
     rd = rate_a - rate_b
     rd_low = rd - math.sqrt((rate_a - l_a) ** 2 + (u_b - rate_b) ** 2)
     rd_high = rd + math.sqrt((u_a - rate_a) ** 2 + (rate_b - l_b) ** 2)
-    rel_risk = (rate_a / rate_b) if rate_b > 0 else float("inf")
+    rel_risk = (rate_a / rate_b) if rate_b > 0 else (float("nan") if rate_a == 0 else float("inf"))
 
     # Pooled two-proportion z-test
     pooled_p = (pass_a + pass_b) / max(n_a + n_b, 1)
@@ -131,9 +131,10 @@ def write_ht_csv(output_dir: Path, name: str, df: pd.DataFrame) -> Path:
     csv_path = get_tabular_output_path(Path(output_dir), name)
     if not df.empty:
         append_csv_rows(csv_path, df.to_dict(orient="records"))
-    else:
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        df.to_csv(csv_path, index=False)
+    elif not csv_path.exists() or csv_path.stat().st_size == 0:
+        from src.scripts.output_utils import append_dataframe_csv
+
+        append_dataframe_csv(csv_path, df)
     return csv_path
 
 
