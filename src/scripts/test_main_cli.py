@@ -41,7 +41,9 @@ class TestMainCli(unittest.TestCase):
                 self.assertEqual(m_uni.call_args.kwargs["mode"], "full")
                 self.assertEqual(m_h2.call_args.kwargs["sampler"].name, "full")
                 self.assertEqual(m_rb.call_args.kwargs["mode"], "full")
+                self.assertEqual(m_rb.call_args.kwargs["output_base_dir"], out / "statistical_learning" / "rule_based")
                 self.assertEqual(m_stl.call_args.kwargs["mode"], "full")
+                self.assertEqual(m_stl.call_args.kwargs["output_base_dir"], out / "statistical_learning" / "ml")
 
     def test_run_etl_pipeline_passes_required_cli_flags(self) -> None:
         with patch.object(root_main.subprocess, "run", autospec=True) as m_sub:
@@ -121,6 +123,46 @@ class TestMainCli(unittest.TestCase):
             self.assertEqual(rows[0]["overwritten"], "True")   # capped, t1 -> overwritten
             self.assertEqual(rows[1]["overwritten"], "False")  # full, t1 -> untouched
             self.assertEqual(rows[2]["overwritten"], "False")  # capped, t2 -> new
+
+    def test_benchmark_overwrite_passthrough_and_output_utils_edge_cases(self) -> None:
+        import csv
+        import pandas as pd
+        from src.scripts.output_utils import (
+            append_csv_rows,
+            append_dataframe_csv,
+            get_artifact_output_path,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with patch.object(root_main, "run_benchmark", autospec=True, return_value={}) as m_bench:
+                rc = root_main.main(["--stages", "stl", "--n-jobs", "max", "--output-dir", str(out), "--quiet"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(m_bench.call_args.kwargs["overwrite"], False)
+            self.assertEqual(m_bench.call_args.kwargs["n_jobs"], "max")
+
+            # Glob isolation: alice must not delete bob_alice's artifact
+            bob_alice = out / "2026-01-01_00-00-00_bob_alice_plot.png"
+            bob_alice.write_text("keep", encoding="utf-8")
+            get_artifact_output_path(out, "plot", "png", username="alice", timestamp="2026-01-02_00-00-00", overwrite=True)
+            self.assertTrue(bob_alice.exists())
+
+            # Schema expansion on overwrite=False append must align columns
+            schema_csv = out / "alice_schema.csv"
+            append_csv_rows(schema_csv, [{"mode": "capped", "a": 1}], username="alice", timestamp="t1")
+            append_csv_rows(schema_csv, [{"mode": "full", "b": 2, "a": 3}], username="alice", timestamp="t2")
+            with schema_csv.open("r", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual(rows[1]["a"], "3")
+            self.assertEqual(rows[1]["b"], "2")
+
+            # Empty header-only CSV must not crash append_dataframe_csv(..., overwrite=True)
+            empty_df_csv = out / "alice_empty.csv"
+            append_dataframe_csv(empty_df_csv, pd.DataFrame(columns=["mode", "val"]), username="alice", timestamp="t0")
+            append_dataframe_csv(empty_df_csv, pd.DataFrame([{"mode": "capped", "val": 10}]), username="alice", timestamp="t1", overwrite=True)
+            res_df = pd.read_csv(empty_df_csv)
+            self.assertEqual(len(res_df), 1)
+            self.assertEqual(int(res_df.loc[0, "val"]), 10)
 
 
 if __name__ == "__main__":
