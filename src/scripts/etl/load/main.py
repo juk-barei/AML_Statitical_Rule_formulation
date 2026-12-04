@@ -220,6 +220,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Print the plan and row counts without writing files.",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress resolved-option output.",
+    )
     return parser.parse_args(argv)
 
 
@@ -1057,7 +1062,11 @@ def run_export(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
-    return run_export(parse_args(argv))
+    args = parse_args(argv)
+    if not getattr(args, "quiet", False):
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[load] Options: {opts}")
+    return run_export(args)
 
 
 if __name__ == "__main__":

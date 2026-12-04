@@ -1205,6 +1205,7 @@ def get_ingestion_status(
     *,
     engine: Engine | None = None,
     schema: str = "public",
+    ensure_tables: bool = True,
 ) -> pd.DataFrame:
     """Return one row per table for a run (latest run by default)."""
     load_environment()
@@ -1212,10 +1213,15 @@ def get_ingestion_status(
     local_engine = engine or create_database_engine(
         get_local_db_link(), is_source=False, schema=schema
     )
+    target_schema = schema or engine_schema(local_engine)
     try:
-        if own_engine:
-            ensure_schema(local_engine, schema)
-        create_progress_tables(local_engine)
+        if ensure_tables:
+            if own_engine:
+                ensure_schema(local_engine, target_schema)
+            create_progress_tables(local_engine)
+        else:
+            if not inspect(local_engine).has_table("_etl_progress", schema=target_schema):
+                return pd.DataFrame()
         if run_id is None:
             run_id = latest_run_id(local_engine)
         if run_id is None:
@@ -1233,7 +1239,7 @@ def get_ingestion_status(
                 MIN(started_at) AS started_at,
                 MAX(updated_at) AS updated_at,
                 SUM(elapsed_seconds) AS worker_elapsed_seconds
-            FROM {qualified_name(local_engine, "_etl_progress")}
+            FROM {quote_identifier(target_schema)}.{quote_identifier("_etl_progress")}
             WHERE run_id = :run_id
             GROUP BY table_name
             ORDER BY table_name
@@ -1267,7 +1273,7 @@ def print_ingestion_status(
     run_id: str | None = None, schema: str = "public"
 ) -> pd.DataFrame:
     """Print a compact live table and return the underlying dataframe."""
-    status = get_ingestion_status(run_id, schema=schema)
+    status = get_ingestion_status(run_id, schema=schema, ensure_tables=False)
     if status.empty:
         print("No ETL run found in the local database.")
         return status
@@ -1715,6 +1721,7 @@ def run_etl(args: argparse.Namespace) -> int:
         poll_engine = create_database_engine(
             local_link, is_source=False, schema=target_schema
         )
+        aborted = False
         try:
             futures = [executor.submit(extract_shard, task) for task in tasks_to_run]
             wait_for_workers(
@@ -1725,6 +1732,7 @@ def run_etl(args: argparse.Namespace) -> int:
                 schema=target_schema,
             )
         except KeyboardInterrupt:
+            aborted = True
             print("\nInterrupted. Completed shards are safe; rerun with --resume.")
             executor.shutdown(wait=False, cancel_futures=True)
             finish_run(
@@ -1736,6 +1744,7 @@ def run_etl(args: argparse.Namespace) -> int:
             )
             return 130
         except Exception as error:  # noqa: BLE001 - report and continue
+            aborted = True
             message = safe_error_message(error)
             print(f"Ingestion loop failed: {message}")
             executor.shutdown(wait=False, cancel_futures=True)
@@ -1748,7 +1757,8 @@ def run_etl(args: argparse.Namespace) -> int:
             )
             return 1
         finally:
-            executor.shutdown(wait=True)
+            if not aborted:
+                executor.shutdown(wait=True)
             poll_engine.dispose()
 
         report_engine = create_database_engine(
@@ -1818,7 +1828,10 @@ def read_local_table(
         )
         if limit is not None:
             query += f" LIMIT {int(limit)}"
-        return pd.read_sql_query(text(query), local_engine)
+            return pd.read_sql_query(text(query), local_engine)
+        with local_engine.connect().execution_options(stream_results=True) as conn:
+            chunks = list(pd.read_sql_query(text(query), conn, chunksize=50_000))
+        return pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
     finally:
         if own_engine:
             local_engine.dispose()
@@ -1996,10 +2009,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "Use only for a test load, never for a handoff."
         ),
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress resolved-option output.",
+    )
     return parser.parse_args(argv)
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[extract] Options: {opts}")
     try:
         if args.status:
             load_environment()

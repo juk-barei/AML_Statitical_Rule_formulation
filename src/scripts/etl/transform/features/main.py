@@ -75,6 +75,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Print the resolved SQL steps without connecting to PostgreSQL.",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress resolved-option and progress output.",
+    )
     return parser.parse_args(argv)
 
 
@@ -164,6 +169,9 @@ def write_feature_nflow(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[features] Options: {opts}")
     steps_to_run = (
         [name for name, _ in SQL_STEPS] + ["nflow"]
         if args.step == "all"

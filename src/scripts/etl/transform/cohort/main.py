@@ -49,11 +49,14 @@ def render_sql(
     sql_text = (SQL_DIR / filename).read_text(encoding="utf-8")
     if t_schema != "transform":
         sql_text = re.sub(r"\bCREATE SCHEMA IF NOT EXISTS transform\b", f"CREATE SCHEMA IF NOT EXISTS {t_schema}", sql_text)
-        sql_text = re.sub(r"\btransform\.", f"{t_schema}.", sql_text)
-    if i_schema != "illicit":
-        sql_text = re.sub(r"\billicit\.", f"{i_schema}.", sql_text)
-    if l_schema != "licit":
-        sql_text = re.sub(r"\blicit\.", f"{l_schema}.", sql_text)
+    schema_map = {"transform": t_schema, "illicit": i_schema, "licit": l_schema}
+    if any(v != k for k, v in schema_map.items()):
+        # Single-pass replacement avoids cascading rewrites when schema names swap (e.g., --schema illicit)
+        sql_text = re.sub(
+            r"\b(transform|illicit|licit)\.",
+            lambda m: f"{schema_map[m.group(1)]}.",
+            sql_text,
+        )
     return sql_text
 
 
@@ -83,6 +86,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--dry-run",
         action="store_true",
         help="Print the resolved SQL steps without connecting to PostgreSQL.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress resolved-option and progress output.",
     )
     return parser.parse_args(argv)
 
@@ -260,6 +268,9 @@ def write_cohort_nflow(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[cohort] Options: {opts}")
     steps_to_run = (
         [name for name, _ in SQL_STEPS] + ["nflow"]
         if args.step == "all"

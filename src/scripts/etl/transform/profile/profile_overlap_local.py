@@ -43,9 +43,11 @@ def _build_counts(illicit: PostgresDataset, licit: PostgresDataset) -> dict[str,
     seed_wallets = licit.table("seed_wallets") if licit.has_table("seed_wallets") else None
 
     blacklisted = (
-        select(blacklist.c.wallet_address)
+        select(blacklist.c.wallet_address.label("wallet_address"))
         .where(blacklist.c.label == 1)
-        .distinct()
+        .union(
+            select(hops.c.wallet_address.label("wallet_address")).where(hops.c.hop_level == 0)
+        )
         .subquery("blacklisted")
     )
     hop_agg = (
@@ -58,11 +60,16 @@ def _build_counts(illicit: PostgresDataset, licit: PostgresDataset) -> dict[str,
         .subquery("hop_agg")
     )
     account_universe = (
-        select(i_accounts.c.address)
-        .union(select(l_accounts.c.address))
+        select(i_accounts.c.address.label("address"))
+        .union(select(l_accounts.c.address.label("address")))
         .subquery("account_universe")
     )
-    universe = account_universe
+    universe = (
+        select(account_universe.c.address.label("address"))
+        .union(select(blacklisted.c.wallet_address.label("address")))
+        .union(select(hop_agg.c.wallet_address.label("address")))
+        .subquery("universe")
+    )
     blacklist_exists = exists(
         select(1).select_from(blacklisted).where(
             blacklisted.c.wallet_address == hop_agg.c.wallet_address
@@ -324,7 +331,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stage", choices=VALID_STAGES, default="raw", help='Specify stage.')
     parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
     parser.add_argument("--snapshot-id", default="", help='Specify snapshot id.')
+    parser.add_argument("--quiet", action="store_true", help='Suppress resolved-option output.')
     args = parser.parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[profile_overlap_local] Options: {opts}")
     engine = get_local_engine()
     snapshot_id = args.snapshot_id or utc_snapshot_id()
     try:

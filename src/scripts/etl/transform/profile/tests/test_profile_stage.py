@@ -13,6 +13,7 @@ from src.scripts.etl.transform.profile.profile_stage import (
     TRX_SUPPLY_CEILING,
     USDT_SUPPLY_CEILING,
     _amount_flag_sql,
+    _materialize_cohort_and_clean_tx,
     _refresh_exact_columns,
     _resolve_transformed_partial,
     classify_amount_flag,
@@ -49,6 +50,7 @@ def test_amount_flag_priority() -> None:
     check(classify_amount_flag(float("nan"), "USDT") == "null", "nan amount")
     check(classify_amount_flag(-1.0, "USDT") == "negative", "negative amount")
     check(classify_amount_flag(1.157920892373162e71, "USDT") == "sentinel", "uint256 sentinel")
+    check(classify_amount_flag(1.1579208923731619e71, "USDT") == "sentinel", "uint256 1619 sentinel")
     check(classify_amount_flag(5.78960446186581e70, "USDT") == "sentinel", "uint255 sentinel")
     check(classify_amount_flag(USDT_SUPPLY_CEILING + 1.0, "USDT") == "above_supply", "above USDT supply")
     check(classify_amount_flag(TRX_SUPPLY_CEILING + 1.0, "TRX") == "above_supply", "above TRX supply")
@@ -101,6 +103,7 @@ def test_sql_amount_flag_matches_python() -> None:
             ('USDT', NULL::DOUBLE),
             ('USDT', -5.0),
             ('USDT', 1.157920892373162e71),
+            ('USDT', 1.1579208923731619e71),
             ('USDT', 1e12),
             ('TRX', 2e11),
             ('USDT', 0.0),
@@ -262,6 +265,125 @@ def test_transformed_stage_fixture() -> None:
         check(set(ts_flags["category"]) == {"ok"}, "pre_mainnet excluded from post-L1 valid-for-features timestamp flags")
 
 
+def test_materialize_cohort_hop0_is_illicit() -> None:
+    """Verify hop_level=0 wallets without a blacklist row still map to illicit."""
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE TEMP TABLE i_accounts AS SELECT * FROM (VALUES ('W_H0'), ('W_H1'), ('W_UNLAB')) AS t(address)")
+        con.execute("CREATE TEMP TABLE l_accounts AS SELECT * FROM (VALUES ('W_LICIT')) AS t(address)")
+        con.execute("CREATE TEMP TABLE i_blacklist AS SELECT * FROM (VALUES ('W_BL', 1)) AS t(wallet_address, label)")
+        con.execute(
+            """
+            CREATE TEMP TABLE i_hops AS
+            SELECT * FROM (VALUES
+                ('W_H0', 'W_BL', 0::SMALLINT),
+                ('W_H1', 'W_H0', 1::SMALLINT)
+            ) AS t(wallet_address, seed_address, hop_level)
+            """
+        )
+        con.execute(
+            """
+            CREATE TEMP TABLE i_tx AS
+            SELECT * FROM (VALUES ('tx1', TIMESTAMPTZ '2025-01-01 00:00:00+00', 'W_H0', 'W_H1', 'USDT', 10.0))
+            AS t(tx_hash, block_timestamp, from_address, to_address, token_symbol, amount)
+            """
+        )
+        con.execute(
+            """
+            CREATE TEMP TABLE l_tx AS
+            SELECT * FROM (VALUES ('tx2', TIMESTAMPTZ '2025-01-02 00:00:00+00', 'W_LICIT', 'W_UNLAB', 'TRX', 5.0))
+            AS t(tx_hash, block_timestamp, from_address, to_address, token_symbol, amount)
+            """
+        )
+        _materialize_cohort_and_clean_tx(con)
+        rows = {
+            w: (wc, mh)
+            for w, wc, mh in con.execute(
+                "SELECT wallet_address, wallet_class, min_hop_level FROM cohort_wallet"
+            ).fetchall()
+        }
+        check(rows["W_BL"] == ("illicit", None), "blacklisted wallet is illicit")
+        check(rows["W_H0"] == ("illicit", None), "hop_level=0 wallet without blacklist row is illicit")
+        check(rows["W_H1"] == ("suspicious", 1), "hop_level=1 wallet is suspicious")
+        check(rows["W_LICIT"] == ("licit", None), "licit wallet is licit")
+        check(rows["W_UNLAB"] == ("unlabeled", None), "residual wallet is unlabeled")
+    finally:
+        con.close()
+
+
+def test_transformed_histogram_overflow_bin() -> None:
+    """Verify transformed stage emits overflow histogram bin when values exceed top edge."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        load_dir = root / "load"
+        snap_dir = load_dir / "phase1_transformed_transform_20261127T000001Z"
+        snap_dir.mkdir(parents=True)
+        out_dir = root / "profile_out"
+
+        con = duckdb.connect()
+        try:
+            con.execute(
+                f"""
+                COPY (
+                    SELECT * FROM (VALUES
+                        ('T1', 'illicit', 12.0),
+                        ('T2', 'licit', 2.0)
+                    ) AS t(wallet_address, wallet_class, log1p_tx_lifetime_days)
+                ) TO '{snap_dir / "wallet_features.parquet"}' (FORMAT PARQUET)
+                """
+            )
+            con.execute(
+                f"""
+                COPY (
+                    SELECT * FROM (VALUES
+                        ('tx1', TIMESTAMPTZ '2026-01-01 00:00:00+00', 'USDT', 100.0, 0.0, 'illicit', FALSE, FALSE, 'ok', 'ok', FALSE, FALSE, TRUE)
+                    ) AS t(tx_hash, block_timestamp, token_symbol, amount, fee_trx, source_schema, in_both_schemas, has_cross_schema_conflict, amount_flag, timestamp_flag, is_1sun_dust, is_trx_4444_artifact, is_valid_for_features)
+                ) TO '{snap_dir / "clean_transactions.parquet"}' (FORMAT PARQUET)
+                """
+            )
+            con.execute(
+                f"""
+                COPY (
+                    SELECT * FROM (VALUES
+                        ('T1', 'illicit', NULL::SMALLINT, NULL::SMALLINT, TRUE, TRUE, FALSE, FALSE),
+                        ('T2', 'licit', NULL::SMALLINT, NULL::SMALLINT, TRUE, FALSE, TRUE, FALSE)
+                    ) AS t(wallet_address, wallet_class, min_hop_level, max_hop_level, in_accounts_table, in_illicit_accounts, in_licit_accounts, is_licit_seed)
+                ) TO '{snap_dir / "cohort_wallet.parquet"}' (FORMAT PARQUET)
+                """
+            )
+            con.execute(
+                f"""
+                COPY (
+                    SELECT 'T1'::VARCHAR AS wallet_address, 'T1'::VARCHAR AS seed_address, 0::SMALLINT AS hop_level, 'ok'::VARCHAR AS via_tx_status WHERE FALSE
+                ) TO '{snap_dir / "clean_wallet_hops.parquet"}' (FORMAT PARQUET)
+                """
+            )
+        finally:
+            con.close()
+        (snap_dir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "snapshot": "phase1_transformed_transform_20261127T000001Z",
+                    "stage": "transformed",
+                    "schema": "transform",
+                    "partial": False,
+                    "tables": {t: {"file": f"{t}.parquet", "status": "complete"} for t in ("wallet_features", "clean_transactions", "cohort_wallet", "clean_wallet_hops")},
+                }
+            ),
+            encoding="utf-8",
+        )
+        written = run_stage_profile(
+            load_dir=load_dir,
+            output_dir=out_dir,
+            stage="transformed",
+            temp_dir=root / "duck_tmp",
+        )
+        hist = pd.read_csv(written["histograms"])
+        overflow = hist[(hist["wallet_class"] == "illicit") & (hist["feature"] == "log1p_tx_lifetime_days") & (hist["bin_low"] == 10.0)]
+        check(len(overflow) == 1 and int(overflow.iloc[0]["count"]) == 1, "expected overflow bin row with count=1")
+        check(bool(pd.isna(overflow.iloc[0]["bin_high"])), "overflow bin_high must be empty/null")
+
+
 test_stage_output_dir()
 test_amount_flag_priority()
 test_timestamp_flag()
@@ -270,4 +392,6 @@ test_sql_amount_flag_matches_python()
 test_duckdb_fixture_null_free()
 test_resolve_transformed_partial()
 test_transformed_stage_fixture()
+test_materialize_cohort_hop0_is_illicit()
+test_transformed_histogram_overflow_bin()
 print("profile stage checks passed")

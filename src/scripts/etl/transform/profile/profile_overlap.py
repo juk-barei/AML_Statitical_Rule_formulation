@@ -27,7 +27,7 @@ def fetch_set(engine, schema: str, table: str, column: str) -> set[str]:
     values: set[str] = set()
     with engine.connect().execution_options(stream_results=True) as connection:
         for chunk in pd.read_sql_query(
-            select(col).where(col.is_not(None)), connection, chunksize=500_000
+            select(col).where(col.is_not(None)), connection, chunksize=50_000
         ):
             values.update(chunk[column].astype(str).tolist())
     return values
@@ -114,7 +114,10 @@ def main() -> int:
     parser.add_argument("--schema", default="public", help="Database schema name to check for overlap (default: public).")
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help='Base output directory for generated artifacts.')
     parser.add_argument("--suspicious-sample", type=int, default=5000, help="Number of suspicious wallets to sample for overlap check (default: 5000).")
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option output.")
     args = parser.parse_args()
+    if not args.quiet:
+        print(f"[profile_overlap] Options: {vars(args)}")
     load_environment()
     schema = validate_schema_name(args.schema)
     output_dir = Path(args.output_dir)

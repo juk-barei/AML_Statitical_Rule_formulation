@@ -75,6 +75,7 @@ def classify_amount_flag(
         in {
             "115792089237316200000000000000000000000000000000000000000000000000000000",
             "115792089237316195423570985008687907853269984665640564039457584007913129",
+            "115792089237316190183760311394656140241344763643041023198016376741560320",
             "57896044618658100000000000000000000000000000000000000000000000000000000",
         }
     ):
@@ -495,10 +496,12 @@ def _materialize_cohort_and_clean_tx(con: duckdb.DuckDBPyConnection) -> None:
             UNION
             SELECT wallet_address FROM i_blacklist WHERE label = 1
             UNION
-            SELECT wallet_address FROM i_hops WHERE hop_level BETWEEN 1 AND 5
+            SELECT wallet_address FROM i_hops WHERE hop_level BETWEEN 0 AND 5
         ),
         bl AS (
             SELECT DISTINCT wallet_address FROM i_blacklist WHERE label = 1
+            UNION
+            SELECT DISTINCT wallet_address FROM i_hops WHERE hop_level = 0
         ),
         hop_agg AS (
             SELECT wallet_address,
@@ -771,7 +774,7 @@ def _materialize_wallet_features(con: duckdb.DuckDBPyConnection) -> None:
                BOOL_OR(is_usdt) AS has_usdt,
                BOOL_OR(NOT is_usdt) AS has_trx
         FROM clean_tx
-        WHERE NOT is_zero
+        WHERE NOT is_zero AND from_address <> to_address
         GROUP BY from_address, to_address
         """
     )
@@ -853,7 +856,7 @@ def _materialize_wallet_features(con: duckdb.DuckDBPyConnection) -> None:
                    amount,
                    MAX(CASE WHEN direction = 'IN' THEN block_timestamp END) OVER (
                        PARTITION BY wallet_address
-                       ORDER BY block_timestamp
+                       ORDER BY block_timestamp, CASE WHEN direction = 'IN' THEN 0 ELSE 1 END, tx_hash
                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
                    ) AS prev_in_ts,
                    SUM(amount) OVER (
@@ -1331,8 +1334,8 @@ def _build_transformed_db_overview(
                 "coverage_status": coverage_status,
                 "columns": len(desc),
                 "sample_rows": total_rows,
-                "null_cells": 0,
-                "null_share": 0.0,
+                "null_cells": "",
+                "null_share": "",
                 "time_min": "",
                 "time_max": "",
                 "key_columns": "",
@@ -1649,10 +1652,10 @@ def _build_transformed_cohort_profiles(
                     },
                     {
                         "stage": "unlabeled",
-                        "filter": "remaining_illicit_accounts",
-                        "n_in": unlab_n,
+                        "filter": "universe_minus_illicit_suspicious_licit",
+                        "n_in": univ_n,
                         "n_out": unlab_n,
-                        "n_dropped": 0,
+                        "n_dropped": univ_n - unlab_n,
                         "reason": "provisional residual arm",
                         "snapshot_at": snapshot_id,
                         "is_partial": is_partial,
@@ -2070,6 +2073,23 @@ def _run_transformed_stage_profile(
                                     "is_partial": is_partial,
                                 }
                             )
+                        overflow = bin_map.get((wc, len(edges) - 1), 0)
+                        if overflow > 0:
+                            hist_rows.append(
+                                {
+                                    "wallet_class": wc,
+                                    "feature": col,
+                                    "scale": scale_label,
+                                    "bin_index": len(edges) - 1,
+                                    "bin_low": edges[-1],
+                                    "bin_high": None,
+                                    "count": overflow,
+                                    "share": (overflow / denom) if denom else 0.0,
+                                    "denominator": denom,
+                                    "snapshot_at": snapshot_id,
+                                    "is_partial": is_partial,
+                                }
+                            )
                 written["histograms"] = stage_dir / "local_wallet_histograms.csv"
                 pd.DataFrame(hist_rows).to_csv(written["histograms"], index=False)
     finally:
@@ -2175,7 +2195,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default=str(PROFILING_OUTPUT_DIR), help='Base output directory for generated artifacts.')
     parser.add_argument("--memory-limit", default="6GB", help="DuckDB memory limit (e.g., 6GB).")
     parser.add_argument("--skip-columns-refresh", action="store_true", help="Skip refreshing column-level metadata tables.")
+    parser.add_argument("--quiet", action="store_true", help="Suppress resolved-option and progress output.")
     args = parser.parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[profile_stage] Options: {opts}")
     paths = run_stage_profile(
         load_dir=Path(args.load_dir),
         output_dir=Path(args.output_dir),
