@@ -1,0 +1,30 @@
+{
+  "timestamp": "2026-12-04_13-09-36",
+  "username": "layhok14",
+  "schema_version": 1,
+  "model_type": "rule_based_v1",
+  "rules": [
+    "rule_h2_burst",
+    "rule_h2_short_lifetime_ge5",
+    "rule_h4_gas_overlap",
+    "rule_h6_band_cv_delta_t"
+  ],
+  "thresholds": {
+    "burst_threshold": 0.5,
+    "lifetime_threshold_ge5": 1.5,
+    "gas_jaccard_threshold": 0.0,
+    "cv_dt_threshold_low": 1.0,
+    "cv_dt_threshold_high": 0.8
+  },
+  "weights": {
+    "rule_h2_burst": 0.380047714152122,
+    "rule_h2_short_lifetime_ge5": 0.22916303261257182,
+    "rule_h4_gas_overlap": 0.6127248088555503,
+    "rule_h6_band_cv_delta_t": 0.42614650526892595
+  },
+  "intercept": -5.727251349820511,
+  "platt_calibration": {
+    "slope": 0.7576473560686282,
+    "intercept": -1.384107236453265
+  }
+}

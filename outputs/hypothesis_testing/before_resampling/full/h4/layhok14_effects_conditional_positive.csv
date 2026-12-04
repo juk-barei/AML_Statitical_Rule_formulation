@@ -1,4 +1,5 @@
-timestamp,username,contrast,cliffs_delta,ci_low,ci_high,magnitude,n_a,n_b,overwritten
-,,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,False
-2026-12-03_18-12-55,layhok14,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,False
-2026-12-03_21-38-17,layhok14,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,False
+timestamp,username,contrast,cliffs_delta,ci_low,ci_high,magnitude,n_a,n_b,overwritten,boot_cap,boot_capped
+,,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,True,,
+2026-12-03_18-12-55,layhok14,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,True,,
+2026-12-03_21-38-17,layhok14,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8381014330100031,-0.8191160200060624,large,3299,12995,True,,
+2026-12-04_12-34-36,layhok14,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.8347417353743558,-0.8154606509548348,large,3299,12995,False,10000,True

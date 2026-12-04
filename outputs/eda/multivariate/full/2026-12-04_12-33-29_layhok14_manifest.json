@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-04_12-33-29",
+  "username": "layhok14",
+  "section": "multivariate",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-04T05:33:29Z",
+  "generated": [
+    {
+      "figure": "2026-12-04_12-32-50_layhok14_01_multivariate_pair_grid.png",
+      "table": "layhok14_01_multivariate_pair_grid.csv",
+      "summary_rows": 10
+    },
+    {
+      "figure": "2026-12-04_12-33-27_layhok14_02_multivariate_bubble_and_corr_diff.png",
+      "table": "layhok14_02_multivariate_bubble_and_corr_diff.csv",
+      "summary_rows": 10
+    }
+  ],
+  "skipped": [],
+  "mode": "full",
+  "seed": 42,
+  "max_per_cohort": null,
+  "exploratory_only": true
+}
