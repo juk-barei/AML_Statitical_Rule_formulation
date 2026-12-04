@@ -369,6 +369,59 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
             self.assertEqual(h4_row["before_mode"], "capped")
             self.assertAlmostEqual(float(h4_row["cliffs_delta_after"]), -0.410)
 
+    def test_mega_seed_rank_order_row_weights_dedup_contrast_and_empty_csv(self) -> None:
+        import math
+        from src.scripts.hypothesis_testing.resampling.balance import build_before_after_contrast
+        from src.scripts.hypothesis_testing.shared.proportions import two_proportion_contrast, write_ht_csv
+        from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap = load_transformed_snapshot(_write_synthetic_resampling_snapshot(root / "load"))
+            # Request all 5 eligible seeds even though 1 mega-seed exists: must draw all 5 eligible seeds
+            c_all = build_matched_cohort(snap, SamplingDesign(seed=42, n_suspicious_seeds=5, max_cluster_size=10))
+            drawn_seeds = set(c_all.wallets.loc[c_all.wallets["wallet_class"] == "suspicious", "primary_seed_address"].unique())
+            self.assertEqual(len(drawn_seeds), 5)
+            self.assertNotIn("TSEED_MEGA", drawn_seeds)
+
+            # matched_sampler WalletSample.row_weights() must work cleanly
+            sample = matched_sampler(design=SamplingDesign(seed=42, n_suspicious_seeds=3, max_cluster_size=10)).draw(
+                snap, SampleRequest(columns=("total_tx_count",))
+            )
+            self.assertEqual(len(sample.row_weights()), len(sample.wallets))
+
+            # build_before_after_contrast must deduplicate repeated non-overwritten runs to latest timestamp
+            ht_root = root / "ht_dedup"
+            bef_h2 = ht_root / "before_resampling" / "capped" / "h2"
+            aft_h2 = ht_root / "after_resampling" / "h2"
+            append_csv_rows(
+                get_tabular_output_path(bef_h2, "effects"),
+                [{"contrast": "illicit_vs_licit_clean", "response": "r1", "cliffs_delta": 0.1}],
+                timestamp="2026-12-03_10-00-00",
+            )
+            append_csv_rows(
+                get_tabular_output_path(bef_h2, "effects"),
+                [{"contrast": "illicit_vs_licit_clean", "response": "r1", "cliffs_delta": 0.2}],
+                timestamp="2026-12-03_11-00-00",
+            )
+            append_csv_rows(
+                get_tabular_output_path(aft_h2, "effects"),
+                [{"contrast": "illicit_vs_licit_clean", "response": "r1", "cliffs_delta": -0.3}],
+                timestamp="2026-12-03_12-00-00",
+            )
+            dedup = build_before_after_contrast(ht_root)
+            self.assertEqual(len(dedup), 1)
+            self.assertAlmostEqual(float(dedup.iloc[0]["cliffs_delta_before"]), 0.2)
+
+            # write_ht_csv must preserve existing rows when called with an empty DataFrame
+            p = write_ht_csv(root / "csv_guard", "res", pd.DataFrame([{"a": 1}]))
+            write_ht_csv(root / "csv_guard", "res", pd.DataFrame(columns=["a"]))
+            self.assertEqual(len(pd.read_csv(p)), 1)
+
+            # 0/0 relative risk must be NaN, not inf
+            rr0 = two_proportion_contrast(0, 10, 0, 10)
+            self.assertTrue(math.isnan(rr0["relative_risk_a_over_b"]))
+
 
 if __name__ == "__main__":
     unittest.main()

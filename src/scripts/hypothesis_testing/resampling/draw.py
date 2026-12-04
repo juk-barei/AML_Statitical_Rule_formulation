@@ -135,7 +135,7 @@ def build_matched_cohort(
 
         # 3. Suspicious seed-cluster inventory & deterministic whole-seed selection.
         has_seed_col = "primary_seed_address" in base_cols
-        if has_seed_col and design.n_suspicious_seeds > 0:
+        if has_seed_col:
             seed_summary = conn.execute(
                 f"""
                 WITH susp AS (
@@ -166,7 +166,7 @@ def build_matched_cohort(
             n_eligible_seed_wallets = int(seed_summary["n_eligible_wallets"])
             n_mega_seeds = int(seed_summary["n_mega_seeds"])
             n_mega_wallets = int(seed_summary["n_mega_wallets"])
-            n_drawn_seeds = min(int(design.n_suspicious_seeds), n_eligible_seeds)
+            n_drawn_seeds = min(int(design.n_suspicious_seeds), n_eligible_seeds) if design.n_suspicious_seeds > 0 else 0
         else:
             n_null_seed_wallets = 0
             n_total_seeds = 0
@@ -208,17 +208,23 @@ def build_matched_cohort(
                 FROM (
                     SELECT
                         primary_seed_address,
-                        COUNT(*)::BIGINT AS _sz,
                         ROW_NUMBER() OVER (
                             ORDER BY md5(primary_seed_address || ':{int(design.seed)}'), primary_seed_address
                         ) AS _seed_rk
-                    FROM wallet_features
-                    WHERE wallet_class = 'suspicious'
-                      AND ({tx_gate_sql})
-                      AND primary_seed_address IS NOT NULL
-                    GROUP BY primary_seed_address
+                    FROM (
+                        SELECT
+                            primary_seed_address,
+                            COUNT(*)::BIGINT AS _sz
+                        FROM wallet_features
+                        WHERE wallet_class = 'suspicious'
+                          AND ({tx_gate_sql})
+                          AND primary_seed_address IS NOT NULL
+                        GROUP BY primary_seed_address
+                    )
+                    -- Filter out mega-clusters BEFORE assigning seed rank so all n_drawn_seeds slots are filled
+                    WHERE _sz <= {int(design.max_cluster_size)}
                 )
-                WHERE _sz <= {int(design.max_cluster_size)} AND _seed_rk <= {n_drawn_seeds}
+                WHERE _seed_rk <= {n_drawn_seeds}
             ) _sel_seeds
               ON wf.primary_seed_address = _sel_seeds.primary_seed_address
             WHERE wf.wallet_class = 'suspicious' AND ({tx_gate_sql})
@@ -315,6 +321,12 @@ def build_matched_cohort(
         raise AssertionError(
             f"CEM quota conservation failed: illicit {n_il_out}!={expected_il}, licit {n_li_out}!={expected_li}"
         )
+    if n_drawn_seeds > 0 and has_seed_col:
+        obs_seeds = int(wallets_df.loc[wallets_df["wallet_class"] == "suspicious", "primary_seed_address"].nunique())
+        if obs_seeds != n_drawn_seeds:
+            raise AssertionError(
+                f"Suspicious seed-cluster draw count mismatch: drawn {obs_seeds} != expected {n_drawn_seeds}"
+            )
 
     nflow_df = _build_nflow_table(
         univ_map=univ_map,
@@ -544,6 +556,19 @@ def write_matched_cohort(
     }
 
 
+def _resolve_latest_paired_artifacts(directory: Path) -> tuple[Path | None, Path | None]:
+    """Resolve the newest matching ``(sampling_manifest.json, matched_cohort.parquet)`` pair."""
+    mpath = _resolve_latest_artifact(directory, "sampling_manifest", "json")
+    ppath = _resolve_latest_artifact(directory, "matched_cohort", "parquet")
+    if mpath is None or ppath is None:
+        return mpath, ppath
+    m_prefix = mpath.name.removesuffix("_sampling_manifest.json")
+    p_prefix = ppath.name.removesuffix("_matched_cohort.parquet")
+    if m_prefix != p_prefix:
+        paired_parquet = directory / f"{m_prefix}_matched_cohort.parquet"
+        if paired_parquet.exists():
+            return mpath, paired_parquet
+    return mpath, ppath
 def _manifest_matches_design(manifest: Mapping[str, Any], design: SamplingDesign) -> bool:
     cfg = design.config_dict()
     return all(manifest.get(k) == v for k, v in cfg.items())
@@ -583,8 +608,7 @@ def matched_sampler(
 
         if cohort_dir is not None:
             cdir = Path(cohort_dir)
-            mpath = _resolve_latest_artifact(cdir, "sampling_manifest", "json")
-            ppath = _resolve_latest_artifact(cdir, "matched_cohort", "parquet")
+            mpath, ppath = _resolve_latest_paired_artifacts(cdir)
             if mpath is None or ppath is None:
                 raise FileNotFoundError(
                     f"Matched cohort artifacts missing in {cdir}; expected {MANIFEST_NAME} and {MATCHED_PARQUET_NAME}."
@@ -600,8 +624,7 @@ def matched_sampler(
             seed_used = int(manifest.get("seed", design.seed))
         else:
             default_dir = resolve_ht_output_dir("shared", stage="after_resampling")
-            mpath = _resolve_latest_artifact(default_dir, "sampling_manifest", "json")
-            ppath = _resolve_latest_artifact(default_dir, "matched_cohort", "parquet")
+            mpath, ppath = _resolve_latest_paired_artifacts(default_dir)
             if mpath is not None and ppath is not None:
                 manifest = json.loads(mpath.read_text(encoding="utf-8"))
                 if (
@@ -670,13 +693,14 @@ def matched_sampler(
             wallets=sampled_df,
             snapshot_id=snapshot.snapshot_id,
             seed=seed_used,
-            strata_column="activity_band_x_has_usdt_cem_seed_cluster",
+            strata_column="wallet_class",
             illicit_census=True,
             max_per_stratum=max_arm,
             full_counts_by_stratum=full_counts,
             sample_counts_by_stratum=sample_counts,
             sampling_weights_by_stratum=weights,
             where_sql=request.where_sql,
+            mode="matched",
         )
 
     cfg = design.config_dict()
