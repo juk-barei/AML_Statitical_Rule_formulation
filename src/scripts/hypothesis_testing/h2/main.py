@@ -367,6 +367,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[ht.h2] Options: {opts}")
     sampler = sampler_from_args(args)
     run_h2_pipeline(
         snapshot=load_transformed_snapshot(args.snapshot_dir),

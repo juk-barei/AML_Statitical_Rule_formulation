@@ -209,21 +209,44 @@ def _extract_env_context(records: dict[str, dict[str, Any]], env_meta: dict[str,
 
 def _snapshot_dtype_summary(snapshot_dir: Path | None = None) -> tuple[int, list[tuple[str, int, float]]] | None:
     try:
+        import duckdb
+
         from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 
         snap = load_transformed_snapshot(snapshot_dir)
-        df = snap.wallets
-        mem = df.memory_usage(deep=True)
+        wf_path = snap.table_path("wallet_features")
+        n_rows = int(snap.table_rows.get("wallet_features") or 0)
+        escaped = str(wf_path).replace("'", "''")
+        conn = duckdb.connect(database=":memory:")
+        try:
+            schema_rows = conn.execute(f"DESCRIBE SELECT * FROM read_parquet('{escaped}')").fetchall()
+            if n_rows <= 0:
+                cnt_row = conn.execute(f"SELECT COUNT(*)::BIGINT FROM read_parquet('{escaped}')").fetchone()
+                n_rows = int(cnt_row[0]) if cnt_row else 0
+        finally:
+            conn.close()
+
+        bytes_per_type = {
+            "DOUBLE": 8,
+            "BIGINT": 8,
+            "INTEGER": 4,
+            "SMALLINT": 2,
+            "BOOLEAN": 1,
+            "TIMESTAMP": 8,
+            "TIMESTAMP WITH TIME ZONE": 8,
+            "VARCHAR": 48,
+        }
         by_dtype: dict[str, list[float]] = {}
-        for col, dt in df.dtypes.items():
-            key = str(dt)
-            col_mb = float(mem.get(col, 0)) / (1024.0 * 1024.0)
-            if key not in by_dtype:
-                by_dtype[key] = [0, 0.0]
-            by_dtype[key][0] += 1
-            by_dtype[key][1] += col_mb
+        for col_row in schema_rows:
+            dt_str = str(col_row[1])
+            b = bytes_per_type.get(dt_str.upper(), 8)
+            est_mb = (n_rows * b) / (1024.0 * 1024.0)
+            if dt_str not in by_dtype:
+                by_dtype[dt_str] = [0, 0.0]
+            by_dtype[dt_str][0] += 1
+            by_dtype[dt_str][1] += est_mb
         rows = sorted(((k, int(v[0]), v[1]) for k, v in by_dtype.items()), key=lambda x: x[2], reverse=True)
-        return len(df), rows
+        return n_rows, rows
     except Exception:
         return None
 
@@ -493,15 +516,6 @@ def generate_reports(
     md_path = get_artifact_output_path(
         output_dir / "reports", f"benchmark_summary{suffix}", "md", timestamp=run_id, overwrite=overwrite
     )
-    overview_png = get_artifact_output_path(
-        output_dir / "plots", f"benchmark_overview{suffix}", "png", timestamp=run_id, overwrite=overwrite
-    )
-    breakdown_png = get_artifact_output_path(
-        output_dir / "plots", f"benchmark_breakdown{suffix}", "png", timestamp=run_id, overwrite=overwrite
-    )
-    parallel_png = get_artifact_output_path(
-        output_dir / "plots", f"benchmark_parallelism{suffix}", "png", timestamp=run_id, overwrite=overwrite
-    )
 
     write_csv_report(csv_path, subpart_rows, stage_rows, overview, timestamp=run_id, overwrite=overwrite)
     write_markdown_report(
@@ -513,10 +527,25 @@ def generate_reports(
     }
     modes_present = {r.get("mode") for r in records.values() if r.get("status") == "ok"}
     if compare or ("capped" in modes_present and "full" in modes_present):
+        overview_png = get_artifact_output_path(
+            output_dir / "plots", f"benchmark_overview{suffix}", "png", timestamp=run_id, overwrite=overwrite
+        )
+        breakdown_png = get_artifact_output_path(
+            output_dir / "plots", f"benchmark_breakdown{suffix}", "png", timestamp=run_id, overwrite=overwrite
+        )
         plot_overview(overview_png, stage_rows)
         plot_breakdown(breakdown_png, subpart_rows)
         paths["overview_png"] = overview_png
         paths["breakdown_png"] = breakdown_png
-    if plot_parallelism(parallel_png, records):
-        paths["parallel_png"] = parallel_png
+    par_stl_jobs = {
+        int(r.get("n_jobs", 1))
+        for r in records.values()
+        if r.get("status") == "ok" and r.get("stage") == "stl"
+    }
+    if len(par_stl_jobs) > 1:
+        parallel_png = get_artifact_output_path(
+            output_dir / "plots", f"benchmark_parallelism{suffix}", "png", timestamp=run_id, overwrite=overwrite
+        )
+        if plot_parallelism(parallel_png, records):
+            paths["parallel_png"] = parallel_png
     return paths

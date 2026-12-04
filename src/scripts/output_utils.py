@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import csv
+import os
+import re
+import tempfile
 import tomllib
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -55,8 +58,11 @@ def get_artifact_output_path(
     clean_ext = ext.lstrip(".")
     should_overwrite = get_overwrite_outputs() if overwrite is None else overwrite
     if should_overwrite and base_dir.exists():
+        exact_pat = re.compile(
+            rf"^\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}_{re.escape(user)}_{re.escape(name)}\.{re.escape(clean_ext)}$"
+        )
         for old in base_dir.glob(f"*_{user}_{name}.{clean_ext}"):
-            if old.is_file():
+            if old.is_file() and exact_pat.match(old.name):
                 old.unlink()
     return base_dir / f"{ts}_{user}_{name}.{clean_ext}"
 
@@ -91,6 +97,26 @@ def with_user_metadata(
     return enriched
 
 
+def _atomic_write_csv(
+    path: Path,
+    fieldnames: Sequence[str],
+    rows: Sequence[Mapping[str, object]],
+) -> None:
+    """Write CSV via a same-directory temp file and atomic ``os.replace``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def append_csv_rows(
     path: Path,
     rows: Sequence[Mapping[str, object]],
@@ -109,10 +135,11 @@ def append_csv_rows(
         {**with_user_metadata(row, username=user, timestamp=ts), "overwritten": False}
         for row in rows
     ]
-    fieldnames = list(enriched_rows[0].keys())
+    fieldnames = list(dict.fromkeys(k for r in enriched_rows for k in r.keys()))
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    if should_overwrite and path.exists() and path.stat().st_size > 0:
+    file_has_content = path.exists() and path.stat().st_size > 0
+    if should_overwrite and file_has_content:
         with path.open("r", newline="", encoding="utf-8") as handle:
             reader = csv.DictReader(handle)
             existing_fields = list(reader.fieldnames or [])
@@ -125,20 +152,24 @@ def append_csv_rows(
             if not key_cols or tuple(str(prev.get(c, "")) for c in key_cols) in incoming_keys:
                 prev["overwritten"] = True
         merged_fields = list(dict.fromkeys([*existing_fields, *fieldnames]))
-        with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=merged_fields)
-            writer.writeheader()
-            writer.writerows(existing_rows)
+        _atomic_write_csv(path, merged_fields, [*existing_rows, *enriched_rows])
+        return path
+
+    if file_has_content:
+        with path.open("r", newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            existing_fields = list(reader.fieldnames or [])
+            if any(col not in existing_fields for col in fieldnames):
+                existing_rows = list(reader)
+                merged_fields = list(dict.fromkeys([*existing_fields, *fieldnames]))
+                _atomic_write_csv(path, merged_fields, [*existing_rows, *enriched_rows])
+                return path
+        with path.open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=existing_fields)
             writer.writerows(enriched_rows)
         return path
 
-    write_header = not path.exists() or path.stat().st_size == 0
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        if write_header:
-            writer.writeheader()
-        writer.writerows(enriched_rows)
-
+    _atomic_write_csv(path, fieldnames, enriched_rows)
     return path
 
 
@@ -165,20 +196,56 @@ def append_dataframe_csv(
         out_df["overwritten"] = False
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    if should_overwrite and path.exists() and path.stat().st_size > 0:
+    file_has_content = path.exists() and path.stat().st_size > 0
+    if out_df.empty:
+        if not file_has_content:
+            out_df.to_csv(path, index=False)
+        return path
+
+    if should_overwrite and file_has_content:
         existing_df = pd.read_csv(path)
         if "overwritten" not in existing_df.columns:
             existing_df["overwritten"] = False
-        key_cols = [c for c in _OVERWRITE_KEY_COLUMNS if c in existing_df.columns and c in out_df.columns]
-        if key_cols:
-            incoming_keys = set(out_df[key_cols].astype(str).itertuples(index=False, name=None))
-            mask = existing_df[key_cols].astype(str).apply(lambda r: tuple(r) in incoming_keys, axis=1)
-            existing_df.loc[mask, "overwritten"] = True
-        else:
-            existing_df["overwritten"] = True
-        pd.concat([existing_df, out_df], ignore_index=True).to_csv(path, index=False)
+        if not existing_df.empty:
+            key_cols = [c for c in _OVERWRITE_KEY_COLUMNS if c in existing_df.columns and c in out_df.columns]
+            if key_cols:
+                incoming_keys = set(out_df[key_cols].fillna("").astype(str).itertuples(index=False, name=None))
+                mask = pd.Series(
+                    [tuple(r) in incoming_keys for r in existing_df[key_cols].fillna("").astype(str).itertuples(index=False, name=None)],
+                    index=existing_df.index,
+                    dtype=bool,
+                )
+                existing_df.loc[mask, "overwritten"] = True
+            else:
+                existing_df["overwritten"] = True
+        combined = pd.concat([existing_df, out_df], ignore_index=True)
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", newline="", encoding="utf-8") as handle:
+                combined.to_csv(handle, index=False)
+            os.replace(tmp_path, path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
         return path
 
-    write_header = not path.exists() or path.stat().st_size == 0
-    out_df.to_csv(path, mode="a", header=write_header, index=False)
+    if file_has_content:
+        existing_df = pd.read_csv(path)
+        if list(existing_df.columns) != list(out_df.columns):
+            combined = pd.concat([existing_df, out_df], ignore_index=True)
+            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "w", newline="", encoding="utf-8") as handle:
+                    combined.to_csv(handle, index=False)
+                os.replace(tmp_path, path)
+            except BaseException:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            return path
+        out_df.to_csv(path, mode="a", header=False, index=False)
+        return path
+
+    out_df.to_csv(path, mode="w", header=True, index=False)
     return path

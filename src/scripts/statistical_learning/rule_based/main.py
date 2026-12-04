@@ -55,7 +55,8 @@ def run_rule_based(
 ) -> dict[str, Any]:
     """Run StratifiedGroupKFold CV for the calibrated RuleBasedScorer."""
     snapshot = load_transformed_snapshot(snapshot_dir)
-    out_dir = (output_base_dir or (STATISTICAL_LEARNING_OUTPUT_DIR / "rule_based")) / mode
+    base_dir = Path(output_base_dir) if output_base_dir is not None else (STATISTICAL_LEARNING_OUTPUT_DIR / "rule_based")
+    out_dir = base_dir if base_dir.name == mode else base_dir / mode
     out_dir.mkdir(parents=True, exist_ok=True)
 
     req_cols = list(RULE_REQUIRED_FEATURES + STL_METADATA_COLUMNS)
@@ -71,9 +72,10 @@ def run_rule_based(
         cohorts=("illicit", "licit"),
     )
     df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
-    df = attach_first_tx_ts(df, snapshot)
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
+    del sample
+    df = attach_first_tx_ts(df, snapshot)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
 
     oof_probs = np.zeros(len(df), dtype=float)
@@ -106,9 +108,13 @@ def run_rule_based(
     t_split = temporal_era_split(df)
     if t_split is not None:
         tr_t, va_t = t_split
-        scorer_t = RuleBasedScorer().fit(df.loc[tr_t], y[tr_t], sample_weight=weights[tr_t], l2_reg=l2_reg)
-        tm = compute_pr_and_roc_auc(y[va_t], scorer_t.predict_proba(df.loc[va_t]), sample_weight=weights[va_t])
-        extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
+        if len(np.unique(y[tr_t])) > 1:
+            scorer_t = RuleBasedScorer().fit(df.loc[tr_t], y[tr_t], sample_weight=weights[tr_t], l2_reg=l2_reg)
+            cal_t = PlattCalibrator().fit(scorer_t.predict_proba(df.loc[tr_t]), y[tr_t], sample_weight=weights[tr_t])
+            tm = compute_pr_and_roc_auc(
+                y[va_t], cal_t.transform(scorer_t.predict_proba(df.loc[va_t])), sample_weight=weights[va_t]
+            )
+            extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
 
     metrics_df = pd.DataFrame(fold_rows + extra_rows)
     from src.scripts.output_utils import (
@@ -165,7 +171,15 @@ def run_rule_based(
     return manifest
 
 
-def main(argv: list[str] | None = None) -> int:
+def _str_to_bool(val: str) -> bool:
+    if val.lower() in ("true", "1", "yes", "y"):
+        return True
+    if val.lower() in ("false", "0", "no", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got {val!r}")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run Phase 1 rule-based AML baseline CV.")
     parser.add_argument("--snapshot-dir", type=Path, default=None, help="Path to frozen ETL snapshot directory (default: latest).")
     parser.add_argument("--output-dir", type=Path, default=None, help="Base output directory for rule-based artifacts (default: outputs/statistical_learning/rule_based).")
@@ -174,8 +188,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k-folds", type=int, default=5, help="Number of StratifiedGroupKFold CV folds (default: 5).")
     parser.add_argument("--l2-reg", type=float, default=1e-3, help="L2 regularization strength for rule-weight calibration (default: 0.001).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
+    parser.add_argument(
+        "--overwrite",
+        nargs="?",
+        const=True,
+        default=False,
+        type=_str_to_bool,
+        help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten (default: False).",
+    )
     parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from src.scripts.output_utils import set_overwrite_outputs
+
+    args = parse_args(argv)
+    set_overwrite_outputs(args.overwrite)
 
     if not args.quiet:
         opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())

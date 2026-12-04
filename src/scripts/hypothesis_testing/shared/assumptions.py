@@ -274,7 +274,9 @@ def plot_assumption_diagnostics(
             )
     ax1.set_xticks(x)
     ax1.set_xticklabels(normality_df["wallet_class"], fontsize=8.8, fontweight="bold")
-    ax1.set_ylim(0, max(float(normality_df["stddev"].max()), 0.5) * 1.32)
+    sd_series = pd.to_numeric(normality_df["stddev"], errors="coerce").dropna()
+    max_sd = float(sd_series.max()) if not sd_series.empty else 0.0
+    ax1.set_ylim(0, max(max_sd, 0.5) * 1.32)
     ax1.set_ylabel("Sample Standard Deviation")
     ax1.set_title("B. Spread & Equal-Variance Check (Brown–Forsythe)", loc="left")
     ax1.grid(axis="x", visible=False)

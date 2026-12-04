@@ -80,7 +80,7 @@ def _run_unit(
         if subpart == "ml":
             run_statistical_learning(
                 snapshot_dir=snapshot_dir,
-                output_base_dir=stl_out,
+                output_base_dir=(stl_out / "ml") if stl_out is not None else None,
                 mode=mode,
                 seed=seed,
                 n_jobs=n_jobs,
@@ -95,7 +95,7 @@ def _run_unit(
                 ) from exc
             run_rule_based(
                 snapshot_dir=snapshot_dir,
-                output_base_dir=stl_out,
+                output_base_dir=(stl_out / "rule_based") if stl_out is not None else None,
                 mode=mode,
                 seed=seed,
                 verbose=verbose,
@@ -104,6 +104,14 @@ def _run_unit(
             raise ValueError(f"Unknown stl subpart: {subpart!r}")
     else:
         raise ValueError(f"Unknown stage: {stage!r}")
+
+
+def _str_to_bool(val: str) -> bool:
+    if val.lower() in ("true", "1", "yes", "y"):
+        return True
+    if val.lower() in ("false", "0", "no", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got {val!r}")
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -116,29 +124,54 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42, help="Random seed for sampling and CV splits (default: 42).")
     parser.add_argument("--n-boot", type=int, default=1_000, help="Bootstrap iterations for hypothesis testing (default: 1000).")
     parser.add_argument("--n-jobs", type=int, default=1, help="Number of CPU workers for parallel stages (default: 1).")
+    parser.add_argument(
+        "--overwrite",
+        nargs="?",
+        const=True,
+        type=_str_to_bool,
+        default=False,
+        help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten (default: False).",
+    )
+    parser.add_argument(
+        "--tracemalloc",
+        action="store_true",
+        help="Force Python tracemalloc heap tracking even in full mode (adds allocation overhead).",
+    )
     parser.add_argument("--quiet", action="store_true", help="Suppress verbose stage output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from src.scripts.output_utils import set_overwrite_outputs
+
     args = parse_args(argv)
+    set_overwrite_outputs(args.overwrite)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[benchmark:worker] Options: {opts}")
     _, swap_before_mb = read_swap_mb()
-    tracemalloc.start()
+    track_heap = bool(args.tracemalloc or args.mode == "capped")
+    if track_heap:
+        tracemalloc.start()
     t0 = time.perf_counter()
-    _run_unit(
-        stage=args.stage,
-        subpart=args.subpart,
-        mode=args.mode,
-        snapshot_dir=args.snapshot_dir,
-        output_dir=args.output_dir,
-        seed=args.seed,
-        n_boot=args.n_boot,
-        n_jobs=args.n_jobs,
-        verbose=not args.quiet,
-    )
-    wall_time_s = time.perf_counter() - t0
-    _, peak_heap_bytes = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+    peak_heap_bytes = 0
+    try:
+        _run_unit(
+            stage=args.stage,
+            subpart=args.subpart,
+            mode=args.mode,
+            snapshot_dir=args.snapshot_dir,
+            output_dir=args.output_dir,
+            seed=args.seed,
+            n_boot=args.n_boot,
+            n_jobs=args.n_jobs,
+            verbose=not args.quiet,
+        )
+    finally:
+        wall_time_s = time.perf_counter() - t0
+        if track_heap and tracemalloc.is_tracing():
+            _, peak_heap_bytes = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
     _, swap_after_mb = read_swap_mb()
 
     ru_self = resource.getrusage(resource.RUSAGE_SELF)

@@ -12,6 +12,7 @@ from src.scripts.statistical_learning.ml.model import (
     compute_pr_and_roc_auc,
     compute_stratified_metrics,
 )
+from src.scripts.statistical_learning.shared.preprocessing import coerce_finite_float, resolve_activity_band
 
 RULE_NAMES: tuple[str, ...] = (
     "rule_h2_burst",
@@ -137,26 +138,15 @@ def export_rule_config(
     }
 
 
-def _parse_optional_float(value: object, default: float) -> float:
-    """Convert feature scalar to finite float without collapsing legitimate zeros."""
-    if value is None:
-        return default
-    try:
-        out = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    return out if np.isfinite(out) else default
-
-
 def predict_wallet_from_rule_config(features: dict[str, object], config: dict[str, object]) -> float:
     """Score a single wallet feature dict using an exported rule_config.json."""
     thr = config["thresholds"]  # type: ignore[index]
     weights = config["weights"]  # type: ignore[index]
-    band = str(features.get("activity_band", "tx_0_1"))
-    burst = _parse_optional_float(features.get("burst_ratio_usdt"), 0.0)
-    lt = _parse_optional_float(features.get("log1p_tx_lifetime_days"), float("inf"))
-    jacc = _parse_optional_float(features.get("jaccard_index"), 0.0)
-    cv_dt = _parse_optional_float(features.get("log1p_cv_delta_t_all"), float("nan"))
+    band = resolve_activity_band(features)
+    burst = coerce_finite_float(features.get("burst_ratio_usdt"), 0.0)
+    lt = coerce_finite_float(features.get("log1p_tx_lifetime_days"), float("inf"))
+    jacc = coerce_finite_float(features.get("jaccard_index"), 0.0)
+    cv_dt = coerce_finite_float(features.get("log1p_cv_delta_t_all"), float("nan"))
 
     s_h2_burst = 1.0 if burst >= float(thr["burst_threshold"]) else 0.0  # type: ignore[index]
     s_h2_lt = 1.0 if (band in ("tx_5_19", "tx_20_plus") and lt <= float(thr["lifetime_threshold_ge5"])) else 0.0  # type: ignore[index]

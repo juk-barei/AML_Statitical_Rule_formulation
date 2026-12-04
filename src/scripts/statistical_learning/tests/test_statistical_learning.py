@@ -405,6 +405,139 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertIn("temporal_forward", set(ml_cv["fold"].astype(str)))
             self.assertIn("temporal_forward", set(rb_cv["fold"].astype(str)))
 
+    def test_memory_safe_fit_transform_binned_gbdt_and_large_frame_cv(self) -> None:
+        import importlib
+        from unittest.mock import patch
+
+        ml_main_mod = importlib.import_module("src.scripts.statistical_learning.ml.main")
+        from src.scripts.statistical_learning.ml.model import WeightedGBDT
+        from src.scripts.statistical_learning.shared.preprocessing import stratified_group_kfold_indices
+
+        # 1. FoldPreprocessor.fit_transform must match fit().transform() exactly
+        rng = np.random.default_rng(11)
+        df_pre = pd.DataFrame(
+            {
+                **{c: rng.normal(loc=1.0, scale=0.8, size=60) for c in CONTINUOUS_FEATURES},
+                **{f: rng.integers(0, 2, size=60) for f in ELIGIBILITY_FLAGS},
+                "activity_band": np.tile(["tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus"], 15),
+            }
+        )
+        df_pre.loc[0, "amount_cv_usdt"] = np.nan
+        w_pre = rng.uniform(0.5, 2.0, size=60)
+        x_ft = FoldPreprocessor().fit_transform(df_pre, sample_weight=w_pre)
+        x_two = FoldPreprocessor().fit(df_pre, sample_weight=w_pre).transform(df_pre)
+        np.testing.assert_allclose(x_ft, x_two, atol=1e-12)
+
+        # 2. Binned WeightedGBDT handles NaNs and boundary values cleanly via _predict_into
+        x_nan = np.array([[0.0, 1.0], [1.0, 0.0], [np.nan, 1.0], [np.nan, 0.0], [0.2, 0.8], [0.9, 0.1]])
+        y_nan = np.array([1, 0, 1, 0, 1, 0])
+        gbdt_nan = WeightedGBDT(n_estimators=5, learning_rate=0.2, max_depth=2).fit(x_nan, y_nan)
+        probs_nan = gbdt_nan.predict_proba(x_nan)
+        self.assertEqual(probs_nan.shape, (6,))
+        self.assertTrue(np.all(np.isfinite(probs_nan)))
+
+        # 3. Vectorized stratified_group_kfold_indices handles mixed multi-row + singleton groups
+        n_mix = 240
+        seeds_mix = np.array(([f"seed_{i // 4}" for i in range(40)] + [f"solo_{i}" for i in range(200)]), dtype=object)
+        df_mix = pd.DataFrame(
+            {
+                "wallet_address": [f"w_{i}" for i in range(n_mix)],
+                "primary_seed_address": [s if str(s).startswith("seed_") else None for s in seeds_mix],
+                "activity_band": np.tile(["tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus"], n_mix // 4),
+                "has_usdt": np.tile([0, 1], n_mix // 2),
+            }
+        )
+        y_mix = np.array([1] * 40 + [0] * 200)
+        folds_mix = stratified_group_kfold_indices(df_mix, y_mix, k_folds=5, seed=42)
+        for seed_val in {s for s in seeds_mix if str(s).startswith("seed_")}:
+            self.assertEqual(len(np.unique(folds_mix[seeds_mix == seed_val])), 1)
+        self.assertEqual(sorted(np.unique(folds_mix).tolist()), [0, 1, 2, 3, 4])
+
+        # 4. Large-frame guard forces sequential CV even when n_jobs > 1
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            out_dir = tmp_path / "seq_guard"
+            with (
+                patch.object(ml_main_mod, "_LARGE_FRAME_SEQUENTIAL_THRESHOLD", 10),
+                patch.object(ml_main_mod, "ProcessPoolExecutor", side_effect=AssertionError("ProcessPoolExecutor must not spawn above threshold")),
+            ):
+                res = run_statistical_learning(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_dir,
+                    mode="capped",
+                    max_per_cohort=25,
+                    k_folds=3,
+                    n_jobs=4,
+                    verbose=False,
+                )
+            self.assertGreater(res["oof_metrics"]["roc_auc"], 0.80)
+
+    def test_phase4_parity_ties_and_holdout_guards(self) -> None:
+        from scipy import stats
+
+        from src.scripts.statistical_learning.ml.model import (
+            check_suspicious_monotonicity,
+            outer_holdout_split,
+            predict_wallet_from_ml_model,
+        )
+        from src.scripts.statistical_learning.rule_based import run_rule_based
+        from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+
+        # 1. Tie-averaged Spearman in check_suspicious_monotonicity
+        hops = np.repeat([1.0, 2.0, 3.0, 4.0, 5.0], 4)
+        scores = np.array([0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6, 0.6, 0.5, 0.5, 0.4, 0.4, 0.3, 0.3, 0.2, 0.2, 0.1, 0.1, 0.05, 0.05])
+        mono = check_suspicious_monotonicity(scores, hops)
+        expected_rho = float(stats.spearmanr(hops, scores).statistic)  # type: ignore[attr-defined]
+        self.assertAlmostEqual(mono["spearman_rho"], expected_rho, places=10)
+
+        # 2. outer_holdout_split must not exhaust a 1-group class from dev_mask
+        groups_single = np.array(["pos_only", "pos_only", "neg_1", "neg_2", "neg_3"])
+        y_single = np.array([1, 1, 0, 0, 0])
+        dev_m, hold_m = outer_holdout_split(groups_single, y=y_single, holdout_frac=0.5, seed=42)
+        self.assertTrue(np.any(dev_m & (y_single == 1)))
+        self.assertTrue(np.any(hold_m))
+
+        # 3. Serving helpers derive activity_band from total_tx_count and handle NaN/strings
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            ml_out = tmp_path / "ml_out"
+            rb_out = tmp_path / "rb_out" / "capped"
+            run_statistical_learning(
+                snapshot_dir=snap_dir, output_base_dir=ml_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False
+            )
+            run_rule_based(
+                snapshot_dir=snap_dir, output_base_dir=rb_out, mode="capped", max_per_cohort=25, k_folds=3, verbose=False
+            )
+            # Double-nesting guard: passing .../capped must not create .../capped/capped
+            self.assertFalse((rb_out / "capped").exists())
+            ml_art = json.loads(next((ml_out / "capped").glob("*_ml_model.json")).read_text(encoding="utf-8"))
+            rb_cfg = json.loads(next(rb_out.glob("*_rule_config.json")).read_text(encoding="utf-8"))
+
+            feat_explicit = {
+                "total_tx_count": 25,
+                "activity_band": "tx_20_plus",
+                "burst_ratio_usdt": 0.9,
+                "log1p_tx_lifetime_days": 0.5,
+                "jaccard_index": 0.3,
+                "log1p_cv_delta_t_all": 0.2,
+                "elig_h1": float("nan"),
+                "amount_cv_usdt": "invalid",
+            }
+            feat_derived = {**feat_explicit}
+            del feat_derived["activity_band"]
+            self.assertAlmostEqual(
+                predict_wallet_from_ml_model(feat_explicit, ml_art, tier="glm"),
+                predict_wallet_from_ml_model(feat_derived, ml_art, tier="glm"),
+                places=12,
+            )
+            self.assertAlmostEqual(
+                predict_wallet_from_rule_config(feat_explicit, rb_cfg),
+                predict_wallet_from_rule_config(feat_derived, rb_cfg),
+                places=12,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
