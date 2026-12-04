@@ -1,16 +1,4 @@
 timestamp,username,hypothesis,before_mode,source_file,metric,cliffs_delta_before,cliffs_delta_after,omega2_before,omega2_after,estimand_after,overwritten
-2026-12-04_12-57-52,layhok14,H2,full,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.46145784785225574,-0.2391277244213066,0.011812168021009102,0.026965997726454118,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H2,full,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_tx_lifetime_days),nan,nan,0.07470685034995209,0.027227188932167044,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H2,capped,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.46578098622280417,-0.2391277244213066,0.1495364930680095,0.026965997726454118,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H2,capped,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_tx_lifetime_days),nan,nan,0.12052685163378565,0.027227188932167044,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H4,full,effects_conditional_positive.csv,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.18567955827374905,nan,nan,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H4,capped,effects_conditional_positive.csv,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.18567955827374905,nan,nan,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,full,effects.csv,illicit_vs_licit_all_tx (log1p_cv_delta_t_all),0.5835017867269205,-0.0911385405472449,0.07403733430473401,0.008459860783850833,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,full,effects.csv,illicit_vs_licit_out_only (log1p_cv_delta_t_out),0.1726243878358864,-0.28031134155774395,0.00011560609963152694,0.10666760884520263,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,full,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_cv_delta_t_all),nan,nan,0.041041209680355704,0.26517030084184956,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,capped,effects.csv,illicit_vs_licit_all_tx (log1p_cv_delta_t_all),0.5854420094624786,-0.0911385405472449,0.18901167035862343,0.008459860783850833,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,capped,effects.csv,illicit_vs_licit_out_only (log1p_cv_delta_t_out),0.16461012740934344,-0.28031134155774395,5.866335233471603e-05,0.10666760884520263,ATT (unweighted matched sample),True
-2026-12-04_12-57-52,layhok14,H6,capped,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_cv_delta_t_all),nan,nan,nan,0.26517030084184956,ATT (unweighted matched sample),True
 2026-12-04_13-10-22,layhok14,H2,full,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.46145784785225574,-0.2391277244213066,0.011812168021009102,0.026965997726454118,ATT (unweighted matched sample),False
 2026-12-04_13-10-22,layhok14,H2,full,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_tx_lifetime_days),nan,nan,0.07470685034995209,0.02717903309595485,ATT (unweighted matched sample),False
 2026-12-04_13-10-22,layhok14,H2,capped,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.46578098622280417,-0.2391277244213066,0.1495364930680095,0.026965997726454118,ATT (unweighted matched sample),False
