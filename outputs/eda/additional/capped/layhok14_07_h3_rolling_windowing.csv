@@ -1,6 +1,6 @@
-timestamp,username,wallet_class,n_wallets,n_naive_smurf,n_window_smurf,pct_naive_smurf,pct_window_smurf
-2026-12-03_16-44-38,layhok14,illicit,10889,1,337,0.01,3.09
-2026-12-03_16-44-38,layhok14,licit,1500,1,33,0.07,2.2
+timestamp,username,wallet_class,n_wallets,n_naive_smurf,n_window_smurf,pct_naive_smurf,pct_window_smurf,overwritten
+2026-12-03_16-44-38,layhok14,illicit,10889,1,337,0.01,3.09,False
+2026-12-03_16-44-38,layhok14,licit,1500,1,33,0.07,2.2,False
 2026-12-03_18-59-38,layhok14,illicit,10889,1,337,0.01,3.09,False
 2026-12-03_18-59-38,layhok14,licit,1500,1,33,0.07,2.2,False
 2026-12-03_21-22-58,layhok14,illicit,10889,1,337,0.01,3.09,False
