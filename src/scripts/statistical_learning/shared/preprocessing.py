@@ -1,7 +1,7 @@
 """Train-fold-only preprocessing for Statistical Learning (no test-fold leakage)."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -64,6 +64,32 @@ def derive_stl_stratification_columns(df: pd.DataFrame) -> pd.DataFrame:
         usdt = pd.to_numeric(out["usdt_tx_count"], errors="coerce").fillna(0).to_numpy(dtype=np.int64)
         out["has_usdt"] = usdt > 0
     return out
+
+
+def coerce_finite_float(value: object, default: float) -> float:
+    """Convert a scalar value to finite float, returning ``default`` for missing/non-numeric/non-finite inputs."""
+    if value is None or isinstance(value, bool):
+        return float(int(value)) if isinstance(value, bool) else default
+    try:
+        out = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return out if np.isfinite(out) else default
+
+
+def resolve_activity_band(features: Mapping[str, object]) -> str:
+    """Resolve ``activity_band`` from a wallet dict, deriving from ``total_tx_count`` when absent."""
+    raw_band = features.get("activity_band")
+    if isinstance(raw_band, str) and raw_band.strip():
+        return raw_band.strip()
+    tx_val = coerce_finite_float(features.get("total_tx_count"), 0.0)
+    if tx_val <= 1.0:
+        return "tx_0_1"
+    if tx_val <= 4.0:
+        return "tx_2_4"
+    if tx_val <= 19.0:
+        return "tx_5_19"
+    return "tx_20_plus"
 
 DERIVED_FEATURES: tuple[str, ...] = (
     "has_gas_overlap",
@@ -193,7 +219,14 @@ class FoldPreprocessor:
         w = np.asarray(sample_weight, dtype=float)
         return np.where(np.isfinite(w) & (w > 0.0), w, 0.0)
 
-    def _fit_on_continuous(self, x_cont: np.ndarray, df: pd.DataFrame, w: np.ndarray) -> np.ndarray:
+    def _fit_on_continuous(
+        self,
+        x_cont: np.ndarray,
+        df: pd.DataFrame,
+        w: np.ndarray,
+        *,
+        in_place: bool = False,
+    ) -> np.ndarray:
         _, n_cols = x_cont.shape
         clip_low = np.zeros(n_cols, dtype=float)
         clip_high = np.zeros(n_cols, dtype=float)
@@ -217,7 +250,7 @@ class FoldPreprocessor:
         self.clip_high_ = clip_high
         self.medians_ = medians
 
-        imputed = self._clip_and_impute(x_cont, in_place=False)
+        imputed = self._clip_and_impute(x_cont, in_place=in_place)
         self.means_, self.stds_ = _weighted_mean_std(imputed, w)
 
         flags = _extract_flag_matrix(df, self.flag_cols)
@@ -230,7 +263,7 @@ class FoldPreprocessor:
     def fit(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> FoldPreprocessor:
         x_cont = _extract_continuous_matrix(df, self.continuous_cols)
         w = self._prepare_weights(x_cont.shape[0], sample_weight)
-        self._fit_on_continuous(x_cont, df, w)
+        self._fit_on_continuous(x_cont, df, w, in_place=True)
         return self
 
     def _clip_and_impute(self, x_cont: np.ndarray, *, in_place: bool = False) -> np.ndarray:
@@ -285,7 +318,7 @@ class FoldPreprocessor:
     def fit_transform(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> np.ndarray:
         x_cont = _extract_continuous_matrix(df, self.continuous_cols)
         w = self._prepare_weights(x_cont.shape[0], sample_weight)
-        imputed = self._fit_on_continuous(x_cont, df, w)
+        imputed = self._fit_on_continuous(x_cont, df, w, in_place=True)
         return self._assemble_design_matrix(df, imputed)
 
     @property
