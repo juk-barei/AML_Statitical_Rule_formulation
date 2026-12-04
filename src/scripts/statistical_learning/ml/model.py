@@ -154,15 +154,21 @@ class _TreeNode:
     left: _TreeNode | None = None
     right: _TreeNode | None = None
 
-    def predict(self, X: np.ndarray) -> np.ndarray:
+    def _predict_into(self, X: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
         if self.feature_idx is None or self.threshold is None or self.left is None or self.right is None:
-            return np.full(X.shape[0], self.value, dtype=float)
-        go_left = X[:, self.feature_idx] <= self.threshold
-        out = np.empty(X.shape[0], dtype=float)
+            out[idx] = self.value
+            return
+        go_left = X[idx, self.feature_idx] <= self.threshold
         if np.any(go_left):
-            out[go_left] = self.left.predict(X[go_left])
+            self.left._predict_into(X, idx[go_left], out)
         if np.any(~go_left):
-            out[~go_left] = self.right.predict(X[~go_left])
+            self.right._predict_into(X, idx[~go_left], out)
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        out = np.empty(X.shape[0], dtype=float)
+        if X.shape[0] == 0:
+            return out
+        self._predict_into(X, np.arange(X.shape[0], dtype=np.int32), out)
         return out
 
     def to_dict(self) -> dict[str, object]:
@@ -197,48 +203,65 @@ class WeightedGBDT:
     init_logit_: float = 0.0
     trees_: list[_TreeNode] | None = None
 
-    def _build_tree(
+    def _build_tree_binned(
         self,
-        X: np.ndarray,
+        bin_cols: list[np.ndarray],
+        idx: np.ndarray,
         g: np.ndarray,
         h: np.ndarray,
         cand_thresholds: list[np.ndarray],
         depth: int,
     ) -> _TreeNode:
-        total_g = float(np.sum(g))
-        total_h = float(np.sum(h))
+        g_node = g[idx]
+        h_node = h[idx]
+        total_g = float(np.sum(g_node))
+        total_h = float(np.sum(h_node))
         leaf_val = -total_g / (total_h + self.l2_reg)
-        if depth >= self.max_depth or X.shape[0] < 4 or total_h <= 2.0 * self.min_child_weight:
+        if depth >= self.max_depth or idx.size < 4 or total_h <= 2.0 * self.min_child_weight:
             return _TreeNode(value=leaf_val)
 
         parent_score = (total_g ** 2) / (total_h + self.l2_reg)
         best_gain = 0.0
         best_feat: int | None = None
+        best_bin: int = -1
         best_thr: float | None = None
-        best_left: np.ndarray | None = None
 
-        for j in range(X.shape[1]):
-            col = X[:, j]
-            for thr in cand_thresholds[j]:
-                left = col <= thr
-                h_l = float(np.sum(h[left]))
-                h_r = total_h - h_l
-                if h_l < self.min_child_weight or h_r < self.min_child_weight:
-                    continue
-                g_l = float(np.sum(g[left]))
-                g_r = total_g - g_l
-                gain = (g_l ** 2) / (h_l + self.l2_reg) + (g_r ** 2) / (h_r + self.l2_reg) - parent_score
-                if gain > best_gain:
-                    best_gain = gain
-                    best_feat = j
-                    best_thr = float(thr)
-                    best_left = left
+        for j, thr_j in enumerate(cand_thresholds):
+            n_thr = thr_j.size
+            if n_thr == 0:
+                continue
+            b_col = bin_cols[j][idx]
+            # Bin n_thr holds values > thr_j[-1] (plus NaNs); bins 0..n_thr-1 correspond to <= thr_j[b]
+            hist_g = np.bincount(b_col, weights=g_node, minlength=n_thr + 1)
+            hist_h = np.bincount(b_col, weights=h_node, minlength=n_thr + 1)
+            cum_g = np.cumsum(hist_g[:n_thr])
+            cum_h = np.cumsum(hist_h[:n_thr])
+            right_g = total_g - cum_g
+            right_h = total_h - cum_h
+            valid = (cum_h >= self.min_child_weight) & (right_h >= self.min_child_weight)
+            if not np.any(valid):
+                continue
+            gains = np.where(
+                valid,
+                (cum_g ** 2) / (cum_h + self.l2_reg) + (right_g ** 2) / (right_h + self.l2_reg) - parent_score,
+                -np.inf,
+            )
+            local_best = int(np.argmax(gains))
+            gain = float(gains[local_best])
+            if gain > best_gain:
+                best_gain = gain
+                best_feat = j
+                best_bin = local_best
+                best_thr = float(thr_j[local_best])
 
-        if best_feat is None or best_thr is None or best_left is None or best_gain <= 1e-7:
+        if best_feat is None or best_thr is None or best_gain <= 1e-7:
             return _TreeNode(value=leaf_val)
 
-        left_node = self._build_tree(X[best_left], g[best_left], h[best_left], cand_thresholds, depth + 1)
-        right_node = self._build_tree(X[~best_left], g[~best_left], h[~best_left], cand_thresholds, depth + 1)
+        go_left = bin_cols[best_feat][idx] <= best_bin
+        left_idx = idx[go_left]
+        right_idx = idx[~go_left]
+        left_node = self._build_tree_binned(bin_cols, left_idx, g, h, cand_thresholds, depth + 1)
+        right_node = self._build_tree_binned(bin_cols, right_idx, g, h, cand_thresholds, depth + 1)
         return _TreeNode(
             value=leaf_val,
             feature_idx=best_feat,
@@ -253,7 +276,7 @@ class WeightedGBDT:
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
     ) -> WeightedGBDT:
-        from src.scripts.statistical_learning.shared.preprocessing import _weighted_quantile
+        from src.scripts.statistical_learning.shared.preprocessing import _weighted_quantiles_batch
 
         n_samples, n_features = X.shape
         w = np.ones(n_samples, dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
@@ -271,25 +294,30 @@ class WeightedGBDT:
         raw = np.full(n_samples, self.init_logit_, dtype=float)
         trees: list[_TreeNode] = []
 
-        # Weighted quantile candidate thresholds including upper tail (98th, 99.5th)
+        # Weighted quantile candidate thresholds including upper tail (98th, 99.5th), sorted once per feature
         cand_thresholds: list[np.ndarray] = []
+        bin_cols: list[np.ndarray] = []
         qs = np.unique(np.concatenate([np.linspace(0.02, 0.95, max(self.max_bins - 2, 4)), [0.98, 0.995]]))
         for j in range(n_features):
             col = X[:, j]
             finite_mask = np.isfinite(col)
             if not np.any(finite_mask):
                 cand_thresholds.append(np.empty(0, dtype=float))
+                bin_cols.append(np.empty(0, dtype=np.uint8))
                 continue
             vals = col[finite_mask]
             w_vals = w[finite_mask]
-            uniq = np.unique([_weighted_quantile(vals, w_vals, float(q)) for q in qs])
+            uniq = np.unique(_weighted_quantiles_batch(vals, w_vals, qs))
             cand_thresholds.append(uniq)
+            bin_dtype = np.uint8 if uniq.size <= 254 else np.uint16
+            bin_cols.append(np.searchsorted(uniq, col, side="left").astype(bin_dtype))
 
+        all_idx = np.arange(n_samples, dtype=np.int32)
         for _ in range(self.n_estimators):
             p = expit(np.clip(raw, -30.0, 30.0))
             g = w * (p - y_f)
             h = w * np.maximum(p * (1.0 - p), 1e-6)
-            tree = self._build_tree(X, g, h, cand_thresholds, depth=0)
+            tree = self._build_tree_binned(bin_cols, all_idx, g, h, cand_thresholds, depth=0)
             if tree.feature_idx is None:
                 break
             trees.append(tree)

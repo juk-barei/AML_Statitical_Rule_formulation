@@ -48,7 +48,7 @@ def derive_stl_stratification_columns(df: pd.DataFrame) -> pd.DataFrame:
     and interaction terms. Raises ``ValueError`` if ``activity_band`` is absent
     and ``total_tx_count`` is also missing.
     """
-    out = df.copy()
+    out = df.copy(deep=False)
     if "activity_band" not in out.columns:
         if "total_tx_count" not in out.columns:
             raise ValueError(
@@ -80,16 +80,21 @@ DERIVED_FEATURES: tuple[str, ...] = (
 ALL_MODEL_FEATURES: tuple[str, ...] = CONTINUOUS_FEATURES + ELIGIBILITY_FLAGS + DERIVED_FEATURES
 
 
-def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
-    """Compute weighted quantile in [0, 1] for 1D finite values."""
+def _weighted_quantiles_batch(values: np.ndarray, weights: np.ndarray, qs: Sequence[float] | np.ndarray) -> np.ndarray:
+    """Sort once and compute multiple weighted quantiles in [0, 1] for 1D finite values."""
     order = np.argsort(values, kind="mergesort")
     v = values[order]
     w = weights[order]
     total_w = float(np.sum(w))
     if total_w <= 0.0:
-        return float(np.quantile(v, q))
+        return np.asarray(np.quantile(v, qs), dtype=float)
     cdf = (np.cumsum(w) - 0.5 * w) / total_w
-    return float(np.interp(q, cdf, v))
+    return np.asarray(np.interp(qs, cdf, v), dtype=float)
+
+
+def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
+    """Compute weighted quantile in [0, 1] for 1D finite values."""
+    return float(_weighted_quantiles_batch(values, weights, [q])[0])
 
 
 def _extract_continuous_matrix(df: pd.DataFrame, cols: Sequence[str]) -> np.ndarray:
@@ -182,15 +187,14 @@ class FoldPreprocessor:
     derived_means_: np.ndarray | None = None
     derived_stds_: np.ndarray | None = None
 
-    def fit(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> FoldPreprocessor:
-        x_cont = _extract_continuous_matrix(df, self.continuous_cols)
-        n_rows, n_cols = x_cont.shape
+    def _prepare_weights(self, n_rows: int, sample_weight: np.ndarray | None) -> np.ndarray:
         if sample_weight is None:
-            w = np.ones(n_rows, dtype=float)
-        else:
-            w = np.asarray(sample_weight, dtype=float)
-            w = np.where(np.isfinite(w) & (w > 0.0), w, 0.0)
+            return np.ones(n_rows, dtype=float)
+        w = np.asarray(sample_weight, dtype=float)
+        return np.where(np.isfinite(w) & (w > 0.0), w, 0.0)
 
+    def _fit_on_continuous(self, x_cont: np.ndarray, df: pd.DataFrame, w: np.ndarray) -> np.ndarray:
+        _, n_cols = x_cont.shape
         clip_low = np.zeros(n_cols, dtype=float)
         clip_high = np.zeros(n_cols, dtype=float)
         medians = np.zeros(n_cols, dtype=float)
@@ -203,8 +207,9 @@ class FoldPreprocessor:
                 clip_low[j], clip_high[j], medians[j] = 0.0, 0.0, 0.0
             else:
                 fw = w[mask]
-                clip_low[j] = _weighted_quantile(finite, fw, self.low_q)
-                clip_high[j] = _weighted_quantile(finite, fw, self.high_q)
+                low_v, high_v = _weighted_quantiles_batch(finite, fw, (self.low_q, self.high_q))
+                clip_low[j] = float(low_v)
+                clip_high[j] = float(high_v)
                 clipped = np.clip(finite, clip_low[j], clip_high[j])
                 medians[j] = _weighted_quantile(clipped, fw, 0.5)
 
@@ -212,7 +217,7 @@ class FoldPreprocessor:
         self.clip_high_ = clip_high
         self.medians_ = medians
 
-        imputed = self._clip_and_impute(x_cont)
+        imputed = self._clip_and_impute(x_cont, in_place=False)
         self.means_, self.stds_ = _weighted_mean_std(imputed, w)
 
         flags = _extract_flag_matrix(df, self.flag_cols)
@@ -220,37 +225,68 @@ class FoldPreprocessor:
 
         derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
         self.derived_means_, self.derived_stds_ = _weighted_mean_std(derived, w)
+        return imputed
+
+    def fit(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> FoldPreprocessor:
+        x_cont = _extract_continuous_matrix(df, self.continuous_cols)
+        w = self._prepare_weights(x_cont.shape[0], sample_weight)
+        self._fit_on_continuous(x_cont, df, w)
         return self
 
-    def _clip_and_impute(self, x_cont: np.ndarray) -> np.ndarray:
+    def _clip_and_impute(self, x_cont: np.ndarray, *, in_place: bool = False) -> np.ndarray:
         assert self.clip_low_ is not None and self.clip_high_ is not None and self.medians_ is not None
-        out = x_cont.copy()
+        out = x_cont if in_place else x_cont.copy()
         for j in range(out.shape[1]):
             col = out[:, j]
             bad = ~np.isfinite(col)
             if np.any(bad):
                 col[bad] = self.medians_[j]
-            out[:, j] = np.clip(col, self.clip_low_[j], self.clip_high_[j])
+            np.clip(col, self.clip_low_[j], self.clip_high_[j], out=col)
+        return out
+
+    def _assemble_design_matrix(self, df: pd.DataFrame, imputed: np.ndarray) -> np.ndarray:
+        assert self.means_ is not None and self.stds_ is not None
+        n_rows = imputed.shape[0]
+        n_cont = imputed.shape[1]
+        n_flags = len(self.flag_cols)
+        n_derived = len(DERIVED_FEATURES)
+        out = np.empty((n_rows, n_cont + n_flags + n_derived), dtype=float)
+
+        # Write standardized blocks directly into the preallocated design matrix to avoid hstack peak copies
+        cont_view = out[:, :n_cont]
+        np.subtract(imputed, self.means_, out=cont_view)
+        np.divide(cont_view, self.stds_, out=cont_view)
+
+        if n_flags > 0:
+            flags = _extract_flag_matrix(df, self.flag_cols)
+            flag_view = out[:, n_cont : n_cont + n_flags]
+            if self.flag_means_ is not None and self.flag_stds_ is not None:
+                np.subtract(flags, self.flag_means_, out=flag_view)
+                np.divide(flag_view, self.flag_stds_, out=flag_view)
+            else:
+                flag_view[:] = flags
+
+        derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
+        derived_view = out[:, n_cont + n_flags :]
+        if self.derived_means_ is not None and self.derived_stds_ is not None:
+            np.subtract(derived, self.derived_means_, out=derived_view)
+            np.divide(derived_view, self.derived_stds_, out=derived_view)
+        else:
+            derived_view[:] = derived
         return out
 
     def transform(self, df: pd.DataFrame) -> np.ndarray:
         if self.means_ is None or self.stds_ is None:
             raise RuntimeError("FoldPreprocessor must be fit() before transform().")
         x_cont = _extract_continuous_matrix(df, self.continuous_cols)
-        imputed = self._clip_and_impute(x_cont)
-        scaled = (imputed - self.means_) / self.stds_
-        derived = _extract_derived_matrix(df, imputed, self.continuous_cols)
-        if self.derived_means_ is not None and self.derived_stds_ is not None:
-            derived = (derived - self.derived_means_) / self.derived_stds_
-        if not self.flag_cols:
-            return np.hstack([scaled, derived])
-        flags = _extract_flag_matrix(df, self.flag_cols)
-        if self.flag_means_ is not None and self.flag_stds_ is not None:
-            flags = (flags - self.flag_means_) / self.flag_stds_
-        return np.hstack([scaled, flags, derived])
+        imputed = self._clip_and_impute(x_cont, in_place=True)
+        return self._assemble_design_matrix(df, imputed)
 
     def fit_transform(self, df: pd.DataFrame, sample_weight: np.ndarray | None = None) -> np.ndarray:
-        return self.fit(df, sample_weight=sample_weight).transform(df)
+        x_cont = _extract_continuous_matrix(df, self.continuous_cols)
+        w = self._prepare_weights(x_cont.shape[0], sample_weight)
+        imputed = self._fit_on_continuous(x_cont, df, w)
+        return self._assemble_design_matrix(df, imputed)
 
     @property
     def feature_names(self) -> tuple[str, ...]:
@@ -270,48 +306,102 @@ def stratified_group_kfold_indices(
     never leak across folds, and stratifies by y × activity_band × has_usdt.
     """
     n = len(df)
+    if n == 0:
+        return np.empty(0, dtype=int)
+
     if "primary_seed_address" in df.columns and "wallet_address" in df.columns:
-        groups = df["primary_seed_address"].fillna(df["wallet_address"]).astype(str).to_numpy()
+        groups = df["primary_seed_address"].fillna(df["wallet_address"]).astype(str)
     elif "wallet_address" in df.columns:
-        groups = df["wallet_address"].astype(str).to_numpy()
+        groups = df["wallet_address"].astype(str)
     else:
-        groups = np.arange(n, dtype=str)
+        groups = pd.Series(np.arange(n).astype(str))
 
-    band = df["activity_band"].astype(str).to_numpy() if "activity_band" in df.columns else np.full(n, "all", dtype=object)
-    has_usdt = df["has_usdt"].astype(int).to_numpy() if "has_usdt" in df.columns else np.ones(n, dtype=int)
-    strata = np.array([f"{int(yi)}|{bi}|{ui}" for yi, bi, ui in zip(y, band, has_usdt)], dtype=object)
+    y_arr = np.asarray(y, dtype=np.int64)
+    _, y_codes = np.unique(y_arr, return_inverse=True)
+    if "activity_band" in df.columns:
+        band_codes, _ = pd.factorize(df["activity_band"].astype(str).to_numpy(), sort=True)
+    else:
+        band_codes = np.zeros(n, dtype=np.int64)
+    if "has_usdt" in df.columns:
+        has_usdt_arr = pd.to_numeric(df["has_usdt"], errors="coerce").fillna(1).to_numpy(dtype=np.int64)
+    else:
+        has_usdt_arr = np.ones(n, dtype=np.int64)
+    _, u_codes = np.unique(has_usdt_arr, return_inverse=True)
+    n_b = int(band_codes.max(initial=0)) + 1
+    n_u = int(u_codes.max(initial=0)) + 1
+    combined = (y_codes * n_b + band_codes) * n_u + u_codes
+    _, stratum_ids = np.unique(combined, return_inverse=True)
+    n_strata = int(stratum_ids.max(initial=-1)) + 1
 
-    # Map each group to its dominant stratum and size
-    group_to_idx: dict[str, list[int]] = {}
-    for idx, g in enumerate(groups):
-        group_to_idx.setdefault(g, []).append(idx)
+    group_codes, _ = pd.factorize(groups, sort=False)
+    group_counts = np.bincount(group_codes)
+    is_multi = group_counts[group_codes] > 1
 
     rng = np.random.default_rng(seed)
-    group_keys = list(group_to_idx.keys())
-    rng.shuffle(group_keys)
-
-    # Sort groups by (stratum, -size) for balanced greedy assignment
-    def _group_stratum(idxs: list[int]) -> str:
-        vals, counts = np.unique(strata[idxs], return_counts=True)
-        return str(vals[int(np.argmax(counts))])
-
-    group_keys.sort(key=lambda g: (_group_stratum(group_to_idx[g]), -len(group_to_idx[g])))
-
-    fold_stratum_counts: list[dict[str, int]] = [{} for _ in range(k_folds)]
-    fold_totals = np.zeros(k_folds, dtype=int)
+    fold_stratum_counts = np.zeros((k_folds, n_strata), dtype=np.int64)
+    fold_totals = np.zeros(k_folds, dtype=np.int64)
     folds = np.empty(n, dtype=int)
 
-    for g in group_keys:
-        idxs = group_to_idx[g]
-        st = _group_stratum(idxs)
-        best_fold = min(
-            range(k_folds),
-            key=lambda f: (fold_stratum_counts[f].get(st, 0), fold_totals[f]),
-        )
-        for idx in idxs:
-            folds[idx] = best_fold
-        fold_stratum_counts[best_fold][st] = fold_stratum_counts[best_fold].get(st, 0) + len(idxs)
-        fold_totals[best_fold] += len(idxs)
+    # Multi-row groups (e.g., seeded laundering clusters) must stay intact; balance greedily first
+    multi_rows = np.flatnonzero(is_multi)
+    if multi_rows.size > 0:
+        multi_group_map: dict[int, list[int]] = {}
+        for idx in multi_rows.tolist():
+            multi_group_map.setdefault(int(group_codes[idx]), []).append(idx)
+        multi_keys = list(multi_group_map.keys())
+        rng.shuffle(multi_keys)
+
+        multi_info: list[tuple[int, int, int]] = []
+        for g_code in multi_keys:
+            idxs = multi_group_map[g_code]
+            dom_st = int(np.argmax(np.bincount(stratum_ids[idxs], minlength=n_strata)))
+            multi_info.append((dom_st, -len(idxs), g_code))
+        multi_info.sort(key=lambda item: (item[0], item[1]))
+
+        for dom_st, _, g_code in multi_info:
+            idxs = multi_group_map[g_code]
+            best_fold = min(
+                range(k_folds),
+                key=lambda f: (int(fold_stratum_counts[f, dom_st]), int(fold_totals[f])),
+            )
+            folds[idxs] = best_fold
+            st_counts = np.bincount(stratum_ids[idxs], minlength=n_strata)
+            fold_stratum_counts[best_fold] += st_counts
+            fold_totals[best_fold] += len(idxs)
+
+    # Singleton groups cannot leak across folds; distribute per stratum in C-speed slices
+    single_rows = np.flatnonzero(~is_multi)
+    if single_rows.size > 0:
+        single_strata = stratum_ids[single_rows]
+        for st in range(n_strata):
+            st_rows = single_rows[single_strata == st]
+            if st_rows.size == 0:
+                continue
+            rng.shuffle(st_rows)
+            pos = 0
+            # Water-fill any deficit left by multi-row groups so folds equalize in <= k_folds steps
+            order = sorted(range(k_folds), key=lambda f: (int(fold_stratum_counts[f, st]), int(fold_totals[f])))
+            for level in range(1, k_folds):
+                target = int(fold_stratum_counts[order[level], st])
+                for f in order[:level]:
+                    need = target - int(fold_stratum_counts[f, st])
+                    if need > 0 and pos < st_rows.size:
+                        take = min(need, st_rows.size - pos)
+                        folds[st_rows[pos : pos + take]] = f
+                        fold_stratum_counts[f, st] += take
+                        fold_totals[f] += take
+                        pos += take
+                if pos >= st_rows.size:
+                    break
+            if pos < st_rows.size:
+                rem = st_rows[pos:]
+                rr_order = sorted(range(k_folds), key=lambda f: (int(fold_stratum_counts[f, st]), int(fold_totals[f])))
+                for offset, f in enumerate(rr_order):
+                    sl = rem[offset::k_folds]
+                    if sl.size > 0:
+                        folds[sl] = f
+                        fold_stratum_counts[f, st] += sl.size
+                        fold_totals[f] += sl.size
 
     return folds
 
@@ -335,23 +425,27 @@ def attach_first_tx_ts(df: pd.DataFrame, snapshot: object) -> pd.DataFrame:
     import duckdb
 
     table_cols = getattr(snapshot, "table_columns", {}).get("clean_transactions", ())
-    valid_clause = "WHERE COALESCE(t.is_valid_for_features, TRUE)" if "is_valid_for_features" in table_cols else ""
+    valid_clause = "WHERE COALESCE(is_valid_for_features, TRUE)" if "is_valid_for_features" in table_cols else ""
     con = duckdb.connect(database=":memory:")
     try:
+        con.execute("SET preserve_insertion_order = false")
         con.register("stl_wallets", df[["wallet_address"]].drop_duplicates())
         escaped = str(clean_path).replace("'", "''")
         ts_df = con.execute(
             f"""
-            WITH ev AS (
-                SELECT t.from_address AS wallet_address, EPOCH(t.block_timestamp) AS ts
-                FROM read_parquet('{escaped}') t
+            WITH tx AS (
+                SELECT from_address, to_address, EPOCH(block_timestamp) AS ts
+                FROM read_parquet('{escaped}')
+                {valid_clause}
+            ),
+            ev AS (
+                SELECT t.from_address AS wallet_address, t.ts
+                FROM tx t
                 INNER JOIN stl_wallets w ON t.from_address = w.wallet_address
-                {valid_clause}
                 UNION ALL
-                SELECT t.to_address AS wallet_address, EPOCH(t.block_timestamp) AS ts
-                FROM read_parquet('{escaped}') t
+                SELECT t.to_address AS wallet_address, t.ts
+                FROM tx t
                 INNER JOIN stl_wallets w ON t.to_address = w.wallet_address
-                {valid_clause}
             )
             SELECT wallet_address, MIN(ts)::DOUBLE PRECISION AS first_tx_ts
             FROM ev
@@ -363,8 +457,10 @@ def attach_first_tx_ts(df: pd.DataFrame, snapshot: object) -> pd.DataFrame:
 
     if ts_df.empty:
         return df
-    out = df.drop(columns=["first_tx_ts"], errors="ignore")
-    return out.merge(ts_df, on="wallet_address", how="left")
+    ts_map = ts_df.set_index("wallet_address")["first_tx_ts"]
+    out = df.copy(deep=False)
+    out["first_tx_ts"] = out["wallet_address"].map(ts_map).to_numpy(dtype=float)
+    return out
 
 
 def temporal_era_split(

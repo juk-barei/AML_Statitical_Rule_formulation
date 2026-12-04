@@ -71,9 +71,10 @@ def run_rule_based(
         cohorts=("illicit", "licit"),
     )
     df = derive_stl_stratification_columns(sample.wallets.reset_index(drop=True))
-    df = attach_first_tx_ts(df, snapshot)
     y = (df["wallet_class"] == "illicit").astype(int).to_numpy()
     weights = sample.row_weights(df)
+    del sample
+    df = attach_first_tx_ts(df, snapshot)
     folds = stratified_group_kfold_indices(df, y, k_folds=k_folds, seed=seed)
 
     oof_probs = np.zeros(len(df), dtype=float)
