@@ -126,6 +126,7 @@ def run_pipeline(
     no_cpu_margin: bool = False,
     include_after_resampling: bool = True,
     benchmark_report: bool = True,
+    overwrite: bool = False,
     snapshot_dir: Path | None = None,
     output_dir: Path | None = None,
     seed: int = 42,
@@ -158,13 +159,13 @@ def run_pipeline(
             stages=bench_stages,
             modes=(mode,),
             stl_mode=stl_mode,
-            n_jobs=resolved_jobs,
+            n_jobs=n_jobs,
             no_cpu_margin=no_cpu_margin,
             snapshot_dir=snapshot_dir,
             pipeline_output_dir=output_dir,
             seed=seed,
             n_boot=n_boot,
-            overwrite=True,
+            overwrite=overwrite,
             quiet=not verbose,
         )
         if "ht" in selected and include_after_resampling:
@@ -233,7 +234,7 @@ def run_pipeline(
                 ) from exc
             stl_res["rule_based"] = run_rule_based(
                 snapshot_dir=snapshot_dir,
-                output_base_dir=stl_out,
+                output_base_dir=(stl_out / "rule_based") if stl_out is not None else None,
                 mode=mode,
                 seed=seed,
                 verbose=verbose,
@@ -241,7 +242,7 @@ def run_pipeline(
         if stl_mode in ("ml", "both"):
             stl_res["ml"] = run_statistical_learning(
                 snapshot_dir=snapshot_dir,
-                output_base_dir=stl_out,
+                output_base_dir=(stl_out / "ml") if stl_out is not None else None,
                 mode=mode,
                 seed=seed,
                 n_jobs=resolved_jobs,
@@ -279,6 +280,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--overwrite",
+        nargs="?",
+        const=True,
         type=_str_to_bool,
         default=False,
         help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten (True/False, default: False).",
@@ -304,6 +307,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         no_cpu_margin=args.no_cpu_margin,
         include_after_resampling=not args.skip_after_resampling,
         benchmark_report=args.benchmark_report,
+        overwrite=args.overwrite,
         snapshot_dir=args.snapshot_dir,
         output_dir=args.output_dir,
         seed=args.seed,
