@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import stats
 from scipy.optimize import minimize
 from scipy.special import expit
 
@@ -389,8 +390,10 @@ def outer_holdout_split(
     rng = np.random.default_rng(seed)
     if y is None:
         uniq = np.unique(groups)
+        if len(uniq) < 2:
+            return np.ones(len(groups), dtype=bool), np.zeros(len(groups), dtype=bool)
         perm = rng.permutation(uniq)
-        n_holdout = max(1, int(round(len(uniq) * holdout_frac)))
+        n_holdout = min(len(uniq) - 1, max(1, int(round(len(uniq) * holdout_frac))))
         holdout_groups = set(perm[:n_holdout].tolist())
     else:
         group_max_y: dict[object, int] = {}
@@ -401,10 +404,10 @@ def outer_holdout_split(
         holdout_groups = set()
         for cls_val in (0, 1):
             cls_groups = np.array([g for g, cls in group_max_y.items() if cls == cls_val], dtype=object)
-            if cls_groups.size == 0:
+            if cls_groups.size < 2:
                 continue
             perm = rng.permutation(cls_groups)
-            n_h = min(cls_groups.size, max(1, int(round(cls_groups.size * holdout_frac))))
+            n_h = min(cls_groups.size - 1, max(1, int(round(cls_groups.size * holdout_frac))))
             holdout_groups.update(perm[:n_h].tolist())
     holdout_mask = np.array([g in holdout_groups for g in groups], dtype=bool)
     return ~holdout_mask, holdout_mask
@@ -443,10 +446,10 @@ def check_suspicious_monotonicity(
 
     h_v = hops[valid]
     s_v = s[valid]
-    # Spearman rank correlation
-    h_rank = np.argsort(np.argsort(h_v)).astype(float)
-    s_rank = np.argsort(np.argsort(s_v)).astype(float)
-    rho = float(np.corrcoef(h_rank, s_rank)[0, 1])
+    # Tie-averaged Spearman rank correlation (critical because min_hop_level has 5 discrete values)
+    res = stats.spearmanr(h_v, s_v)
+    rho_raw = float(res.statistic)  # type: ignore[attr-defined]
+    rho = 0.0 if not np.isfinite(rho_raw) else rho_raw
     hop_means = [float(np.mean(s_v[h_v == lvl])) for lvl in sorted(np.unique(h_v))]
     monotone = all(hop_means[i] >= hop_means[i + 1] - 1e-6 for i in range(len(hop_means) - 1))
     return {
@@ -521,13 +524,14 @@ def predict_wallet_from_ml_model(
     means: list[float] = prep["means"]  # type: ignore[index]
     stds: list[float] = prep["stds"]  # type: ignore[index]
 
+    from src.scripts.statistical_learning.shared.preprocessing import coerce_finite_float, resolve_activity_band
+
     imputed = np.zeros(len(cont_cols), dtype=float)
     for j, col in enumerate(cont_cols):
-        raw_v = features.get(col, medians[j])
-        val = float(medians[j]) if raw_v is None or not np.isfinite(float(raw_v)) else float(raw_v)
+        val = coerce_finite_float(features.get(col, medians[j]), float(medians[j]))
         imputed[j] = float(np.clip(val, clip_low[j], clip_high[j]))
     scaled = (imputed - np.asarray(means, dtype=float)) / np.asarray(stds, dtype=float)
-    flags = np.array([float(features.get(c, 0.0) or 0.0) for c in flag_cols], dtype=float)
+    flags = np.array([coerce_finite_float(features.get(c), 0.0) for c in flag_cols], dtype=float)
     flag_means = prep.get("flag_means", [])  # type: ignore[attr-defined]
     flag_stds = prep.get("flag_stds", [])  # type: ignore[attr-defined]
     if flag_means and flag_stds:
@@ -537,7 +541,7 @@ def predict_wallet_from_ml_model(
     jacc = imputed[col_idx["jaccard_index"]] if "jaccard_index" in col_idx else 0.0
     lt = imputed[col_idx["log1p_tx_lifetime_days"]] if "log1p_tx_lifetime_days" in col_idx else 0.0
     cv_all = imputed[col_idx["log1p_cv_delta_t_all"]] if "log1p_cv_delta_t_all" in col_idx else 0.0
-    band = str(features.get("activity_band", "tx_0_1"))
+    band = resolve_activity_band(features)
     b2 = 1.0 if band == "tx_2_4" else 0.0
     b5 = 1.0 if band == "tx_5_19" else 0.0
     b20 = 1.0 if band == "tx_20_plus" else 0.0

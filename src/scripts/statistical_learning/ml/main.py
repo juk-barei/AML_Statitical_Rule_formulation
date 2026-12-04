@@ -253,13 +253,15 @@ def run_statistical_learning(
     t_split = temporal_era_split(df)
     if t_split is not None:
         tr_t, va_t = t_split
-        pre_t = FoldPreprocessor()
-        X_tr_t = pre_t.fit_transform(df.loc[tr_t], sample_weight=weights[tr_t])
-        X_va_t = pre_t.transform(df.loc[va_t])
-        clf_t = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_tr_t, y[tr_t], sample_weight=weights[tr_t])
-        tm = compute_pr_and_roc_auc(y[va_t], clf_t.predict_proba(X_va_t), sample_weight=weights[va_t])
-        extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
-        del pre_t, X_tr_t, X_va_t, clf_t
+        if len(np.unique(y[tr_t])) > 1:
+            pre_t = FoldPreprocessor()
+            X_tr_t = pre_t.fit_transform(df.loc[tr_t], sample_weight=weights[tr_t])
+            X_va_t = pre_t.transform(df.loc[va_t])
+            clf_t = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_tr_t, y[tr_t], sample_weight=weights[tr_t])
+            cal_t = PlattCalibrator().fit(clf_t.predict_proba(X_tr_t), y[tr_t], sample_weight=weights[tr_t])
+            tm = compute_pr_and_roc_auc(y[va_t], cal_t.transform(clf_t.predict_proba(X_va_t)), sample_weight=weights[va_t])
+            extra_rows.append({"fold": "temporal_forward", "n_val": int(np.sum(va_t)), **tm})
+            del pre_t, X_tr_t, X_va_t, clf_t, cal_t
     del t_split
     gc.collect()
 
@@ -271,22 +273,29 @@ def run_statistical_learning(
     )
     dev_mask, holdout_mask = outer_holdout_split(groups, y=y, holdout_frac=0.2, seed=seed)
     del groups
-    if np.any(dev_mask) and np.any(holdout_mask) and len(np.unique(y[holdout_mask])) > 1:
+    if (
+        np.any(dev_mask)
+        and np.any(holdout_mask)
+        and len(np.unique(y[dev_mask])) > 1
+        and len(np.unique(y[holdout_mask])) > 1
+    ):
         pre_h = FoldPreprocessor()
         X_dev = pre_h.fit_transform(df.loc[dev_mask], sample_weight=weights[dev_mask])
         X_hold = pre_h.transform(df.loc[holdout_mask])
         clf_h = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_dev, y[dev_mask], sample_weight=weights[dev_mask])
-        hm = compute_pr_and_roc_auc(y[holdout_mask], clf_h.predict_proba(X_hold), sample_weight=weights[holdout_mask])
+        cal_h = PlattCalibrator().fit(clf_h.predict_proba(X_dev), y[dev_mask], sample_weight=weights[dev_mask])
+        hm = compute_pr_and_roc_auc(y[holdout_mask], cal_h.transform(clf_h.predict_proba(X_hold)), sample_weight=weights[holdout_mask])
         extra_rows.append({"fold": "outer_holdout_20pct", "n_val": int(np.sum(holdout_mask)), **hm})
 
         gbdt_h = WeightedGBDT(n_estimators=40, learning_rate=0.1, l2_reg=max(l2_reg, 1.0)).fit(
             X_dev, y[dev_mask], sample_weight=weights[dev_mask]
         )
+        cal_gbdt_h = PlattCalibrator().fit(gbdt_h.predict_proba(X_dev), y[dev_mask], sample_weight=weights[dev_mask])
         h_gbdt_m = compute_pr_and_roc_auc(
-            y[holdout_mask], gbdt_h.predict_proba(X_hold), sample_weight=weights[holdout_mask]
+            y[holdout_mask], cal_gbdt_h.transform(gbdt_h.predict_proba(X_hold)), sample_weight=weights[holdout_mask]
         )
         extra_rows.append({"fold": "outer_holdout_20pct_gbdt", "n_val": int(np.sum(holdout_mask)), **h_gbdt_m})
-        del pre_h, X_dev, X_hold, clf_h, gbdt_h
+        del pre_h, X_dev, X_hold, clf_h, cal_h, gbdt_h, cal_gbdt_h
     del dev_mask, holdout_mask
     gc.collect()
 
@@ -368,7 +377,7 @@ def run_statistical_learning(
         if len(susp_df) >= 5 and "min_hop_level" in susp_df.columns:
             susp_df = derive_stl_stratification_columns(susp_df)
             X_susp = full_pre.transform(susp_df)
-            s_scores = full_glm.predict_proba(X_susp)
+            s_scores = full_cal.transform(full_glm.predict_proba(X_susp))
             suspicious_mono = check_suspicious_monotonicity(
                 s_scores, pd.to_numeric(susp_df["min_hop_level"], errors="coerce").to_numpy()
             )
@@ -405,6 +414,14 @@ def run_statistical_learning(
     return {"mode": mode, "oof_metrics": oof_metrics, "manifest_path": str(manifest_path), "out_dir": str(out_dir)}
 
 
+def _str_to_bool(val: str) -> bool:
+    if val.lower() in ("true", "1", "yes", "y"):
+        return True
+    if val.lower() in ("false", "0", "no", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got {val!r}")
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot-dir", type=Path, default=None, help="Path to frozen ETL snapshot directory (default: latest).")
@@ -416,14 +433,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42, help="Random seed for CV splitting and sampling (default: 42).")
     parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
     parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")
+    parser.add_argument(
+        "--overwrite",
+        nargs="?",
+        const=True,
+        default=False,
+        type=_str_to_bool,
+        help="Delete prior user timestamped artifacts and mark matching CSV rows as overwritten (default: False).",
+    )
     parser.add_argument("--quiet", action="store_true", help="Suppress progress and option summary output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     from src.scripts.benchmark.system_metrics import resolve_n_jobs
+    from src.scripts.output_utils import set_overwrite_outputs
 
     args = parse_args(argv)
+    set_overwrite_outputs(args.overwrite)
     n_jobs = resolve_n_jobs(args.n_jobs, no_cpu_margin=args.no_cpu_margin)
     if not args.quiet:
         opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
