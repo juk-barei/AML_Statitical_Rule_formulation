@@ -405,6 +405,74 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertIn("temporal_forward", set(ml_cv["fold"].astype(str)))
             self.assertIn("temporal_forward", set(rb_cv["fold"].astype(str)))
 
+    def test_memory_safe_fit_transform_binned_gbdt_and_large_frame_cv(self) -> None:
+        import importlib
+        from unittest.mock import patch
+
+        ml_main_mod = importlib.import_module("src.scripts.statistical_learning.ml.main")
+        from src.scripts.statistical_learning.ml.model import WeightedGBDT
+        from src.scripts.statistical_learning.shared.preprocessing import stratified_group_kfold_indices
+
+        # 1. FoldPreprocessor.fit_transform must match fit().transform() exactly
+        rng = np.random.default_rng(11)
+        df_pre = pd.DataFrame(
+            {
+                **{c: rng.normal(loc=1.0, scale=0.8, size=60) for c in CONTINUOUS_FEATURES},
+                **{f: rng.integers(0, 2, size=60) for f in ELIGIBILITY_FLAGS},
+                "activity_band": np.tile(["tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus"], 15),
+            }
+        )
+        df_pre.loc[0, "amount_cv_usdt"] = np.nan
+        w_pre = rng.uniform(0.5, 2.0, size=60)
+        x_ft = FoldPreprocessor().fit_transform(df_pre, sample_weight=w_pre)
+        x_two = FoldPreprocessor().fit(df_pre, sample_weight=w_pre).transform(df_pre)
+        np.testing.assert_allclose(x_ft, x_two, atol=1e-12)
+
+        # 2. Binned WeightedGBDT handles NaNs and boundary values cleanly via _predict_into
+        x_nan = np.array([[0.0, 1.0], [1.0, 0.0], [np.nan, 1.0], [np.nan, 0.0], [0.2, 0.8], [0.9, 0.1]])
+        y_nan = np.array([1, 0, 1, 0, 1, 0])
+        gbdt_nan = WeightedGBDT(n_estimators=5, learning_rate=0.2, max_depth=2).fit(x_nan, y_nan)
+        probs_nan = gbdt_nan.predict_proba(x_nan)
+        self.assertEqual(probs_nan.shape, (6,))
+        self.assertTrue(np.all(np.isfinite(probs_nan)))
+
+        # 3. Vectorized stratified_group_kfold_indices handles mixed multi-row + singleton groups
+        n_mix = 240
+        seeds_mix = np.array(([f"seed_{i // 4}" for i in range(40)] + [f"solo_{i}" for i in range(200)]), dtype=object)
+        df_mix = pd.DataFrame(
+            {
+                "wallet_address": [f"w_{i}" for i in range(n_mix)],
+                "primary_seed_address": [s if str(s).startswith("seed_") else None for s in seeds_mix],
+                "activity_band": np.tile(["tx_0_1", "tx_2_4", "tx_5_19", "tx_20_plus"], n_mix // 4),
+                "has_usdt": np.tile([0, 1], n_mix // 2),
+            }
+        )
+        y_mix = np.array([1] * 40 + [0] * 200)
+        folds_mix = stratified_group_kfold_indices(df_mix, y_mix, k_folds=5, seed=42)
+        for seed_val in {s for s in seeds_mix if str(s).startswith("seed_")}:
+            self.assertEqual(len(np.unique(folds_mix[seeds_mix == seed_val])), 1)
+        self.assertEqual(sorted(np.unique(folds_mix).tolist()), [0, 1, 2, 3, 4])
+
+        # 4. Large-frame guard forces sequential CV even when n_jobs > 1
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = _write_synthetic_stl_snapshot(tmp_path)
+            out_dir = tmp_path / "seq_guard"
+            with (
+                patch.object(ml_main_mod, "_LARGE_FRAME_SEQUENTIAL_THRESHOLD", 10),
+                patch.object(ml_main_mod, "ProcessPoolExecutor", side_effect=AssertionError("ProcessPoolExecutor must not spawn above threshold")),
+            ):
+                res = run_statistical_learning(
+                    snapshot_dir=snap_dir,
+                    output_base_dir=out_dir,
+                    mode="capped",
+                    max_per_cohort=25,
+                    k_folds=3,
+                    n_jobs=4,
+                    verbose=False,
+                )
+            self.assertGreater(res["oof_metrics"]["roc_auc"], 0.80)
+
 
 if __name__ == "__main__":
     unittest.main()
