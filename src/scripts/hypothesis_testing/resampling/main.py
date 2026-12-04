@@ -31,6 +31,7 @@ def run_resampling_pipeline(
         paths["parquet"],
         paths["parquet"].parent,
         seed=design.seed,
+        min_tx_count=design.min_tx_count,
     )
     all_paths = {**paths, **bal_paths}
     if verbose:
@@ -61,6 +62,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[ht.resampling] Options: {opts}")
     design = SamplingDesign(
         seed=args.seed,
         matching_ratio=args.matching_ratio,

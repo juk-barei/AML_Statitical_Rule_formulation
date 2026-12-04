@@ -61,25 +61,40 @@ def _query_balance_stats(
     """Compute per-stratum and overall balance stats via DuckDB."""
     con = duckdb.connect()
     try:
-        wf = snapshot.table_path("wallet_features").as_posix()
-        mc = matched_parquet.as_posix()
+        con.execute("SET preserve_insertion_order = false")
+        wf = snapshot.table_path("wallet_features").as_posix().replace("'", "''")
+        mc = matched_parquet.as_posix().replace("'", "''")
         band_sql = sql_activity_band_case("total_tx_count")
 
         has_tx = "clean_transactions" in snapshot.table_paths
         if has_tx:
-            tx = snapshot.table_path("clean_transactions").as_posix()
+            tx = snapshot.table_path("clean_transactions").as_posix().replace("'", "''")
+            con.execute(
+                f"""
+                CREATE TEMP TABLE _target_wallets AS
+                SELECT DISTINCT wallet_address
+                FROM read_parquet('{wf}')
+                WHERE wallet_class IN ('illicit', 'licit')
+                  AND total_tx_count >= {int(min_tx_count)}
+                """
+            )
             con.execute(
                 f"""
                 CREATE TEMP TABLE wallet_era AS
+                WITH tx_base AS (
+                    SELECT from_address, to_address, EPOCH(block_timestamp) AS ts_epoch
+                    FROM read_parquet('{tx}')
+                    WHERE is_valid_for_features
+                )
                 SELECT address AS wallet_address, MIN(ts_epoch) / 86400.0 AS era_days_since_epoch
                 FROM (
-                    SELECT from_address AS address, EPOCH(block_timestamp) AS ts_epoch
-                    FROM read_parquet('{tx}')
-                    WHERE is_valid_for_features AND from_address IS NOT NULL
+                    SELECT t.from_address AS address, t.ts_epoch
+                    FROM tx_base t
+                    INNER JOIN _target_wallets tw ON t.from_address = tw.wallet_address
                     UNION ALL
-                    SELECT to_address AS address, EPOCH(block_timestamp) AS ts_epoch
-                    FROM read_parquet('{tx}')
-                    WHERE is_valid_for_features AND to_address IS NOT NULL
+                    SELECT t.to_address AS address, t.ts_epoch
+                    FROM tx_base t
+                    INNER JOIN _target_wallets tw ON t.to_address = tw.wallet_address
                 )
                 GROUP BY address
                 """
@@ -207,7 +222,10 @@ def _query_balance_stats(
 
 def write_love_plot(balance_df: pd.DataFrame, out_path: Path) -> Path:
     """Render an absolute-SMD Love plot from the ``overall`` row of ``balance_df``."""
-    overall = balance_df.loc[balance_df["stratum_key"] == "overall"].iloc[0]
+    overall_rows = balance_df.loc[balance_df["stratum_key"] == "overall"]
+    if overall_rows.empty:
+        raise ValueError("balance_df must contain a row with stratum_key == 'overall' to plot balance Love plot.")
+    overall = overall_rows.iloc[0]
     y = np.arange(len(COVARIATES))
     fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
 
@@ -300,6 +318,11 @@ def build_before_after_contrast(
                 if dfb.empty or dfa.empty:
                     continue
                 join_keys = _contrast_join_keys(dfb, dfa)
+                key_list = [join_keys] if isinstance(join_keys, str) else list(join_keys)
+                if "timestamp" in dfb.columns:
+                    dfb = dfb.sort_values("timestamp").drop_duplicates(subset=key_list, keep="last")
+                if "timestamp" in dfa.columns:
+                    dfa = dfa.sort_values("timestamp").drop_duplicates(subset=key_list, keep="last")
                 merged = dfb.merge(dfa, on=join_keys, suffixes=("_before", "_after"))
                 primary_key = join_keys[0] if isinstance(join_keys, list) else join_keys
                 for _, r in merged.iterrows():
