@@ -191,6 +191,21 @@ def test_cli_dry_run() -> None:
     assert main(["--dry-run", "--step", "all"]) == 0
 
 
+def test_render_sql_single_pass_schema_swap() -> None:
+    from src.scripts.etl.transform.clean.main import render_sql
+
+    rendered = render_sql(
+        "01_clean_transactions.sql",
+        transform_schema="illicit",
+        illicit_schema="licit",
+        licit_schema="transform",
+    )
+    assert "CREATE SCHEMA IF NOT EXISTS illicit" in rendered
+    assert "illicit.clean_transactions" in rendered
+    assert "licit.transactions" in rendered
+    assert "transform.transactions" in rendered
+
+
 if __name__ == "__main__":
     test_amount_and_timestamp_rules()
     test_dedupe_tie_break_priority()
