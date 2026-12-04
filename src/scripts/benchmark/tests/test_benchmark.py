@@ -21,6 +21,7 @@ def _fake_worker(
     seed: int,
     n_boot: int,
     n_jobs: int,
+    overwrite: bool = False,
     quiet: bool,
 ) -> dict[str, object]:
     mult = 3.0 if mode == "full" else 1.0
@@ -154,6 +155,68 @@ class TestBenchmark(unittest.TestCase):
                     compare_paths=[bench_dir / "records" / "does_not_exist.json"],
                     quiet=True,
                 )
+
+    def test_quiet_raises_on_worker_failure_and_preserves_skipped_plots(self) -> None:
+        from src.scripts.benchmark import worker as bench_worker
+        from src.scripts.output_utils import get_username
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bench_dir = Path(tmp) / "benchmark"
+            user = get_username()
+            # Pre-seed an overview plot; single-mode run with overwrite=True must NOT delete it
+            plots_dir = bench_dir / "plots"
+            plots_dir.mkdir(parents=True, exist_ok=True)
+            keep_png = plots_dir / f"2026-12-03_00-00-00_{user}_benchmark_overview.png"
+            keep_png.write_bytes(b"png")
+
+            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
+                run_benchmark(
+                    stages=("stl",),
+                    modes=("capped",),
+                    stl_mode="ml",
+                    n_jobs=1,
+                    benchmark_dir=bench_dir,
+                    overwrite=True,
+                    quiet=True,
+                )
+            self.assertEqual(mock_w.call_args.kwargs["overwrite"], True)
+            self.assertTrue(keep_png.exists())
+
+            # Failed worker must raise even when quiet=True
+            failed_payload = {
+                "stage": "stl",
+                "subpart": "ml",
+                "mode": "capped",
+                "n_jobs": 1,
+                "status": "failed",
+                "returncode": 1,
+                "error": "boom",
+            }
+            with patch("src.scripts.benchmark.main._run_worker_subprocess", return_value=failed_payload):
+                with self.assertRaises(RuntimeError):
+                    run_benchmark(
+                        stages=("stl",),
+                        modes=("capped",),
+                        stl_mode="ml",
+                        n_jobs=1,
+                        benchmark_dir=Path(tmp) / "benchmark_fail",
+                        quiet=True,
+                    )
+
+            # Worker STL routing separates ml and rule_based subdirs
+            out_root = Path(tmp) / "pipe_out"
+            with (
+                patch.object(bench_worker, "run_statistical_learning", return_value={}) as m_ml,
+                patch("src.scripts.statistical_learning.rule_based.main.run_rule_based", return_value={}) as m_rb,
+            ):
+                bench_worker._run_unit(
+                    stage="stl", subpart="ml", mode="capped", snapshot_dir=None, output_dir=out_root, seed=42, n_boot=10, n_jobs=1, verbose=False
+                )
+                bench_worker._run_unit(
+                    stage="stl", subpart="rule_based", mode="capped", snapshot_dir=None, output_dir=out_root, seed=42, n_boot=10, n_jobs=1, verbose=False
+                )
+            self.assertEqual(m_ml.call_args.kwargs["output_base_dir"], out_root / "statistical_learning" / "ml")
+            self.assertEqual(m_rb.call_args.kwargs["output_base_dir"], out_root / "statistical_learning" / "rule_based")
 
 
 if __name__ == "__main__":

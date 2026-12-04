@@ -56,6 +56,7 @@ def _run_worker_subprocess(
     seed: int,
     n_boot: int,
     n_jobs: int,
+    overwrite: bool = False,
     quiet: bool,
 ) -> dict[str, Any]:
     cmd = [
@@ -75,6 +76,8 @@ def _run_worker_subprocess(
         "--n-jobs",
         str(n_jobs),
     ]
+    if overwrite:
+        cmd.extend(["--overwrite", "True"])
     if snapshot_dir is not None:
         cmd.extend(["--snapshot-dir", str(snapshot_dir)])
     if pipeline_output_dir is not None:
@@ -252,19 +255,21 @@ def run_benchmark(
                         seed=seed,
                         n_boot=n_boot,
                         n_jobs=resolved_jobs,
+                        overwrite=overwrite,
                         quiet=quiet,
                     )
                     records[key] = rec
                     save_records(records_path, records)
-                    if not quiet:
-                        if rec["status"] == "ok":
+                    if rec["status"] == "ok":
+                        if not quiet:
                             print(
                                 f"[benchmark] {key}: {rec['wall_time_s']}s, "
                                 f"peak_rss={rec['peak_rss_mb']} MB, swap_delta={rec.get('swap_delta_mb')} MB"
                             )
-                        else:
+                    else:
+                        if not quiet:
                             print(f"[benchmark] {key} FAILED:\n{rec.get('error', '')}")
-                            raise RuntimeError(f"Benchmark unit {key} failed.")
+                        raise RuntimeError(f"Benchmark unit {key} failed.")
 
     report_paths = generate_reports(
         out_dir,
@@ -317,6 +322,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if not args.quiet:
+        opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
+        print(f"[benchmark] Options: {opts}")
     run_benchmark(
         stages=args.stages,
         modes=args.modes,
