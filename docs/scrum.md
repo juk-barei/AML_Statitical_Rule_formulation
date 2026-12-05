@@ -37,20 +37,20 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 
 #### Examples of Task Points
 - **1 (`task:bug` / `task:documentation`):**
-  - `[BUG - ] Fix trailing slash crash in CLI output path`. Isolated fix in a single argument-parsing function with a deterministic unit test and no side effects on other modules.
-  - `[DOC - ] Add local environment setup steps to CONTRIBUTING.md`. Straightforward documentation of known setup commands (`uv sync`, `.env.example` variables) requiring no code exploration.
+  - `[BUG] - Fix trailing slash crash in CLI output path`. Isolated fix in a single argument-parsing function with a deterministic unit test and no side effects on other modules.
+  - `[DOC] - Add local environment setup steps to CONTRIBUTING.md`. Straightforward documentation of known setup commands (`uv sync`, `.env.example` variables) requiring no code exploration.
 - **2 (`task:feature` / `task:user-story`):**
-  - `[FEAT - ] Add composite index on (address, block_timestamp) in licit.transactions`. Follows an existing SQL migration pattern; requires verifying query execution plans (`EXPLAIN ANALYZE`) and migration idempotency.
-  - `[US - ] Filter exported rule metrics by minimum transaction count`. Reuses an existing CLI flag and data-filtering pipeline by adding one parameter and unit test.
+  - `[FEAT] - Add composite index on (address, block_timestamp) in licit.transactions`. Follows an existing SQL migration pattern; requires verifying query execution plans (`EXPLAIN ANALYZE`) and migration idempotency.
+  - `[US] - Filter exported rule metrics by minimum transaction count`. Reuses an existing CLI flag and data-filtering pipeline by adding one parameter and unit test.
 - **3 (`task:user-story` / `task:documentation`):**
-  - `[US - ] Export 2D activity-stratified rule thresholds to CSV and JSON`. Combines SQL aggregation, statistical percentile calculation, file serialization, and edge-case handling (e.g., empty strata).
-  - `[DOC - ] Write architecture and schema reference guide for illicit and licit tables`. Requires inspecting table relationships, indexing strategies, and data lineage across multiple pipeline modules.
+  - `[US] - Export 2D activity-stratified rule thresholds to CSV and JSON`. Combines SQL aggregation, statistical percentile calculation, file serialization, and edge-case handling (e.g., empty strata).
+  - `[DOC] - Write architecture and schema reference guide for illicit and licit tables`. Requires inspecting table relationships, indexing strategies, and data lineage across multiple pipeline modules.
 - **5 (`task:feature`):**
-  - `[FEAT - ] Implement non-parametric hypothesis testing and FPR evaluation pipeline`. Coordinates PostgreSQL cohort queries, statistical tests (Mann-Whitney U / KS), threshold sweeps across heavy-tailed distributions, and diagnostic plot outputs; naturally breaks down into 3–4 unpointed `subtask` sub-issues (`[FEAT - ]`, `[TEST - ]`, `[DOC - ]`).
+  - `[FEAT] - Implement non-parametric hypothesis testing and FPR evaluation pipeline`. Coordinates PostgreSQL cohort queries, statistical tests (Mann-Whitney U / KS), threshold sweeps across heavy-tailed distributions, and diagnostic plot outputs; naturally breaks down into 3–4 unpointed `subtask` sub-issues (`[FEAT] -`, `[TEST] -`, `[DOC] -`).
 - **8 (`task:feature`):**
-  - `[FEAT - ] Build idempotent batch ETL ingestion pipeline with psycopg COPY and checkpoint recovery`. Involves external raw log parsing, bulk database I/O optimization, memory bounding on multi-million-row batches, duplicate block handling, and failure recovery tests.
+  - `[FEAT] - Build idempotent batch ETL ingestion pipeline with psycopg COPY and checkpoint recovery`. Involves external raw log parsing, bulk database I/O optimization, memory bounding on multi-million-row batches, duplicate block handling, and failure recovery tests.
 - **13 (`task:user-story`):**
-  - `[US - ] Implement end-to-end composite risk-scoring engine combining multi-rule weights and backtesting validation`. Spans rule aggregation logic, calibration across multiple behavioral typologies, historical backtesting against labeled cohorts, and performance benchmarking. (Split into smaller 5- or 8-point tasks during refinement if requirements or weighting methods have high uncertainty.)
+  - `[US] - Implement end-to-end composite risk-scoring engine combining multi-rule weights and backtesting validation`. Spans rule aggregation logic, calibration across multiple behavioral typologies, historical backtesting against labeled cohorts, and performance benchmarking. (Split into smaller 5- or 8-point tasks during refinement if requirements or weighting methods have high uncertainty.)
 
 **Note**: when creating a new parent issue, write the point value into both fields: `num estimate` (numerical field for auto summation in views) and `estimate` (single select option field to guide available options for numerical input; will be deleted soon if proven not that necessary). Leave both fields blank for sub-issues.
 ### Why Epic is a milestone, not a label.
@@ -61,22 +61,14 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 
 ## Guides
 ### Flow
-- Both parent and sub issues should specify or have filled: assignee, start/target date, type, effort, priority, project it belongs to, iteration, and development (PR linked to it). When drafting issues in text, include a short **Project Metadata** summary at the bottom listing these values so they can be applied to the GitHub Project fields.
-- Parent and sub issues follow a focused, technical, concise, and comprehensive structure:
-  - **Parent issue:** `## Description` section + `## Acceptance Criteria` section (`- [ ]` checklist).
-  - **Sub-issue:** `## Description` section + a concise `## Acceptance Criteria` verification check (`- [ ]`) specific to that subtask (derived from the parent's checklist, without duplicating unrelated items).
-- Create a parent issue with one exact task type label and matching title prefix:
-  - `task:user-story` -> `[US] - `
-  - `task:documentation` -> `[DOC] - `
-  - `task:feature` -> `[FEAT] - `
-  - `task:bug` -> `[BUG] - `
-- Estimate points in each project it belongs to, put iteration, then create the parent issue.
-- Inside each parent issue, look at the acceptance criteria and create sub-issues (which are the subtasks) inside that parent issue. Many bullet points can create one sub-issue or many sub-issues that are related to it, depending on scope.
-- In each sub-issue, title should start with `[DOC] - `, `[FEAT] - `, or `[TEST] - ` (since building a parent task may require implementation, debugging/testing, or documentation). If an unrelated bug is found, create it as a separate parent `[BUG] - ` task rather than a sub-issue.
-- The label of a sub-issue must be `subtask` alone.
-- Sub-issues do not get story points estimated.
-- Link the parent issue, relationships, or blockers accordingly.
-- At the end, fill in all remaining logical Project fields following the rules above.
+- Apply the Scrum metadata to **every issue, open or closed**: assignee, start date, target date, issue type, effort, priority, project, iteration, and development/source reference. When drafting an issue, include a short **Project Metadata** summary at the bottom so the fields can be applied and verified.
+- Dates must describe the planned work interval and agree with the selected iteration. For completed historical work, use available evidence (such as the linked PR's creation/merge dates and the issue's completion) to reconstruct a reasonable past interval; never substitute today's date or invent precision unsupported by the record. Keep the target date on or before the milestone due date.
+- Parent and sub-issues use a focused, technical, concise structure: `## Description` plus `## Acceptance Criteria` checkboxes. A sub-issue has a concise verification check derived from its parent's criteria and avoids unrelated criteria.
+- Use exactly one task label and matching title prefix on each parent issue: `task:user-story` -> `[US] - {imperative description}`; `task:documentation` -> `[DOC] - {imperative description}`; `task:feature` -> `[FEAT] - {imperative description}`; `task:bug` -> `[BUG] - {imperative description}`. Do not put spaces inside the brackets or use the old `[DOC - ]` style.
+- Create the parent issue, set its project/iteration and estimate, then create any needed sub-issues from its acceptance criteria. Sub-issue titles start with `[DOC] - `, `[FEAT] - `, or `[TEST] - `; an unrelated bug is a separate parent `[BUG] - ` issue. A sub-issue has only the `subtask` label, no story-point estimate, and no children.
+- Keep Scrum work parallel. Use the parent-child relation for subtasks. Add a **blocked by** dependency only when the issue cannot meet its acceptance criteria until the other issue's output exists; do not make a merely related task a blocker. Use a normal issue reference under **Related** for shared scope, handoffs, or context that do not prevent parallel progress. Record both kinds explicitly in the issue description when useful.
+- Every issue needs a **Development / source** reference: link the implementing PR for completed/in-progress code, or link the relevant code/docs path or design source if no PR exists. Add the reciprocal issue reference to the PR description when practical. Do not use closing keywords for a PR unless merging it is intended to close that issue.
+- After edits, verify title/label agreement, parent-child hierarchy, blockers versus related work, dates/iteration alignment, and source links. Apply and verify these fields for closed issues too.
 
 ### Notes: 
 1. Milestone
@@ -86,7 +78,8 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 - All tasks in a milestone have to finish by the milestone due date.
 - Start and target dates of tasks can't be after the due date of the milestone containing them.
 2. Iteration
-- Some tasks can go over an iteration. If a start date is in one iteration and ends in another, it belongs to the iteration where the task ends. 
+- Set an iteration on every issue, including closed/historical issues, based on the issue's target/end date. If the work spans iterations, assign it to the iteration in which it is expected to finish; update the target date if the selected iteration and target disagree.
+- A task may span iterations and may progress alongside related tasks. Iteration membership is a planning window, not a blocker or a waterfall sequence. 
 
 ## LICENSE: MIT
 
