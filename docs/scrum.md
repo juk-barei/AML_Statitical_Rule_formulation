@@ -66,13 +66,13 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
   - **Parent issue:** `## Description` section + `## Acceptance Criteria` section (`- [ ]` checklist).
   - **Sub-issue:** `## Description` section + a concise `## Acceptance Criteria` verification check (`- [ ]`) specific to that subtask (derived from the parent's checklist, without duplicating unrelated items).
 - Create a parent issue with one exact task type label and matching title prefix:
-  - `task:user-story` -> `[US - ]`
-  - `task:documentation` -> `[DOC - ]`
-  - `task:feature` -> `[FEAT - ]`
-  - `task:bug` -> `[BUG - ]`
+  - `task:user-story` -> `[US] - `
+  - `task:documentation` -> `[DOC] - `
+  - `task:feature` -> `[FEAT] - `
+  - `task:bug` -> `[BUG] - `
 - Estimate points in each project it belongs to, put iteration, then create the parent issue.
 - Inside each parent issue, look at the acceptance criteria and create sub-issues (which are the subtasks) inside that parent issue. Many bullet points can create one sub-issue or many sub-issues that are related to it, depending on scope.
-- In each sub-issue, title should start with `[DOC - ]`, `[FEAT - ]`, or `[TEST - ]` (since building a parent task may require implementation, debugging/testing, or documentation). If an unrelated bug is found, create it as a separate parent `[BUG - ]` task rather than a sub-issue.
+- In each sub-issue, title should start with `[DOC] - `, `[FEAT] - `, or `[TEST] - ` (since building a parent task may require implementation, debugging/testing, or documentation). If an unrelated bug is found, create it as a separate parent `[BUG] - ` task rather than a sub-issue.
 - The label of a sub-issue must be `subtask` alone.
 - Sub-issues do not get story points estimated.
 - Link the parent issue, relationships, or blockers accordingly.
