@@ -70,6 +70,78 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 - Every issue needs a **Development / source** reference: link the implementing PR for completed/in-progress code, or link the relevant code/docs path or design source if no PR exists. Add the reciprocal issue reference to the PR description when practical. Do not use closing keywords for a PR unless merging it is intended to close that issue.
 - After edits, verify title/label agreement, parent-child hierarchy, blockers versus related work, dates/iteration alignment, and source links. Apply and verify these fields for closed issues too.
 
+
+### Creating consistent issues (required checklist)
+Before creating an issue:
+1. Review the current code/docs, existing issues, and relevant open or merged PRs. Decide whether the work is actually unfinished, already completed but untracked, or already represented by an issue. Update an existing issue instead of creating a duplicate. Create a retrospective issue for completed work only when needed to record real work; link its implementing PR and mark it complete rather than leaving it as future work.
+2. Choose the correct milestone and iteration from the actual phase and target/end date. Work in separate milestones may happen in parallel; do not make a dependency just because one task appears earlier in a phase plan.
+3. For a parent task, choose one exact task label/type and matching title prefix, estimate its points from the capped Fibonacci scale, and fill both `num estimate` and `estimate`. Leave story points blank for every sub-issue.
+4. Add dates, assignee, priority, effort, project, iteration, milestone, and development/source references. For completed work, use the linked PR's real timeline to reconstruct start/target dates; do not use the date the tracking issue was later created as a substitute for when the work happened.
+5. Create only the subtasks needed to express remaining or completed component work, attach each to its parent, and verify that no subtask has children. Link true blockers as dependencies and non-blocking context as related issues.
+
+Use these body shapes so all issues have the same discoverable sections. Replace every placeholder before saving; use `N/A` only when genuinely inapplicable and explain why.
+
+**Parent task body**
+```markdown
+## Description
+As a [user group], I want [capability], so that [outcome].
+
+## Acceptance Criteria
+- [ ] [Observable, verifiable outcome]
+
+## Relationships
+- Blocked by: [issue links or N/A]
+- Related: [issue links or N/A]
+
+## Development / source
+- PR: [implementing/relevant PR or N/A]
+- Code/docs: [relevant path or design source]
+
+## Project Metadata
+- Type:
+- Label:
+- Assignee:
+- Project:
+- Milestone:
+- Iteration:
+- Start date:
+- Target date:
+- Priority:
+- Effort:
+- Story points (parent only):
+```
+
+**Sub-issue body**
+```markdown
+## Description
+[Small, independently verifiable component of the parent task.]
+
+## Acceptance Criteria
+- [ ] [Specific verification check derived from the parent's criteria]
+
+## Relationships
+- Parent: [parent issue]
+- Blocked by: [issue links or N/A]
+- Related: [issue links or N/A]
+
+## Development / source
+- PR: [implementing/relevant PR or N/A]
+- Code/docs: [relevant path or design source]
+
+## Project Metadata
+- Type:
+- Label: subtask
+- Assignee:
+- Project:
+- Milestone:
+- Iteration:
+- Start date:
+- Target date:
+- Priority:
+- Effort:
+- Story points: N/A (sub-issues are unpointed)
+```
+
 ### Notes: 
 1. Milestone
 - Start and end dates should be logical to the milestone and iteration. 
