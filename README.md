@@ -86,7 +86,7 @@ Run everything from the repo root (`data_analysis`).
 - [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
 - [`GLOSSARY.md`](./docs/context/GLOSSARY.md): Terminologies used in this repository.
 - [`Benchmark_performance`](./src/scripts/benchmark/README.md): Run benchmarking comparison produced from performance tracking json file produced from running `main.py` at the root of this project. Notable flag for this module is `--compare`.
-
+- [`scrum.md`](./docs/scrum.md): how we create our scrum project management for github project, how to create issue correctly. 
 ## LICENSE
 The Repository is under the MIT LICENSE.
 
