@@ -52,7 +52,7 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 - **13 (`task:user-story`):**
   - `[US] - Implement end-to-end composite risk-scoring engine combining multi-rule weights and backtesting validation`. Spans rule aggregation logic, calibration across multiple behavioral typologies, historical backtesting against labeled cohorts, and performance benchmarking. (Split into smaller 5- or 8-point tasks during refinement if requirements or weighting methods have high uncertainty.)
 
-**Note**: when creating a new parent issue, write the point value into both fields: `num estimate` (numerical field for auto summation in views) and `estimate` (single select option field to guide available options for numerical input; will be deleted soon if proven not that necessary). Leave both fields blank for sub-issues.
+**Note**: when creating a new parent issue, write the point value into both fields: `num estimate` (numerical field for auto summation in views).
 ### Why Epic is a milestone, not a label.
 - Epic can't have point, and doesn't need its own 3rd level label.
 - Epic has each task live inside it (`task:user-story`, `task:bug`, `task:feature`, `task:documentation`).
