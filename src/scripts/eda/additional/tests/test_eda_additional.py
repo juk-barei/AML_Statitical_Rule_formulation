@@ -16,6 +16,8 @@ from src.scripts.eda.additional.metrics import (
     compute_h2_simpson_paradox_metrics,
     compute_h3_rolling_window_metrics,
     compute_h6_sessionization_metrics,
+    compute_s1_volume_diagnostics,
+    compute_s1_volume_rank_curve,
     compute_threshold_sweeps,
     compute_unified_phase1_nflow,
 )
@@ -63,6 +65,16 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                     "trx_tx_count": 3,
                     "trx_tx_count_excl_4444": 0 if (cohort == "licit" and i % 2 == 0) else 3,
                     "trx_tx_count_nodust": 1 if i % 2 == 0 else 0,
+                    "usdt_in_volume": (
+                        None
+                        if i % 5 == 0
+                        else float((i + 1) * (10 if cohort == "illicit" else 100))
+                    ),
+                    "usdt_out_volume": (
+                        None
+                        if i % 7 == 0
+                        else float((i + 1) * (5 if cohort == "illicit" else 50))
+                    ),
                 }
             )
             funder = f"TFUND{i:04d}"
@@ -127,6 +139,8 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                 "trx_tx_count": 3,
                 "trx_tx_count_excl_4444": 3,
                 "trx_tx_count_nodust": 1,
+                "usdt_in_volume": 500.0,
+                "usdt_out_volume": 450.0,
             }
         )
         for step in range(8):
@@ -212,6 +226,32 @@ class TestEdaAdditional(unittest.TestCase):
             self.assertGreater(len(deg_df), 0)
             self.assertGreater(len(motif_df), 0)
 
+            s1 = compute_s1_volume_diagnostics(snapshot)
+            composition = s1["composition"]
+            summary = s1["summary"]
+            self.assertEqual(len(composition), 8)
+            self.assertEqual(len(summary), 8)
+            self.assertTrue(
+                (
+                    composition["n_null"]
+                    + composition["n_zero"]
+                    + composition["n_positive"]
+                    == composition["n_wallets"]
+                ).all()
+            )
+            self.assertTrue((composition["lie_factor_bar"] == 1.0).all())
+
+            curve = compute_s1_volume_rank_curve(snapshot, n_points=50)
+            self.assertFalse(curve.empty)
+            self.assertTrue((curve["volume"] > 0).all())
+            self.assertEqual(set(curve["feature"]), {"in_vol", "out_vol"})
+            summary_by_key = summary.set_index(["feature", "wallet_class"])["n_positive"]
+            for (feature, cohort), group in curve.groupby(["feature", "wallet_class"]):
+                self.assertEqual(len(group), 50)
+                self.assertEqual(int(group["n_positive"].iloc[0]), int(summary_by_key.loc[(feature, cohort)]))
+                volumes = group.sort_values("percentile")["volume"].to_numpy()
+                self.assertTrue((volumes[1:] >= volumes[:-1]).all())
+
             for run_mode in ("capped", "full"):
                 result = run_additional_eda(
                     snapshot_dir=snap_dir,
@@ -220,10 +260,18 @@ class TestEdaAdditional(unittest.TestCase):
                     verbose=False,
                 )
                 self.assertEqual(result["mode"], run_mode)
-                self.assertEqual(len(result["generated"]), 7)
+                expected_generated = 9 if run_mode == "full" else 7
+                self.assertEqual(len(result["generated"]), expected_generated)
                 for item in result["generated"]:
                     self.assertTrue((out_base / "additional" / run_mode / item["figure"]).exists())
                     self.assertTrue((out_base / "additional" / run_mode / item["table"]).exists())
+                if run_mode == "full":
+                    figures = {item["figure"] for item in result["generated"]}
+                    self.assertTrue(any("08_s1_volume_composition" in name for name in figures))
+                    self.assertTrue(any("09_s1_volume_wallet_rank_curve" in name for name in figures))
+                else:
+                    figures = {item["figure"] for item in result["generated"]}
+                    self.assertFalse(any("s1_volume" in name for name in figures))
                 self.assertTrue(Path(result["manifest_path"]).exists())
                 self.assertIn("_manifest.json", Path(result["manifest_path"]).name)
 

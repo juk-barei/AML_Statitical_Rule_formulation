@@ -1,6 +1,8 @@
 """Full-frame DuckDB metrics for threshold sweeps, artifact sensitivities, activity stratification, and n-flow."""
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from src.scripts.config import COHORT_ORDER
@@ -640,3 +642,201 @@ def compute_h3_rolling_window_metrics(
     """
     timeline_df = query_full_frame(snapshot, timeline_sql)
     return deg_df, motif_df, timeline_df
+
+
+S1_VOLUME_SPECS: tuple[tuple[str, str], ...] = (
+    ("in_vol", "usdt_in_volume"),
+    ("out_vol", "usdt_out_volume"),
+)
+
+
+def compute_s1_volume_diagnostics(snapshot: TransformedSnapshot) -> dict[str, pd.DataFrame]:
+    """Compute full-frame S1 volume composition and positive-value summary per cohort.
+
+    ``wallet_features.usdt_in_volume`` / ``usdt_out_volume`` are NULL when the
+    wallet has no valid USDT flow in that direction. The composition frame keeps
+    that distinction visible via ``n_null`` / ``n_zero`` / ``n_positive``; the
+    positive summary uses only values ``> 0``. The per-wallet volume curve is in
+    :func:`compute_s1_volume_rank_curve`.
+    """
+    snapshot.validate_columns(
+        "wallet_features",
+        ["wallet_class", "usdt_in_volume", "usdt_out_volume"],
+    )
+
+    summary_sql = """
+        SELECT
+            wallet_class,
+            COUNT(*)::BIGINT AS n_wallets,
+            COUNT(*) FILTER (WHERE usdt_in_volume IS NULL)::BIGINT AS in_null,
+            COUNT(*) FILTER (WHERE usdt_in_volume = 0)::BIGINT AS in_zero,
+            COUNT(*) FILTER (WHERE usdt_in_volume > 0)::BIGINT AS in_positive,
+            MIN(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_min,
+            MAX(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_max,
+            AVG(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_mean,
+            QUANTILE_CONT(usdt_in_volume, 0.25) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p25,
+            QUANTILE_CONT(usdt_in_volume, 0.50) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_median,
+            QUANTILE_CONT(usdt_in_volume, 0.75) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p75,
+            QUANTILE_CONT(usdt_in_volume, 0.90) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p90,
+            QUANTILE_CONT(usdt_in_volume, 0.99) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p99,
+            COUNT(*) FILTER (WHERE usdt_out_volume IS NULL)::BIGINT AS out_null,
+            COUNT(*) FILTER (WHERE usdt_out_volume = 0)::BIGINT AS out_zero,
+            COUNT(*) FILTER (WHERE usdt_out_volume > 0)::BIGINT AS out_positive,
+            MIN(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_min,
+            MAX(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_max,
+            AVG(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_mean,
+            QUANTILE_CONT(usdt_out_volume, 0.25) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p25,
+            QUANTILE_CONT(usdt_out_volume, 0.50) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_median,
+            QUANTILE_CONT(usdt_out_volume, 0.75) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p75,
+            QUANTILE_CONT(usdt_out_volume, 0.90) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p90,
+            QUANTILE_CONT(usdt_out_volume, 0.99) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p99
+        FROM wallet_features
+        GROUP BY wallet_class
+    """
+    raw = query_full_frame(snapshot, summary_sql)
+
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    feature_rank = {feature: idx for idx, (feature, _) in enumerate(S1_VOLUME_SPECS)}
+
+    composition_rows: list[dict[str, object]] = []
+    summary_rows: list[dict[str, object]] = []
+    for row in raw.itertuples(index=False):
+        for feature, column in S1_VOLUME_SPECS:
+            prefix = "in" if column == "usdt_in_volume" else "out"
+            n_wallets = int(row.n_wallets)
+            n_null = int(getattr(row, f"{prefix}_null"))
+            n_zero = int(getattr(row, f"{prefix}_zero"))
+            n_positive = int(getattr(row, f"{prefix}_positive"))
+            composition_rows.append(
+                {
+                    "feature": feature,
+                    "wallet_class": str(row.wallet_class),
+                    "n_wallets": n_wallets,
+                    "n_null": n_null,
+                    "n_zero": n_zero,
+                    "n_positive": n_positive,
+                    "zero_share": (n_null + n_zero) / max(n_wallets, 1),
+                    "positive_share": n_positive / max(n_wallets, 1),
+                }
+            )
+            summary_rows.append(
+                {
+                    "feature": feature,
+                    "wallet_class": str(row.wallet_class),
+                    "n_wallets": n_wallets,
+                    "n_null": n_null,
+                    "n_zero": n_zero,
+                    "n_positive": n_positive,
+                    "zero_share": (n_null + n_zero) / max(n_wallets, 1),
+                    "positive_share": n_positive / max(n_wallets, 1),
+                    "positive_min": getattr(row, f"{prefix}_min"),
+                    "positive_max": getattr(row, f"{prefix}_max"),
+                    "positive_mean": getattr(row, f"{prefix}_mean"),
+                    "positive_p25": getattr(row, f"{prefix}_p25"),
+                    "positive_median": getattr(row, f"{prefix}_median"),
+                    "positive_p75": getattr(row, f"{prefix}_p75"),
+                    "positive_p90": getattr(row, f"{prefix}_p90"),
+                    "positive_p99": getattr(row, f"{prefix}_p99"),
+                }
+            )
+
+    composition = pd.DataFrame(composition_rows)
+    summary = pd.DataFrame(summary_rows)
+    composition["_feature_rank"] = composition["feature"].map(feature_rank)
+    composition["_cohort_rank"] = composition["wallet_class"].map(cohort_rank)
+    composition = (
+        composition.sort_values(["_feature_rank", "_cohort_rank"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+    summary["_feature_rank"] = summary["feature"].map(feature_rank)
+    summary["_cohort_rank"] = summary["wallet_class"].map(cohort_rank)
+    summary = (
+        summary.sort_values(["_feature_rank", "_cohort_rank"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+
+    composition["lie_factor_bar"] = 1.0
+    summary["lie_factor_bar"] = 1.0
+
+    return {"composition": composition, "summary": summary}
+
+
+S1_RANK_POINTS: int = 200
+
+
+def compute_s1_volume_rank_curve(
+    snapshot: TransformedSnapshot,
+    *,
+    n_points: int = S1_RANK_POINTS,
+) -> pd.DataFrame:
+    """Return a bounded wallet-percentile -> USDT volume curve per cohort.
+
+    Positive wallets only. Percentile ``0`` is the smallest positive volume and
+    ``100`` is the largest. Values are quantiles of the per-wallet stored volume;
+    the raw USDT volume and its ``log10`` are both returned.
+    """
+    if n_points < 2:
+        raise ValueError("n_points must be >= 2.")
+
+    diagnostics = compute_s1_volume_diagnostics(snapshot)
+    summary = diagnostics["summary"]
+    percentiles = [i / (n_points - 1) for i in range(n_points)]
+    percentile_literals = ", ".join(repr(value) for value in percentiles)
+
+    rows: list[dict[str, object]] = []
+    for feature, column in S1_VOLUME_SPECS:
+        quantile_sql = f"""
+            SELECT
+                wallet_class,
+                quantile_cont({column}, [{percentile_literals}]) AS quantiles
+            FROM wallet_features
+            WHERE {column} > 0
+            GROUP BY wallet_class
+        """
+        quantiles = query_full_frame(snapshot, quantile_sql)
+
+        feature_summary = summary[summary["feature"] == feature].set_index("wallet_class")
+        for cohort in COHORT_ORDER:
+            if cohort not in quantiles["wallet_class"].values:
+                continue
+            values = quantiles.loc[
+                quantiles["wallet_class"] == cohort, "quantiles"
+            ].iloc[0]
+            volumes = [float(value) for value in values]
+            if len(volumes) != len(percentiles):
+                raise ValueError(
+                    f"Expected {len(percentiles)} quantiles for {feature}/{cohort}, "
+                    f"got {len(volumes)}."
+                )
+            stats = feature_summary.loc[cohort]
+            for percentile, volume in zip(percentiles, volumes, strict=True):
+                rows.append(
+                    {
+                        "feature": feature,
+                        "wallet_class": cohort,
+                        "percentile": float(percentile),
+                        "volume": volume,
+                        "log10_volume": math.log10(volume),
+                        "n_positive": int(stats["n_positive"]),
+                        "positive_median": float(stats["positive_median"]),
+                        "positive_p90": float(stats["positive_p90"]),
+                        "positive_max": float(stats["positive_max"]),
+                    }
+                )
+
+    curve = pd.DataFrame(rows)
+    if curve.empty:
+        return curve
+
+    feature_rank = {feature: idx for idx, (feature, _) in enumerate(S1_VOLUME_SPECS)}
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    curve["_feature_rank"] = curve["feature"].map(feature_rank)
+    curve["_cohort_rank"] = curve["wallet_class"].map(cohort_rank)
+    curve = (
+        curve.sort_values(["_feature_rank", "_cohort_rank", "percentile"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+    return curve

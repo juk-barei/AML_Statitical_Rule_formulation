@@ -24,6 +24,10 @@ from src.scripts.eda.additional.plots_sensitivities import (
     plot_artifact_and_dust_sensitivities,
     plot_phase1_nflow_reconciliation,
 )
+from src.scripts.eda.additional.plots_s1_volume import (
+    plot_s1_volume_composition,
+    plot_s1_volume_wallet_rank_curve,
+)
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
 
 
@@ -50,6 +54,11 @@ def run_additional_eda(
         ("06_h6_sessionization.png", plot_h6_sessionization, {"mode": mode}),
         ("07_h3_rolling_windowing.png", plot_h3_rolling_windowing, {"mode": mode}),
     )
+    if mode == "full":
+        jobs = jobs + (
+            ("08_s1_volume_composition.png", plot_s1_volume_composition, {}),
+            ("09_s1_volume_wallet_rank_curve.png", plot_s1_volume_wallet_rank_curve, {}),
+        )
     generated: list[dict[str, Any]] = []
     for filename, plot_fn, extra_kwargs in jobs:
         stem = Path(filename).stem
