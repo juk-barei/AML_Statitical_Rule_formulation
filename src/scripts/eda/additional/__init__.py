@@ -26,6 +26,11 @@ from src.scripts.eda.additional.plots_s1_volume import (
     plot_s1_volume_composition,
     plot_s1_volume_wallet_rank_curve,
 )
+from src.scripts.eda.additional.plots_s1_core import (
+    plot_s1_hold_time_distribution,
+    plot_s1_hold_time_ecdf,
+    plot_s1_hold_time_eligibility,
+)
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
 
 __all__ = [
@@ -49,4 +54,7 @@ __all__ = [
     "plot_rule_threshold_sweeps",
     "plot_s1_volume_composition",
     "plot_s1_volume_wallet_rank_curve",
+    "plot_s1_hold_time_distribution",
+    "plot_s1_hold_time_ecdf",
+    "plot_s1_hold_time_eligibility",
 ]

@@ -28,6 +28,11 @@ from src.scripts.eda.additional.plots_s1_volume import (
     plot_s1_volume_composition,
     plot_s1_volume_wallet_rank_curve,
 )
+from src.scripts.eda.additional.plots_s1_core import (
+    plot_s1_hold_time_distribution,
+    plot_s1_hold_time_ecdf,
+    plot_s1_hold_time_eligibility,
+)
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
 
 
@@ -55,9 +60,21 @@ def run_additional_eda(
         ("07_h3_rolling_windowing.png", plot_h3_rolling_windowing, {"mode": mode}),
     )
     if mode == "full":
+        from src.scripts.eda.additional.hold_time_compute import (
+            compute_hold_time_table,
+            load_latest_hold_time_frame,
+        )
+
+        hold_time_frame = load_latest_hold_time_frame(snapshot, output_dir=output_base_dir, verbose=verbose)
+        if hold_time_frame is None:
+            hold_time_frame = compute_hold_time_table(snapshot)
         jobs = jobs + (
             ("08_s1_volume_composition.png", plot_s1_volume_composition, {}),
             ("09_s1_volume_wallet_rank_curve.png", plot_s1_volume_wallet_rank_curve, {}),
+            ("10a_s1_hold_time_distribution_prop.png", plot_s1_hold_time_distribution, {"method": "prop", "hold_time_frame": hold_time_frame}),
+            ("10b_s1_hold_time_distribution_fifo.png", plot_s1_hold_time_distribution, {"method": "fifo", "hold_time_frame": hold_time_frame}),
+            ("11_s1_hold_time_ecdf.png", plot_s1_hold_time_ecdf, {"hold_time_frame": hold_time_frame}),
+            ("12_s1_hold_time_eligibility.png", plot_s1_hold_time_eligibility, {"hold_time_frame": hold_time_frame}),
         )
     generated: list[dict[str, Any]] = []
     for filename, plot_fn, extra_kwargs in jobs:

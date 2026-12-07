@@ -1,5 +1,5 @@
 # `eda/additional` — Threshold Sweeps, Sensitivities, n-Flow & Critic Empirical Updates
-<!-- Last updated: 2026-12-06 | Edit count: 4 -->
+<!-- Last updated: 2026-12-07 | Edit count: 11 -->
 
 Analytics outside Lecture 02 Steps 1–7 required to audit Phase-1 rules (`S2`,
 `S4`, `S6`), data-frame asymmetries, and empirical feedback from critics/reflection
@@ -9,7 +9,8 @@ Analytics outside Lecture 02 Steps 1–7 required to audit Phase-1 rules (`S2`,
 
 ```bash
 python -m src.scripts.eda.additional.main
-python -m src.scripts.eda.additional.main --mode full   # includes S1 08/09 (full-frame only)
+python -m src.scripts.eda.additional.main --mode full   # includes S1 08/09/10 (full-frame only)
+python -m src.scripts.eda.additional.hold_time_compute  # S1 wait: wallet-level hold-time artifact
 ```
 
 ## Outputs (`outputs/eda/additional/`)
@@ -23,9 +24,14 @@ python -m src.scripts.eda.additional.main --mode full   # includes S1 08/09 (ful
 7. `07_h3_rolling_windowing.{png,csv}` — **[Critic Update 3: Rolling Windowing for H3]** Degree velocity (lifetime degree vs. max 90-min rolling degree), bivariate smurfing motif scatter ($\text{degree} \ge 7 \land \text{CV} < 0.05$), and 90-min event sequence timeline of real illicit peeling hub vs. licit merchant.
 8. `08_s1_volume_composition.{png,csv}` — **[Full mode only]** Vertical 100% stacked bars for S1 `in_vol`/`out_vol` by cohort. Grey = `NULL`/no valid USDT flow; positive segment uses the cohort colour. Lie-factor footer reports zero-baseline bar LF = 1.00.
 9. `09_s1_volume_wallet_rank_curve.{png,csv}` — **[Full mode only]** Per-wallet USDT volume by cohort: positive-volume wallets sorted smallest→largest, x = wallet percentile within the cohort, y = volume on a `log10` scale. Zero/no-flow wallets are excluded (figure 08); CSV carries positive-only summary stats and the `lie_factor_bar=1.00` audit field.
+10. `10a_s1_hold_time_distribution_prop.{png,csv}` and `10b_s1_hold_time_distribution_fifo.{png,csv}` — **[Full mode only]** Two 1×4 vertical histograms (one per attribution method: 10a proportional primary, 10b FIFO sensitivity) of per-wallet average USDT holding time by cohort. x = log hold time with labeled ticks `1m/6h/1d/7d/30d/90d/1y` (minors `3m/15m/1h`) and bins snapped to that grid; y = share of each cohort per bin (%) on a shared scale, with `n` in the panel title. Markers: 15 min (solid black), 3 min (dashed purple), median (dotted navy), p95 (dash-dot magenta); stats (`median`, `p95`, `%≤3m`, `%≤15m`) below the axis, one bottom legend, and a footer note that zero-hold wallets are excluded.
+11. `11_s1_hold_time_ecdf.{png,csv}` — **[Full mode only]** Empirical CDF of the same hold time: x = log hold time, y = cumulative share of wallets; markers at 3 min / 15 min read off the share clearing within each threshold (plus a 50% median line). ECDFs are normalised, so cohorts are comparable. All hold-time figures load the cached `<ts>_<user>_s1_hold_time_wallet.parquet`; run `hold_time_compute` to refresh it.
+12. `12_s1_hold_time_eligibility.{png,csv}` — **[Full mode only]** Eligibility n-flow. Left: per-cohort **linear funnel** (`total → both USDT directions → matched out → positive hold`) drawn as `% of cohort total` (shared 0–100% range), with bar labels `count (% of total)` and stage labels carrying the wallets lost (`-unmatched`, `-zero-hold`). Right: a **sorted two-bar chart** of `% eligible` vs `% positive` of total, replacing the old donut. A caption states that the cohorts are differently selected (eligible rate illicit 81.5% vs licit 1.0%) so their distributions are not comparable samples.
 
 ## Tests
 
 ```bash
 python -m unittest src.scripts.eda.additional.tests.test_eda_additional
+python -m unittest src.scripts.eda.additional.tests.test_hold_time_compute
+python -m unittest src.scripts.eda._shared.tests.test_hold_time
 ```

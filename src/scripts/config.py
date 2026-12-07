@@ -26,12 +26,18 @@ COHORT_ORDER: tuple[str, ...] = ("illicit", "suspicious", "licit", "unlabeled")
 HOP_LEVELS: tuple[int, ...] = (1, 2, 3, 4, 5)
 RULE_THRESHOLDS: Mapping[str, float] = MappingProxyType(
     {
+        "h1_max_passthrough_sec": 900.0,
+        "h1_precision_passthrough_sec": 180.0,
         "h2_lifetime_days": 7.0,
         "h2_burst_ratio_usdt": 0.75,
         "h4_jaccard_index": 0.50,
         "h6_cv_delta_t": 0.15,
     }
 )
+
+# S1 holding-time attribution methods (see eda/_shared/hold_time.py)
+S1_HOLD_TIME_METHODS: tuple[str, ...] = ("prop", "fifo")
+S1_PRIMARY_HOLD_TIME_METHOD: str = "prop"
 
 # Data hygiene and memory-safety bounds shared across analytical layers
 BANNED_ANALYSIS_COLUMNS: frozenset[str] = frozenset({"fee_trx", "hex_address"})

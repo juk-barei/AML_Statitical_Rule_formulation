@@ -260,7 +260,7 @@ class TestEdaAdditional(unittest.TestCase):
                     verbose=False,
                 )
                 self.assertEqual(result["mode"], run_mode)
-                expected_generated = 9 if run_mode == "full" else 7
+                expected_generated = 13 if run_mode == "full" else 7
                 self.assertEqual(len(result["generated"]), expected_generated)
                 for item in result["generated"]:
                     self.assertTrue((out_base / "additional" / run_mode / item["figure"]).exists())
@@ -269,6 +269,10 @@ class TestEdaAdditional(unittest.TestCase):
                     figures = {item["figure"] for item in result["generated"]}
                     self.assertTrue(any("08_s1_volume_composition" in name for name in figures))
                     self.assertTrue(any("09_s1_volume_wallet_rank_curve" in name for name in figures))
+                    self.assertTrue(any("10a_s1_hold_time_distribution_prop" in name for name in figures))
+                    self.assertTrue(any("10b_s1_hold_time_distribution_fifo" in name for name in figures))
+                    self.assertTrue(any("11_s1_hold_time_ecdf" in name for name in figures))
+                    self.assertTrue(any("12_s1_hold_time_eligibility" in name for name in figures))
                 else:
                     figures = {item["figure"] for item in result["generated"]}
                     self.assertFalse(any("s1_volume" in name for name in figures))
