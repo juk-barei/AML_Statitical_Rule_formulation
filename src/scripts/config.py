@@ -28,6 +28,7 @@ RULE_THRESHOLDS: Mapping[str, float] = MappingProxyType(
     {
         "h1_max_passthrough_sec": 900.0,
         "h1_precision_passthrough_sec": 180.0,
+        "h1_min_out_in_ratio": 0.95,
         "h2_lifetime_days": 7.0,
         "h2_burst_ratio_usdt": 0.75,
         "h4_jaccard_index": 0.50,

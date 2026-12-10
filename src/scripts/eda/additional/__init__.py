@@ -8,6 +8,7 @@ from src.scripts.eda.additional.metrics import (
     compute_h6_sessionization_metrics,
     compute_s1_volume_diagnostics,
     compute_s1_volume_rank_curve,
+    compute_s1_ratio_diagnostics,
     compute_threshold_sweeps,
     compute_trx_and_h4_dust_sensitivities,
     compute_unified_phase1_nflow,
@@ -31,6 +32,12 @@ from src.scripts.eda.additional.plots_s1_core import (
     plot_s1_hold_time_ecdf,
     plot_s1_hold_time_eligibility,
 )
+from src.scripts.eda.additional.plots_s1_ratio import plot_s1_out_in_ratio
+from src.scripts.eda.additional.plots_s1_prep import (
+    plot_s1_hold_time_variants,
+    plot_s1_frames_and_conjunction,
+    plot_s1_design_preview,
+)
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
 
 __all__ = [
@@ -42,6 +49,7 @@ __all__ = [
     "compute_h6_sessionization_metrics",
     "compute_s1_volume_diagnostics",
     "compute_s1_volume_rank_curve",
+    "compute_s1_ratio_diagnostics",
     "compute_threshold_sweeps",
     "compute_trx_and_h4_dust_sensitivities",
     "compute_unified_phase1_nflow",
@@ -57,4 +65,8 @@ __all__ = [
     "plot_s1_hold_time_distribution",
     "plot_s1_hold_time_ecdf",
     "plot_s1_hold_time_eligibility",
+    "plot_s1_out_in_ratio",
+    "plot_s1_hold_time_variants",
+    "plot_s1_frames_and_conjunction",
+    "plot_s1_design_preview",
 ]

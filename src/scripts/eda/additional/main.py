@@ -33,6 +33,12 @@ from src.scripts.eda.additional.plots_s1_core import (
     plot_s1_hold_time_ecdf,
     plot_s1_hold_time_eligibility,
 )
+from src.scripts.eda.additional.plots_s1_ratio import plot_s1_out_in_ratio
+from src.scripts.eda.additional.plots_s1_prep import (
+    plot_s1_hold_time_variants,
+    plot_s1_frames_and_conjunction,
+    plot_s1_design_preview,
+)
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
 
 
@@ -75,6 +81,10 @@ def run_additional_eda(
             ("10b_s1_hold_time_distribution_fifo.png", plot_s1_hold_time_distribution, {"method": "fifo", "hold_time_frame": hold_time_frame}),
             ("11_s1_hold_time_ecdf.png", plot_s1_hold_time_ecdf, {"hold_time_frame": hold_time_frame}),
             ("12_s1_hold_time_eligibility.png", plot_s1_hold_time_eligibility, {"hold_time_frame": hold_time_frame}),
+            ("13_s1_out_in_ratio.png", plot_s1_out_in_ratio, {}),
+            ("14_s1_hold_time_variants.png", plot_s1_hold_time_variants, {"hold_time_frame": hold_time_frame}),
+            ("15_s1_frames_conjunction.png", plot_s1_frames_and_conjunction, {"hold_time_frame": hold_time_frame}),
+            ("16_s1_design_preview.png", plot_s1_design_preview, {"hold_time_frame": hold_time_frame}),
         )
     generated: list[dict[str, Any]] = []
     for filename, plot_fn, extra_kwargs in jobs:

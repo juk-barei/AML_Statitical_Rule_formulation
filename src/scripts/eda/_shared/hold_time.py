@@ -48,6 +48,7 @@ class HoldTimeResult:
     matched_vol: float
     avg_hold_time: float
     median_hold_time: float
+    min_hold_time: float
     n_out_matched: int
     n_out_unmatched: int
     n_out_partial: int
@@ -101,9 +102,11 @@ def _collapse(
             else math.nan
         )
         median = statistics.median(hold for _, hold in valid)
+        minimum = min(hold for _, hold in valid)
     else:
         avg = math.nan
         median = math.nan
+        minimum = math.nan
 
     if in_vol > 0.0:
         unspent = max(0.0, in_vol - matched_vol) / in_vol
@@ -120,6 +123,7 @@ def _collapse(
         matched_vol=matched_vol,
         avg_hold_time=avg,
         median_hold_time=median,
+        min_hold_time=minimum,
         n_out_matched=len(valid),
         n_out_unmatched=n_out_unmatched,
         n_out_partial=n_out_partial,

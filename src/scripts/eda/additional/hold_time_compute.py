@@ -49,8 +49,10 @@ HOLD_TIME_COLUMNS: tuple[str, ...] = (
     "no_out",
     "avg_hold_time_prop",
     "median_hold_time_prop",
+    "min_hold_time_prop",
     "avg_hold_time_fifo",
     "median_hold_time_fifo",
+    "min_hold_time_fifo",
 )
 
 _EVENTS_SQL = """
@@ -148,8 +150,10 @@ def compute_hold_time_table(
                     prop.no_out,
                     prop.avg_hold_time,
                     prop.median_hold_time,
+                    prop.min_hold_time,
                     fifo.avg_hold_time,
                     fifo.median_hold_time,
+                    fifo.min_hold_time,
                 )
             )
     finally:

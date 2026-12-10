@@ -75,6 +75,12 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                         if i % 7 == 0
                         else float((i + 1) * (5 if cohort == "illicit" else 50))
                     ),
+                    "in_out_vol_ratio_usdt": (
+                        None if (i % 5 == 0 or i % 7 == 0) else 0.5
+                    ),
+                    "h1_pass_15m": 1.0 if i % 2 == 0 else 0.0,
+                    "primary_seed_address": f"TSEED{i % 5}" if cohort == "suspicious" else None,
+                    "min_hop_level": (i % 5) + 1 if cohort == "suspicious" else None,
                 }
             )
             funder = f"TFUND{i:04d}"
@@ -141,6 +147,10 @@ def _write_synthetic_additional_snapshot(base_dir: Path) -> Path:
                 "trx_tx_count_nodust": 1,
                 "usdt_in_volume": 500.0,
                 "usdt_out_volume": 450.0,
+                "in_out_vol_ratio_usdt": 0.9,
+                "h1_pass_15m": 0.0,
+                "primary_seed_address": None,
+                "min_hop_level": None,
             }
         )
         for step in range(8):
@@ -260,7 +270,7 @@ class TestEdaAdditional(unittest.TestCase):
                     verbose=False,
                 )
                 self.assertEqual(result["mode"], run_mode)
-                expected_generated = 13 if run_mode == "full" else 7
+                expected_generated = 17 if run_mode == "full" else 7
                 self.assertEqual(len(result["generated"]), expected_generated)
                 for item in result["generated"]:
                     self.assertTrue((out_base / "additional" / run_mode / item["figure"]).exists())
@@ -273,6 +283,10 @@ class TestEdaAdditional(unittest.TestCase):
                     self.assertTrue(any("10b_s1_hold_time_distribution_fifo" in name for name in figures))
                     self.assertTrue(any("11_s1_hold_time_ecdf" in name for name in figures))
                     self.assertTrue(any("12_s1_hold_time_eligibility" in name for name in figures))
+                    self.assertTrue(any("13_s1_out_in_ratio" in name for name in figures))
+                    self.assertTrue(any("14_s1_hold_time_variants" in name for name in figures))
+                    self.assertTrue(any("15_s1_frames_conjunction" in name for name in figures))
+                    self.assertTrue(any("16_s1_design_preview" in name for name in figures))
                 else:
                     figures = {item["figure"] for item in result["generated"]}
                     self.assertFalse(any("s1_volume" in name for name in figures))

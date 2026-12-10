@@ -1,5 +1,5 @@
 # S1 holding-time feature (`additional/10`)
-<!-- Created: 2026-12-06 | Edit count: 7 -->
+<!-- Created: 2026-12-06 | Edit count: 8 -->
 
 ## Purpose
 
@@ -49,7 +49,9 @@ The compute touches ~300.7k eligible wallets (USDT in and out) and runs in
 
 Both collapse to the per-wallet **amount-weighted mean** `Σ(out_amount·hold) /
 Σ(out_amount)` over outgoing transfers that have a valid hold, with the
-**unweighted median** of per-out holds as a companion (`median_hold_time_*`).
+**unweighted median** of per-out holds as a companion (`median_hold_time_*`) and
+the **minimum** per-out hold (`min_hold_time_*`) used by the H1-prep spread view
+(`s1-prep-for-h1.md`).
 
 Proportional is primary because on TRON a wallet's balance is fungible — an
 out-transfer is not physically tied to a specific prior transfer — and pro-rata
