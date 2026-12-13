@@ -43,6 +43,12 @@ S1_PRIMARY_HOLD_TIME_METHOD: str = "prop"
 # Hold-time thresholds (seconds) for the H1 sensitivity curve: 3m, 15m, 1h, 1d
 H1_HOLD_TIME_SENSITIVITY_SEC: tuple[float, ...] = (180.0, 900.0, 3600.0, 86400.0)
 
+# H3 spraying/funneling window: 1.5 h, fan-out > 7, fan-in >= 7, amount CV < 0.05
+H3_WINDOW_SEC: float = 5400.0
+H3_FANOUT_DEGREE: int = 7
+H3_FANIN_DEGREE: int = 7
+H3_AMOUNT_CV: float = 0.05
+
 # Data hygiene and memory-safety bounds shared across analytical layers
 BANNED_ANALYSIS_COLUMNS: frozenset[str] = frozenset({"fee_trx", "hex_address"})
 DEFAULT_WALLET_SAMPLE_ROWS: int = 50_000

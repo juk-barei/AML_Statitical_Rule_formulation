@@ -1,0 +1,43 @@
+{
+  "timestamp": "2026-12-13_15-17-04",
+  "username": "kimhong",
+  "hypothesis": "h3",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-13T08:17:04Z",
+  "artifacts": [
+    {
+      "file": "kimhong_full_frame_context.csv",
+      "step": 4
+    },
+    {
+      "file": "kimhong_seed_dependence.csv",
+      "step": 4
+    },
+    {
+      "file": "kimhong_nflow.csv",
+      "step": 4
+    },
+    {
+      "file": "kimhong_proportions.csv",
+      "step": 5
+    },
+    {
+      "file": "kimhong_effects.csv",
+      "step": 7
+    },
+    {
+      "file": "2026-12-13_15-17-04_kimhong_verdict.md",
+      "step": 8
+    },
+    {
+      "file": "2026-12-13_15-17-04_kimhong_h3_window_pass_contrast.png",
+      "step": 7
+    }
+  ],
+  "verdict": "contradict",
+  "test_seed": 42,
+  "sampler": "capped",
+  "output_stage": "before_resampling",
+  "seed": 42,
+  "max_per_cohort": 20000
+}
