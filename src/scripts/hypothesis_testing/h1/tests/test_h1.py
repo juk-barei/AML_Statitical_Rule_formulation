@@ -10,8 +10,8 @@ import duckdb
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
-from src.scripts.hypothesis_testing.h1.data import load_h1_frame
-from src.scripts.hypothesis_testing.h1.main import run_h1_pipeline
+from src.scripts.hypothesis_testing.h1.data import load_h1_frame, load_h1_matched_frame
+from src.scripts.hypothesis_testing.h1.main import run_h1_pipeline, run_h1_matched_pipeline
 
 SNAPSHOT_ID = "phase1_transformed_transform_20261127T224625Z"
 
@@ -114,6 +114,36 @@ class TestH1(unittest.TestCase):
                 snapshot=snapshot, artifact_path=artifact, out_dir=Path(tmp) / "out",
                 n_boot=50, verbose=False,
             )
+            self.assertIn(result["verdict"], {"support", "contradict"})
+            self.assertTrue(Path(result["manifest"]).exists())
+
+    def test_matched_loader_and_pipeline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            snap_dir, artifact = _write_fixture(Path(tmp))
+            snapshot = load_transformed_snapshot(snap_dir)
+            wallets = pd.DataFrame(
+                [
+                    {"wallet_address": "TI0", "wallet_class": "illicit", "ratio": 4.0, "minp": 0.0, "seed": None},
+                    {"wallet_address": "TI1", "wallet_class": "illicit", "ratio": 4.0, "minp": 0.0, "seed": None},
+                    {"wallet_address": "TL0", "wallet_class": "licit", "ratio": 0.5, "minp": 1.0, "seed": None},
+                    {"wallet_address": "TL1", "wallet_class": "licit", "ratio": 0.5, "minp": 1.0, "seed": None},
+                    {"wallet_address": "TS0", "wallet_class": "suspicious", "ratio": 2.0, "minp": 1.0, "seed": "SEED0"},
+                    {"wallet_address": "TS1", "wallet_class": "suspicious", "ratio": 2.0, "minp": 1.0, "seed": "SEED0"},
+                ]
+            )
+            frame = load_h1_matched_frame(snapshot, artifact_path=artifact, wallets=wallets)
+            self.assertEqual(len(frame), 6)
+            self.assertTrue((frame.loc[frame["wallet_class"] == "suspicious", "s1_pass_avg"] == 1).all())
+
+            result = run_h1_matched_pipeline(
+                snapshot=snapshot,
+                artifact_path=artifact,
+                out_dir=Path(tmp) / "out_matched",
+                cohort_frame=wallets,
+                n_boot=50,
+                verbose=False,
+            )
+            self.assertEqual(result["scope"], "matched")
             self.assertIn(result["verdict"], {"support", "contradict"})
             self.assertTrue(Path(result["manifest"]).exists())
 

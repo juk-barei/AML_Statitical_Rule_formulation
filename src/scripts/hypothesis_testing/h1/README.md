@@ -41,14 +41,17 @@ future "A" path promotes the columns into `wallet_features` (see
 ## Run
 
 ```bash
-# default: latest snapshot + newest local artifact -> before_resampling/h1/
+# before_resampling: full eligible frame -> before_resampling/h1/
 python -m src.scripts.hypothesis_testing.h1.main
 
-# explicit
+# after_resampling: tripartite matched cohort -> after_resampling/h1/
+# (build the matched cohort once if missing)
+python -m src.scripts.hypothesis_testing.resampling.main
+python -m src.scripts.hypothesis_testing.h1.main --matched
+
+# explicit artifact
 python -m src.scripts.hypothesis_testing.h1.main \
-  --snapshot-dir outputs/etl/load/phase1_transformed_transform_20261127T224625Z \
-  --artifact-path outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet \
-  --n-boot 1000
+  --artifact-path outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet
 ```
 
 ## Outputs
@@ -66,11 +69,18 @@ licit ≈ 26.5% (opposite the premise). The shipped MIN proxy flips direction
 (illicit 56.9% vs licit 47.5%) because it measures "ever flipped once", not
 typical holding time. Suspicious ICC ≈ 0.10 → cluster bootstrap, not iid.
 
+**Matched (`after_resampling`):** the direction holds but is smaller (Cliff's
+δ ≈ +0.16), and the MIN proxy **no longer flips** — on the activity-matched
+cohort licit passes more under both the faithful average (illicit 7.3% vs licit
+18.1%) and the MIN proxy (illicit 56.9% vs licit 73.0%). This isolates the
+full-frame MIN flip as an activity/`has_usdt` selection artifact. Matched tests
+are unweighted (parity with H2/H4/H6); survey weighting is a future sensitivity.
+
 ## Limits
 
-- Descriptive/inferential only where noted; cohorts are differently selected.
-- **Not yet implemented:** `matched`/`after_resampling` H1 (resampling + artifact
-  join), and the ETL promotion (`wallet_features`) path.
+- Cohorts are differently selected; unmatched vs matched are reported separately.
+- **Not yet implemented:** survey-weighted matched tests; the ETL promotion
+  (`wallet_features`) path.
 - The `--n-boot` bootstrap is capped internally for Cliff's δ; see
   `shared/effects.py`.
 

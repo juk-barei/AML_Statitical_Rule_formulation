@@ -1,14 +1,15 @@
-"""H1 (S1 Pass-Through Speed) Steps 4–8 pipeline using the local hold-time artifact.
+"""H1 (S1 Pass-Through Speed) Steps 4–8 pipelines using the local hold-time artifact.
 
-Runs the shared statistical engine on the joined ``wallet_features`` + hold-time
-artifact frame (see ``data.py``), without any ETL change, re-export, or
-transaction recomputation. Outputs land under
-``outputs/hypothesis_testing/before_resampling/h1/``.
+Two data paths, no ETL change / re-export / transaction recomputation:
+
+- ``run_h1_pipeline`` — ``before_resampling`` full eligible frame.
+- ``run_h1_matched_pipeline`` — ``after_resampling`` tripartite matched cohort
+  (2D-CEM licit + whole-seed suspicious draw + illicit census), joined to the
+  artifact. Unweighted, matching the H2/H4/H6 matched tests.
 """
 from __future__ import annotations
 
 import argparse
-import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,12 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot
+from src.scripts.hypothesis_testing.h1.data import (
+    load_h1_frame,
+    load_h1_matched_frame,
+    seed_dependence_from_frame,
+)
+from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sampler
 from src.scripts.hypothesis_testing.shared import (
     cliffs_delta,
     cohens_d_welch,
@@ -27,6 +34,7 @@ from src.scripts.hypothesis_testing.shared import (
     kruskal_wallis_test,
     plot_assumption_diagnostics,
     resolve_ht_output_dir,
+    resolve_sampler_output_dir,
     run_normality_and_variance_checks,
     seed_cluster_bootstrap_diff,
     two_proportion_contrast,
@@ -34,7 +42,6 @@ from src.scripts.hypothesis_testing.shared import (
     write_ht_csv,
     write_ht_manifest,
 )
-from src.scripts.hypothesis_testing.h1.data import load_h1_frame, seed_dependence_from_frame
 from src.scripts.output_utils import get_artifact_output_path
 
 ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
@@ -55,32 +62,48 @@ def _arm_arrays(frame: pd.DataFrame, column: str) -> dict[str, np.ndarray]:
     return groups
 
 
-def run_h1_pipeline(
-    *,
-    snapshot: TransformedSnapshot | None = None,
-    artifact_path: Path | None = None,
-    out_dir: Path | None = None,
-    seed: int = 42,
-    n_boot: int = 1_000,
-    verbose: bool = True,
-) -> dict[str, Any]:
-    """Execute Steps 4–8 for H1 and write artifacts + verdict."""
-    snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
-    target = Path(out_dir) if out_dir is not None else resolve_ht_output_dir("h1", stage="before_resampling")
-    target.mkdir(parents=True, exist_ok=True)
+def _proportion_rows(frame: pd.DataFrame, scope_prefix: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for rule in ("s1_pass_avg", "s1_pass_min"):
+        denom_col = "matched" if rule == "s1_pass_avg" else "eligible"
+        il = frame[frame["wallet_class"] == "illicit"]
+        li = frame[frame["wallet_class"] == "licit"]
+        rows.append(
+            two_proportion_contrast(
+                int(il[rule].sum()),
+                int(il[denom_col].sum()),
+                int(li[rule].sum()),
+                int(li[denom_col].sum()),
+                rule_name=rule,
+                scope=f"{scope_prefix}:{denom_col}",
+            )
+        )
+    return rows
 
-    frame = load_h1_frame(snapshot, artifact_path=artifact_path)
+
+def _run_analysis(
+    frame: pd.DataFrame,
+    snapshot: TransformedSnapshot,
+    out_dir: Path,
+    *,
+    label: str,
+    n_boot: int,
+    seed: int,
+    verbose: bool,
+    full_frame: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    """Shared Steps 4–8 on one H1 frame (full eligible or matched)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
     groups = _arm_arrays(frame, "log_hold")
     groups_2 = {arm: groups[arm] for arm in ARMS_2 if arm in groups}
 
-    # Step 4: assumptions + seed-cluster dependence
     dep = seed_dependence_from_frame(frame)
-    dep_csv = write_ht_csv(target, "seed_dependence", pd.DataFrame([dep]))
+    dep_csv = write_ht_csv(out_dir, "seed_dependence", pd.DataFrame([dep]))
 
     norm_df, var_df = run_normality_and_variance_checks(
         groups, response_name="log1p(avg_hold_time_prop)", seed=seed
     )
-    assumptions_png = get_artifact_output_path(target, "assumptions_log1p_avg_hold_time_prop", "png")
+    assumptions_png = get_artifact_output_path(out_dir, "assumptions_log1p_avg_hold_time_prop", "png")
     fig, _, _ = plot_assumption_diagnostics(
         groups,
         response_name="log1p(avg_hold_time_prop)",
@@ -89,12 +112,11 @@ def run_h1_pipeline(
         variance_df=var_df,
         out_path=assumptions_png,
         seed=seed,
-        sampler_label="full_frame(artifact-join)",
+        sampler_label=label,
         verbose=verbose,
     )
     plt.close(fig)
 
-    # Step 5: omnibus
     omnibus_rows = [
         {"contrast": "primary_2arm_illicit_vs_licit", **welch_oneway_anova(groups_2)},
         {"contrast": "primary_2arm_illicit_vs_licit", **kruskal_wallis_test(groups_2)},
@@ -102,7 +124,7 @@ def run_h1_pipeline(
         {"contrast": "omnibus_3arm_nested_caveat", **kruskal_wallis_test(groups)},
     ]
     omnibus_df = pd.DataFrame(omnibus_rows)
-    omnibus_csv = write_ht_csv(target, "omnibus", omnibus_df)
+    omnibus_csv = write_ht_csv(out_dir, "omnibus", omnibus_df)
 
     susp = frame[(frame["wallet_class"] == "suspicious") & frame["seed"].notna() & frame["log_hold"].notna()]
     boot_susp = seed_cluster_bootstrap_diff(
@@ -113,13 +135,9 @@ def run_h1_pipeline(
         seed=seed,
     )
 
-    # Step 6: post-hoc
-    posthoc_df = pd.concat(
-        [games_howell_posthoc(groups), dunn_posthoc(groups)], ignore_index=True
-    )
-    posthoc_csv = write_ht_csv(target, "posthoc", posthoc_df)
+    posthoc_df = pd.concat([games_howell_posthoc(groups), dunn_posthoc(groups)], ignore_index=True)
+    posthoc_csv = write_ht_csv(out_dir, "posthoc", posthoc_df)
 
-    # Step 7: effect sizes
     eff_2 = eta_and_omega_squared(groups_2)
     eff_3 = eta_and_omega_squared(groups)
     cd = cliffs_delta(groups_2["illicit"], groups_2["licit"], n_boot=n_boot, seed=seed)
@@ -151,44 +169,33 @@ def run_h1_pipeline(
             },
         ]
     )
-    effects_csv = write_ht_csv(target, "effects", effects_df)
+    effects_csv = write_ht_csv(out_dir, "effects", effects_df)
 
-    # Binary S1 contrasts (faithful average + MIN proxy)
-    prop_rows = []
-    for rule in ("s1_pass_avg", "s1_pass_min"):
-        denom_col = "matched" if rule == "s1_pass_avg" else "eligible"
-        il = frame[frame["wallet_class"] == "illicit"]
-        li = frame[frame["wallet_class"] == "licit"]
-        prop_rows.append(
-            two_proportion_contrast(
-                int(il[rule].sum()),
-                int(il[denom_col].sum()),
-                int(li[rule].sum()),
-                int(li[denom_col].sum()),
-                rule_name=rule,
-                scope=f"full_frame:{denom_col}",
-            )
-        )
+    scope = "full_frame" if full_frame is None else "matched"
+    prop_rows = _proportion_rows(frame, scope)
+    if full_frame is not None:
+        prop_rows += _proportion_rows(full_frame, "full_frame")
     prop_df = pd.DataFrame(prop_rows)
-    prop_csv = write_ht_csv(target, "proportions", prop_df)
+    prop_csv = write_ht_csv(out_dir, "proportions", prop_df)
 
-    # Step 8: verdict
     w2 = omnibus_rows[0]
-    p_avg = prop_rows[0]
-    p_min = prop_rows[1]
+    matched_rows = prop_df[prop_df["scope"].str.startswith("matched")]
+    p_avg = (matched_rows if not matched_rows.empty else prop_df).iloc[0]
+    p_min = (matched_rows if not matched_rows.empty else prop_df).iloc[1]
     support = (p_avg["risk_diff_a_minus_b"] > 0 and p_avg["p_value_fisher"] < 0.05 and d < 0)
-    n_elig = int(len(frame))
-    n_matched = int(frame["matched"].sum())
     verdict = "support" if support else "contradict"
     if d > 0:
         direction = "**Opposite the short-lived premise** — illicit wallets have *longer* average hold time than licit."
     else:
         direction = "Illicit wallets have *shorter* average hold time than licit on the matched-eligible frame."
+    n_elig = int(len(frame))
+    n_matched = int(frame["matched"].sum())
+    path_label = "artifact-join (matched)" if full_frame is not None else "artifact-join (full frame)"
     verdict_md = f"""# H1 Verdict — Pass-Through Speed (`S1: avg hold <= 15m AND out/in ratio >= 0.95`)
 <!-- Created: 2026-12-10 | Edit count: 1 -->
 
-- **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features` + local hold-time artifact; artifact-join path, no ETL change).
-- **Eligible wallets:** `{n_elig:,}` (both USDT directions > 0; matched `{n_matched:,}`); exact per-arm denominators are in `proportions.csv`.
+- **Snapshot:** `{snapshot.snapshot_id}` (`wallet_features` + local hold-time artifact; {path_label}; no ETL change).
+- **Analytic frame:** `{scope}`; wallets `{n_elig:,}` (matched `{n_matched:,}`); per-arm denominators in `proportions.csv`.
 - **Primary clean contrast (`H0: mu_illicit = mu_licit` on `log1p(avg_hold_time_prop)`):**
   - Welch `F = {w2['statistic']:.2f}`, `df2 = {w2['df2']:.1f}`, `p {_p(w2['p_value'])}`.
   - Effect size: `omega^2 = {eff_2['omega_squared']:.4f}` (`{eff_2['magnitude']}`), Cliff's `delta = {cd['cliffs_delta']:+.3f}` (95% CI `[{cd['ci_low']:+.3f}, {cd['ci_high']:+.3f}]`), Welch `d = {d:+.3f}`.
@@ -198,7 +205,7 @@ def run_h1_pipeline(
 - **Seed-cluster dependence (suspicious):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); bootstrap illicit − suspicious = `{boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
 - **Rule Verdict:** **`{verdict}`** — the faithful average puts licit passing S1 more than illicit (opposite the premise); the MIN proxy flips direction only because it measures "ever flipped once", not typical holding time.
 """
-    verdict_path = get_artifact_output_path(target, "verdict", "md")
+    verdict_path = get_artifact_output_path(out_dir, "verdict", "md")
     verdict_path.write_text(verdict_md, encoding="utf-8")
 
     artifacts = [
@@ -212,18 +219,19 @@ def run_h1_pipeline(
     ]
     manifest_path = write_ht_manifest(
         "h1",
-        target,
+        out_dir,
         snapshot_id=snapshot.snapshot_id,
         artifacts=artifacts,
-        extra={"path": "artifact_join", "response": "log1p(avg_hold_time_prop)", "sampler": "full_frame"},
+        extra={"path": path_label, "response": "log1p(avg_hold_time_prop)", "scope": scope},
     )
     if verbose:
-        print(f"[ht.h1] verdict={verdict} welch_F={w2['statistic']:.2f} cliffs_d={cd['cliffs_delta']:+.3f}")
-        print(f"[ht.h1] manifest={manifest_path}")
+        print(f"[ht.h1:{scope}] verdict={verdict} welch_F={w2['statistic']:.2f} cliffs_d={cd['cliffs_delta']:+.3f}")
+        print(f"[ht.h1:{scope}] manifest={manifest_path}")
     return {
-        "out_dir": str(target),
+        "out_dir": str(out_dir),
         "manifest": str(manifest_path),
         "verdict": verdict,
+        "scope": scope,
         "omnibus": omnibus_df,
         "effects": effects_df,
         "proportions": prop_df,
@@ -231,11 +239,61 @@ def run_h1_pipeline(
     }
 
 
+def run_h1_pipeline(
+    *,
+    snapshot: TransformedSnapshot | None = None,
+    artifact_path: Path | None = None,
+    out_dir: Path | None = None,
+    seed: int = 42,
+    n_boot: int = 1_000,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """``before_resampling``: full eligible frame joined to the artifact."""
+    snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
+    target = Path(out_dir) if out_dir is not None else resolve_ht_output_dir("h1", stage="before_resampling")
+    frame = load_h1_frame(snapshot, artifact_path=artifact_path)
+    return _run_analysis(
+        frame, snapshot, target,
+        label="full_frame(artifact-join)", n_boot=n_boot, seed=seed, verbose=verbose,
+    )
+
+
+def run_h1_matched_pipeline(
+    *,
+    snapshot: TransformedSnapshot | None = None,
+    artifact_path: Path | None = None,
+    out_dir: Path | None = None,
+    cohort_dir: Path | None = None,
+    seed: int = 42,
+    n_boot: int = 1_000,
+    verbose: bool = True,
+    cohort_frame: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    """``after_resampling``: tripartite matched cohort joined to the artifact (unweighted)."""
+    snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
+    sampler = matched_sampler(design=SamplingDesign(seed=seed), cohort_dir=cohort_dir)
+    target = (
+        Path(out_dir)
+        if out_dir is not None
+        else resolve_sampler_output_dir("h1", sampler)
+    )
+    frame = load_h1_matched_frame(
+        snapshot, sampler=sampler, artifact_path=artifact_path, wallets=cohort_frame
+    )
+    full = load_h1_frame(snapshot, artifact_path=artifact_path)
+    return _run_analysis(
+        frame, snapshot, target,
+        label="matched(artifact-join)", n_boot=n_boot, seed=seed, verbose=verbose, full_frame=full,
+    )
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="H1 (S1) hypothesis testing via the local hold-time artifact.")
     parser.add_argument("--snapshot-dir", type=Path, default=None, help="Frozen transformed snapshot directory (default: latest).")
     parser.add_argument("--artifact-path", type=Path, default=None, help="Hold-time wallet artifact (.parquet); default: newest local.")
-    parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: outputs/hypothesis_testing/before_resampling/h1).")
+    parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: before/after_resampling/h1).")
+    parser.add_argument("--matched", action="store_true", help="Run the after_resampling matched-cohort path instead of the full frame.")
+    parser.add_argument("--cohort-dir", type=Path, default=None, help="Matched-cohort artifact directory for --matched.")
     parser.add_argument("--n-boot", type=int, default=1000, help="Bootstrap resamples for Cliff's delta and the seed-cluster bootstrap.")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for subsampling and bootstrap.")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output.")
@@ -246,8 +304,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     snapshot = load_transformed_snapshot(args.snapshot_dir)
     if not args.quiet:
-        print(f"[ht.h1] Options: snapshot={snapshot.snapshot_id} artifact={args.artifact_path} out={args.out_dir}")
-    run_h1_pipeline(
+        print(f"[ht.h1] Options: snapshot={snapshot.snapshot_id} matched={args.matched} artifact={args.artifact_path} out={args.out_dir}")
+    runner = run_h1_matched_pipeline if args.matched else run_h1_pipeline
+    kwargs = dict(
         snapshot=snapshot,
         artifact_path=args.artifact_path,
         out_dir=args.out_dir,
@@ -255,6 +314,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         n_boot=args.n_boot,
         verbose=not args.quiet,
     )
+    if args.matched:
+        kwargs["cohort_dir"] = args.cohort_dir
+    runner(**kwargs)
     return 0
 
 

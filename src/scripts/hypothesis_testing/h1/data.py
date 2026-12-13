@@ -1,9 +1,11 @@
-"""H1 data loader: join frozen ``wallet_features`` to the local hold-time artifact.
+"""H1 data loaders: join frozen ``wallet_features`` to the local hold-time artifact.
 
 H1's response (average holding time) is not a ``wallet_features`` column yet, so
-this loader joins the EDA wallet-level artifact
-(``*_s1_hold_time_wallet.parquet``) to the eligible wallet frame on
-``wallet_address`` and enforces that the artifact and snapshot ids match. No raw
+these loaders join the EDA wallet-level artifact
+(``*_s1_hold_time_wallet.parquet``) to either the full eligible frame
+(``before_resampling``) or the tripartite matched cohort
+(``after_resampling``) on ``wallet_address``. The artifact manifest
+``snapshot_id`` is asserted against the snapshot so counts never mix. No raw
 transactions are read and nothing is recomputed.
 """
 from __future__ import annotations
@@ -12,13 +14,29 @@ import json
 import math
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import pandas as pd
 
 from src.scripts.config import OUTPUT, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, open_snapshot_duckdb
+from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sampler
+from src.scripts.hypothesis_testing.shared.sampling import SampleRequest
 
 ARTIFACT_SUBDIR = Path("eda") / "additional" / "full"
+MATCHED_ARMS: tuple[str, ...] = ("illicit", "suspicious", "licit")
+
+H1_MATCHED_REQUEST = SampleRequest(
+    columns=(
+        "wallet_address",
+        "wallet_class",
+        "in_out_vol_ratio_usdt",
+        "h1_pass_15m",
+        "primary_seed_address",
+    ),
+    where_sql="usdt_in_volume > 0 AND usdt_out_volume > 0",
+    cohorts=MATCHED_ARMS,
+)
 
 
 def default_artifact_path() -> Path:
@@ -40,45 +58,27 @@ def _artifact_manifest(artifact_path: Path) -> dict:
     return json.loads(manifest.read_text(encoding="utf-8"))
 
 
-def load_h1_frame(
-    snapshot: TransformedSnapshot,
-    *,
-    artifact_path: Path | None = None,
-) -> pd.DataFrame:
-    """Join eligible ``wallet_features`` to the hold-time artifact and derive H1 columns."""
-    artifact = Path(artifact_path) if artifact_path is not None else default_artifact_path()
-    manifest = _artifact_manifest(artifact)
+def _artifact_frame(artifact_path: Path, snapshot: TransformedSnapshot) -> pd.DataFrame:
+    manifest = _artifact_manifest(artifact_path)
     if manifest.get("snapshot_id") != snapshot.snapshot_id:
         raise ValueError(
             f"Hold-time artifact snapshot {manifest.get('snapshot_id')!r} does not match "
             f"snapshot {snapshot.snapshot_id!r}; regenerate it or pick the matching snapshot."
         )
-
-    ratio_gate = float(RULE_THRESHOLDS["h1_min_out_in_ratio"])
-    hold_gate = float(RULE_THRESHOLDS["h1_max_passthrough_sec"])
-    escaped = str(artifact).replace("'", "''")
-    sql = f"""
-        WITH hold AS (
-            SELECT wallet_address, avg_hold_time_prop
-            FROM read_parquet('{escaped}')
-        )
-        SELECT
-            w.wallet_class,
-            w.wallet_address,
-            w.in_out_vol_ratio_usdt AS ratio,
-            w.h1_pass_15m AS minp,
-            w.primary_seed_address AS seed,
-            hold.avg_hold_time_prop AS avg_hold
-        FROM wallet_features w
-        JOIN hold ON w.wallet_address = hold.wallet_address
-        WHERE w.usdt_in_volume > 0 AND w.usdt_out_volume > 0
-    """
-    conn = open_snapshot_duckdb(snapshot)
+    escaped = str(artifact_path).replace("'", "''")
+    conn = duckdb.connect(database=":memory:")
     try:
-        frame = conn.execute(sql).fetchdf()
+        return conn.execute(
+            f"SELECT wallet_address, avg_hold_time_prop AS avg_hold FROM read_parquet('{escaped}')"
+        ).fetchdf()
     finally:
         conn.close()
 
+
+def _derive(frame: pd.DataFrame) -> pd.DataFrame:
+    """Add H1 responses/flags to a frame carrying ratio, minp, seed, avg_hold."""
+    ratio_gate = float(RULE_THRESHOLDS["h1_min_out_in_ratio"])
+    hold_gate = float(RULE_THRESHOLDS["h1_max_passthrough_sec"])
     avg = frame["avg_hold"].to_numpy(dtype=float)
     ratio = pd.to_numeric(frame["ratio"], errors="coerce").to_numpy(dtype=float)
     minp = pd.to_numeric(frame["minp"], errors="coerce").to_numpy(dtype=float)
@@ -90,6 +90,64 @@ def load_h1_frame(
     frame["eligible"] = 1
     frame["matched"] = matched.astype(int)
     return frame
+
+
+def load_h1_frame(
+    snapshot: TransformedSnapshot,
+    *,
+    artifact_path: Path | None = None,
+) -> pd.DataFrame:
+    """Full eligible frame: ``wallet_features`` (both directions > 0) join artifact."""
+    artifact = Path(artifact_path) if artifact_path is not None else default_artifact_path()
+    artifact_df = _artifact_frame(artifact, snapshot)
+    conn = open_snapshot_duckdb(snapshot)
+    try:
+        base = conn.execute(
+            """
+            SELECT
+                w.wallet_class,
+                w.wallet_address,
+                w.in_out_vol_ratio_usdt AS ratio,
+                w.h1_pass_15m AS minp,
+                w.primary_seed_address AS seed
+            FROM wallet_features w
+            WHERE w.usdt_in_volume > 0 AND w.usdt_out_volume > 0
+            """
+        ).fetchdf()
+    finally:
+        conn.close()
+    frame = base.merge(artifact_df, on="wallet_address", how="left")
+    return _derive(frame)
+
+
+def load_h1_matched_frame(
+    snapshot: TransformedSnapshot,
+    *,
+    sampler=None,
+    cohort_dir: Path | None = None,
+    artifact_path: Path | None = None,
+    wallets: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Matched cohort (``before`` CEM + seed draw) ∩ eligible, join artifact."""
+    artifact = Path(artifact_path) if artifact_path is not None else default_artifact_path()
+    artifact_df = _artifact_frame(artifact, snapshot)
+    if wallets is None:
+        active_sampler = sampler or matched_sampler(design=SamplingDesign(), cohort_dir=cohort_dir)
+        sample = active_sampler.draw(snapshot, H1_MATCHED_REQUEST)
+        wallets = sample.wallets
+    wallets = wallets.rename(
+        columns={
+            key: val
+            for key, val in (
+                ("in_out_vol_ratio_usdt", "ratio"),
+                ("h1_pass_15m", "minp"),
+                ("primary_seed_address", "seed"),
+            )
+            if key in wallets.columns
+        }
+    )
+    frame = wallets.merge(artifact_df, on="wallet_address", how="left")
+    return _derive(frame)
 
 
 def oneway_icc(cluster_n: np.ndarray, cluster_mean: np.ndarray, cluster_var: np.ndarray) -> float:
