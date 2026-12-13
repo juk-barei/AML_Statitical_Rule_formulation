@@ -117,7 +117,7 @@ def resolve_ht_output_dir(
     base_dir: Path | None = None,
 ) -> Path:
     """Resolve ``outputs/hypothesis_testing/<stage>/<hypothesis>``; ``base_dir`` replaces ``.../<stage>``."""
-    valid = ("shared", "h2", "h4", "h6")
+    valid = ("shared", "h1", "h2", "h3", "h4", "h5", "h6")
     if hypothesis not in valid:
         raise ValueError(f"hypothesis must be one of {valid}, got {hypothesis!r}")
     if stage not in OUTPUT_STAGES:

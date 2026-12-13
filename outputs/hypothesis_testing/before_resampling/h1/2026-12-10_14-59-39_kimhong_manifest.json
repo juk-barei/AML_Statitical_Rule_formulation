@@ -1,0 +1,40 @@
+{
+  "timestamp": "2026-12-10_14-59-39",
+  "username": "kimhong",
+  "hypothesis": "h1",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-10T07:59:39Z",
+  "artifacts": [
+    {
+      "file": "2026-12-10_14-59-35_kimhong_assumptions_log1p_avg_hold_time_prop.png",
+      "step": 4
+    },
+    {
+      "file": "kimhong_seed_dependence.csv",
+      "step": 4
+    },
+    {
+      "file": "kimhong_omnibus.csv",
+      "step": 5
+    },
+    {
+      "file": "kimhong_posthoc.csv",
+      "step": 6
+    },
+    {
+      "file": "kimhong_effects.csv",
+      "step": 7
+    },
+    {
+      "file": "kimhong_proportions.csv",
+      "step": 7
+    },
+    {
+      "file": "2026-12-10_14-59-39_kimhong_verdict.md",
+      "step": 8
+    }
+  ],
+  "path": "artifact_join",
+  "response": "log1p(avg_hold_time_prop)",
+  "sampler": "full_frame"
+}
