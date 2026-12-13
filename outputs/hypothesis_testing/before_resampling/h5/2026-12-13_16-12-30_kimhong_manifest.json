@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-12-13_16-12-30",
+  "username": "kimhong",
+  "hypothesis": "h5",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-13T09:12:30Z",
+  "artifacts": [
+    {
+      "file": "kimhong_score_distribution.csv",
+      "step": 4
+    },
+    {
+      "file": "kimhong_gradient.csv",
+      "step": 5
+    },
+    {
+      "file": "kimhong_gradient_trend.csv",
+      "step": 7
+    },
+    {
+      "file": "2026-12-13_16-12-30_kimhong_verdict.md",
+      "step": 8
+    }
+  ],
+  "status": "descriptive",
+  "test_seed": 42,
+  "n_boot": 500,
+  "artifact": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet"
+}

@@ -49,6 +49,14 @@ H3_FANOUT_DEGREE: int = 7
 H3_FANIN_DEGREE: int = 7
 H3_AMOUNT_CV: float = 0.05
 
+# H5 seed proximity: normalized 10*2^(1-d) -> 2^(1-d); 0 beyond hop 4
+H5_SCORE_BASE: float = 2.0
+H5_MAX_HOP: int = 4
+H5_GRADIENT_SAMPLE_PER_HOP: int = 20_000
+H5_H3_SAMPLE_PER_HOP: int = 5_000
+H5_LICIT_SAMPLE: int = 100_000
+H5_GRAPH_SEED: int = 42
+
 # Data hygiene and memory-safety bounds shared across analytical layers
 BANNED_ANALYSIS_COLUMNS: frozenset[str] = frozenset({"fee_trx", "hex_address"})
 DEFAULT_WALLET_SAMPLE_ROWS: int = 50_000

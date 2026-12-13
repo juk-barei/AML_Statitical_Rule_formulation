@@ -1,0 +1,7 @@
+timestamp,username,hop,n,note,score,share,overwritten
+2026-12-13_16-12-22,kimhong,0,478,hop-0 seeds (clean_wallet_hops),1.0,0.00012070697926238945,False
+2026-12-13_16-12-22,kimhong,1,821451,suspicious,1.0,0.20743696406290602,False
+2026-12-13_16-12-22,kimhong,2,1068982,suspicious,0.5,0.2699447449913548,False
+2026-12-13_16-12-22,kimhong,3,865592,suspicious,0.25,0.21858367279014687,False
+2026-12-13_16-12-22,kimhong,4,654468,suspicious,0.125,0.16526957176547594,False
+2026-12-13_16-12-22,kimhong,5,549032,suspicious,0.0,0.138644339410854,False
