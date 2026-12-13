@@ -1,5 +1,5 @@
 # `hypothesis_testing/h1` — S1 Pass-Through Speed via the hold-time artifact
-<!-- Created: 2026-12-10 | Edit count: 1 -->
+<!-- Created: 2026-12-10 | Edit count: 2 -->
 
 Runs Lecture-05 Steps 4–8 for `H1` (`S1: average holding time < 15 min AND
 out/in USDT volume ratio ≥ 0.95`) directly from the frozen snapshot **without**
@@ -38,6 +38,16 @@ future "A" path promotes the columns into `wallet_features` (see
   eligible).
 - **Step 8:** `verdict.md`.
 
+### Robustness (matched path)
+
+`robustness.py` adds three sensitivities on the matched frame: a
+**post-stratified weighted** contrast (`sampling_weight`; illicit census, licit
+reweighted to the eligible population, suspicious cluster weight) with a
+stratified bootstrap CI/p; an **activity-band stratified** contrast plus a
+Mantel–Haenszel pooled RD/OR; and a **threshold curve** for average vs MIN hold
+at 3m/15m/1h/1d. The weighted MIN uses the shipped `h1_pass_15m` proxy; the
+threshold curve uses the artifact's `min_hold_time_prop` (labeled in the CSV).
+
 ## Run
 
 ```bash
@@ -47,7 +57,7 @@ python -m src.scripts.hypothesis_testing.h1.main
 # after_resampling: tripartite matched cohort -> after_resampling/h1/
 # (build the matched cohort once if missing)
 python -m src.scripts.hypothesis_testing.resampling.main
-python -m src.scripts.hypothesis_testing.h1.main --matched
+python -m src.scripts.hypothesis_testing.h1.main --matched   # add --overwrite on reruns
 
 # explicit artifact
 python -m src.scripts.hypothesis_testing.h1.main \
@@ -61,6 +71,11 @@ python -m src.scripts.hypothesis_testing.h1.main \
 `proportions.csv`, `assumptions_log1p_avg_hold_time_prop.{png,csv}`,
 `manifest.json`, `verdict.md`.
 
+`after_resampling/h1/` adds `weighted_contrast.csv`,
+`stratified_contrast.csv`, `threshold_sensitivity.csv` when robustness is on
+(`--no-robustness` disables it; `--overwrite` flags prior rows instead of
+appending duplicates).
+
 ## Expected result (snapshot 20261127)
 
 `verdict = contradict`: illicit wallets have **longer** average hold than licit
@@ -73,19 +88,29 @@ typical holding time. Suspicious ICC ≈ 0.10 → cluster bootstrap, not iid.
 δ ≈ +0.16), and the MIN proxy **no longer flips** — on the activity-matched
 cohort licit passes more under both the faithful average (illicit 7.3% vs licit
 18.1%) and the MIN proxy (illicit 56.9% vs licit 73.0%). This isolates the
-full-frame MIN flip as an activity/`has_usdt` selection artifact. Matched tests
-are unweighted (parity with H2/H4/H6); survey weighting is a future sensitivity.
+full-frame MIN flip as an activity/`has_usdt` selection artifact.
+
+**Robustness (`--matched`):** population-weighting keeps the contradiction
+(mean log-hold diff ≈ +1.93, hold ratio ≈ 6.9x; S1-avg RD ≈ −20.3pp), while the
+weighted shipped-MIN RD is ≈ +3.0pp (CI includes 0) — i.e. the MIN advantage for
+licit is composition-dependent. Activity stratification is negative in 3/4 bands
+but **reverses in `tx_2_4`** (+11.9pp); report that exception, not just the
+pooled MH RD (≈ −13.2pp). The threshold curve shows licit passing more at every
+average-hold threshold.
 
 ## Limits
 
 - Cohorts are differently selected; unmatched vs matched are reported separately.
-- **Not yet implemented:** survey-weighted matched tests; the ETL promotion
-  (`wallet_features`) path.
+- The ETL promotion (`wallet_features`) path is not implemented; H1 still needs
+  the local artifact.
+- Weighted inference is a stratified bootstrap (not a parametric survey design);
+  treat its p-values as design-aware sensitivity, not a designed SE.
 - The `--n-boot` bootstrap is capped internally for Cliff's δ; see
   `shared/effects.py`.
 
 ## Tests
 
 ```bash
-python -m unittest src.scripts.hypothesis_testing.h1.tests.test_h1
+python -m unittest src.scripts.hypothesis_testing.h1.tests.test_h1 \
+  src.scripts.hypothesis_testing.h1.tests.test_h1_robustness
 ```

@@ -69,21 +69,25 @@ def _artifact_frame(artifact_path: Path, snapshot: TransformedSnapshot) -> pd.Da
     conn = duckdb.connect(database=":memory:")
     try:
         return conn.execute(
-            f"SELECT wallet_address, avg_hold_time_prop AS avg_hold FROM read_parquet('{escaped}')"
+            f"SELECT wallet_address, avg_hold_time_prop AS avg_hold, "
+            f"min_hold_time_prop AS min_hold FROM read_parquet('{escaped}')"
         ).fetchdf()
     finally:
         conn.close()
 
 
 def _derive(frame: pd.DataFrame) -> pd.DataFrame:
-    """Add H1 responses/flags to a frame carrying ratio, minp, seed, avg_hold."""
+    """Add H1 responses/flags to a frame carrying ratio, minp, seed, avg_hold, min_hold."""
     ratio_gate = float(RULE_THRESHOLDS["h1_min_out_in_ratio"])
     hold_gate = float(RULE_THRESHOLDS["h1_max_passthrough_sec"])
     avg = frame["avg_hold"].to_numpy(dtype=float)
+    min_hold = pd.to_numeric(frame["min_hold"], errors="coerce").to_numpy(dtype=float)
     ratio = pd.to_numeric(frame["ratio"], errors="coerce").to_numpy(dtype=float)
     minp = pd.to_numeric(frame["minp"], errors="coerce").to_numpy(dtype=float)
     matched = np.isfinite(avg)
     ratio_ok = np.isfinite(ratio) & (ratio >= ratio_gate)
+    frame["min_hold"] = min_hold
+    frame["ratio_ok"] = ratio_ok
     frame["log_hold"] = np.where(matched & (avg > 0.0), np.log1p(np.where(matched, avg, 0.0)), np.nan)
     frame["s1_pass_avg"] = (matched & (avg <= hold_gate) & ratio_ok).astype(int)
     frame["s1_pass_min"] = (np.isfinite(minp) & (minp == 1.0) & ratio_ok).astype(int)

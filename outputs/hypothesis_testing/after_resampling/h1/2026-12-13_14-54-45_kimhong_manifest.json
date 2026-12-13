@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-12-13_14-13-56",
+  "timestamp": "2026-12-13_14-54-45",
   "username": "kimhong",
   "hypothesis": "h1",
   "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
-  "generated_at_utc": "2026-12-13T07:13:56Z",
+  "generated_at_utc": "2026-12-13T07:54:45Z",
   "artifacts": [
     {
-      "file": "2026-12-13_14-13-53_kimhong_assumptions_log1p_avg_hold_time_prop.png",
+      "file": "2026-12-13_14-54-41_kimhong_assumptions_log1p_avg_hold_time_prop.png",
       "step": 4
     },
     {
@@ -30,8 +30,20 @@
       "step": 7
     },
     {
-      "file": "2026-12-13_14-13-56_kimhong_verdict.md",
+      "file": "2026-12-13_14-54-45_kimhong_verdict.md",
       "step": 8
+    },
+    {
+      "file": "kimhong_weighted_contrast.csv",
+      "step": 7
+    },
+    {
+      "file": "kimhong_stratified_contrast.csv",
+      "step": 7
+    },
+    {
+      "file": "kimhong_threshold_sensitivity.csv",
+      "step": 7
     }
   ],
   "path": "artifact-join (matched)",

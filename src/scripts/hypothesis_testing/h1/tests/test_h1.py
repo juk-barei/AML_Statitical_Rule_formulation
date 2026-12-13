@@ -55,11 +55,23 @@ def _write_fixture(base: Path) -> tuple[Path, Path]:
 
         holds = []
         for i in range(6):
-            holds.append({"wallet_address": f"TI{i}", "avg_hold_time_prop": 3600.0 * (i + 1)})
+            holds.append({
+                "wallet_address": f"TI{i}",
+                "avg_hold_time_prop": 3600.0 * (i + 1),
+                "min_hold_time_prop": 3600.0 * (i + 1),
+            })
         for i in range(6):
-            holds.append({"wallet_address": f"TL{i}", "avg_hold_time_prop": 60.0 * (i + 1)})
+            holds.append({
+                "wallet_address": f"TL{i}",
+                "avg_hold_time_prop": 60.0 * (i + 1),
+                "min_hold_time_prop": 60.0 * (i + 1),
+            })
         for i in range(4):
-            holds.append({"wallet_address": f"TS{i}", "avg_hold_time_prop": 120.0 * (i + 1)})
+            holds.append({
+                "wallet_address": f"TS{i}",
+                "avg_hold_time_prop": 120.0 * (i + 1),
+                "min_hold_time_prop": 120.0 * (i + 1),
+            })
         hold_df = pd.DataFrame(holds)
         artifact = base / "2026-12-10_00-00-00_test_s1_hold_time_wallet.parquet"
         conn.register("hold_df", hold_df)

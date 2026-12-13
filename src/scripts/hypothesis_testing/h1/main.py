@@ -5,7 +5,8 @@ Two data paths, no ETL change / re-export / transaction recomputation:
 - ``run_h1_pipeline`` — ``before_resampling`` full eligible frame.
 - ``run_h1_matched_pipeline`` — ``after_resampling`` tripartite matched cohort
   (2D-CEM licit + whole-seed suspicious draw + illicit census), joined to the
-  artifact. Unweighted, matching the H2/H4/H6 matched tests.
+  artifact. The primary test is unweighted (parity with H2/H4/H6); the matched
+  path also runs weighted/stratified/threshold robustness unless disabled.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from src.scripts.hypothesis_testing.h1.data import (
     load_h1_matched_frame,
     seed_dependence_from_frame,
 )
+from src.scripts.hypothesis_testing.h1.robustness import run_h1_robustness
 from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sampler
 from src.scripts.hypothesis_testing.shared import (
     cliffs_delta,
@@ -91,6 +93,7 @@ def _run_analysis(
     seed: int,
     verbose: bool,
     full_frame: pd.DataFrame | None = None,
+    robustness: bool = False,
 ) -> dict[str, Any]:
     """Shared Steps 4–8 on one H1 frame (full eligible or matched)."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -191,6 +194,43 @@ def _run_analysis(
     n_elig = int(len(frame))
     n_matched = int(frame["matched"].sum())
     path_label = "artifact-join (matched)" if full_frame is not None else "artifact-join (full frame)"
+
+    rob = None
+    robustness_md = ""
+    rob_artifacts: list[dict[str, Any]] = []
+    if robustness:
+        rob = run_h1_robustness(frame, out_dir, n_boot=n_boot, seed=seed)
+        wrows = rob["weighted"]
+        if len(wrows) >= 3:
+            wrow, arow, mrow = wrows[0], wrows[1], wrows[2]
+            robustness_md = (
+                "\n- **Weighted sensitivity (population post-stratified licit; illicit census):** "
+                f"mean `log1p(avg_hold)` diff = `{wrow['effect']:+.3f}` "
+                f"(hold ratio `{wrow['effect_ratio']:.2f}x`, 95% CI `[{wrow['ci_low']:+.3f}, {wrow['ci_high']:+.3f}]`, "
+                f"`p_boot {_p(wrow['p_boot'])}`); S1-avg RD = `{arow['effect']*100:+.2f}pp` "
+                f"(95% CI `[{arow['ci_low']*100:+.2f}, {arow['ci_high']*100:+.2f}]`, `p_boot {_p(arow['p_boot'])}`); "
+                f"S1-min proxy RD = `{mrow['effect']*100:+.2f}pp` "
+                f"(95% CI `[{mrow['ci_low']*100:+.2f}, {mrow['ci_high']*100:+.2f}]`, `p_boot {_p(mrow['p_boot'])}`)."
+            )
+        robustness_md += (
+            f"\n- **Activity-stratified:** {rob['bands_negative']}/{rob['n_bands']} bands favor licit "
+            f"(negative RD); {rob['bands_positive']} band(s) reverse (low activity); see `stratified_contrast.csv`."
+            "\n- **Threshold sensitivity:** average/MIN pass rates at 3m/15m/1h/1d in `threshold_sensitivity.csv`."
+        )
+        rob_artifacts = [{"file": p.name, "step": 7} for p in rob["paths"].values()]
+
+    if full_frame is not None:
+        interpretation = (
+            "the faithful average puts licit passing S1 more than illicit (opposite the premise); "
+            "the shipped MIN proxy is activity-sensitive (licit above on the unweighted matched sample, "
+            "null under population weighting) and is not evidence of illicit speed."
+        )
+    else:
+        interpretation = (
+            "the faithful average puts licit passing S1 more than illicit (opposite the premise); "
+            "the MIN proxy flips direction only because it measures \"ever flipped once\", not typical holding time."
+        )
+
     verdict_md = f"""# H1 Verdict — Pass-Through Speed (`S1: avg hold <= 15m AND out/in ratio >= 0.95`)
 <!-- Created: 2026-12-10 | Edit count: 1 -->
 
@@ -202,8 +242,8 @@ def _run_analysis(
   - **Direction:** {direction}
 - **Binary S1 contrast (faithful average, denominator = matched):** illicit `{p_avg['pass_a']:,}/{p_avg['n_a']:,} ({p_avg['rate_a']*100:.2f}%)` vs licit `{p_avg['pass_b']:,}/{p_avg['n_b']:,} ({p_avg['rate_b']*100:.2f}%)`, RD = `{p_avg['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p {_p(p_avg['p_value_fisher'])}`.
 - **Binary S1 contrast (shipped MIN proxy, denominator = eligible):** illicit `{p_min['pass_a']:,}/{p_min['n_a']:,} ({p_min['rate_a']*100:.2f}%)` vs licit `{p_min['pass_b']:,}/{p_min['n_b']:,} ({p_min['rate_b']*100:.2f}%)`, RD = `{p_min['risk_diff_a_minus_b']*100:+.2f}pp`, Fisher `p {_p(p_min['p_value_fisher'])}`.
-- **Seed-cluster dependence (suspicious):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); bootstrap illicit − suspicious = `{boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).
-- **Rule Verdict:** **`{verdict}`** — the faithful average puts licit passing S1 more than illicit (opposite the premise); the MIN proxy flips direction only because it measures "ever flipped once", not typical holding time.
+- **Seed-cluster dependence (suspicious):** `n_seeds = {dep['n_seeds']:,}`, `ICC = {dep['icc_oneway']:.4f}`, `max_cluster = {dep['cluster_n_max']:,}` (`iid_valid = False`); bootstrap illicit − suspicious = `{boot_susp['mean_diff']:+.3f}` (95% CI `[{boot_susp['ci_low']:+.3f}, {boot_susp['ci_high']:+.3f}]`, `p = {boot_susp['p_boot_two_sided']:.4f}`).{robustness_md}
+- **Rule Verdict:** **`{verdict}`** — {interpretation}
 """
     verdict_path = get_artifact_output_path(out_dir, "verdict", "md")
     verdict_path.write_text(verdict_md, encoding="utf-8")
@@ -216,6 +256,7 @@ def _run_analysis(
         {"file": effects_csv.name, "step": 7},
         {"file": prop_csv.name, "step": 7},
         {"file": verdict_path.name, "step": 8},
+        *rob_artifacts,
     ]
     manifest_path = write_ht_manifest(
         "h1",
@@ -226,6 +267,13 @@ def _run_analysis(
     )
     if verbose:
         print(f"[ht.h1:{scope}] verdict={verdict} welch_F={w2['statistic']:.2f} cliffs_d={cd['cliffs_delta']:+.3f}")
+        if rob is not None and rob.get("weighted"):
+            wrow = rob["weighted"][0]
+            print(
+                f"[ht.h1:{scope}] weighted mean-diff={wrow['effect']:+.3f} "
+                f"avgRD={rob['weighted'][1]['effect']*100:+.2f}pp "
+                f"bands(-/{rob['n_bands']})={rob['bands_negative']}"
+            )
         print(f"[ht.h1:{scope}] manifest={manifest_path}")
     return {
         "out_dir": str(out_dir),
@@ -236,6 +284,7 @@ def _run_analysis(
         "effects": effects_df,
         "proportions": prop_df,
         "seed_dependence": pd.DataFrame([dep]),
+        "robustness": rob,
     }
 
 
@@ -268,8 +317,9 @@ def run_h1_matched_pipeline(
     n_boot: int = 1_000,
     verbose: bool = True,
     cohort_frame: pd.DataFrame | None = None,
+    robustness: bool = True,
 ) -> dict[str, Any]:
-    """``after_resampling``: tripartite matched cohort joined to the artifact (unweighted)."""
+    """``after_resampling``: tripartite matched cohort joined to the artifact (unweighted test)."""
     snapshot = snapshot if snapshot is not None else load_transformed_snapshot()
     sampler = matched_sampler(design=SamplingDesign(seed=seed), cohort_dir=cohort_dir)
     target = (
@@ -283,7 +333,8 @@ def run_h1_matched_pipeline(
     full = load_h1_frame(snapshot, artifact_path=artifact_path)
     return _run_analysis(
         frame, snapshot, target,
-        label="matched(artifact-join)", n_boot=n_boot, seed=seed, verbose=verbose, full_frame=full,
+        label="matched(artifact-join)", n_boot=n_boot, seed=seed, verbose=verbose,
+        full_frame=full, robustness=robustness,
     )
 
 
@@ -294,17 +345,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: before/after_resampling/h1).")
     parser.add_argument("--matched", action="store_true", help="Run the after_resampling matched-cohort path instead of the full frame.")
     parser.add_argument("--cohort-dir", type=Path, default=None, help="Matched-cohort artifact directory for --matched.")
-    parser.add_argument("--n-boot", type=int, default=1000, help="Bootstrap resamples for Cliff's delta and the seed-cluster bootstrap.")
+    parser.add_argument("--n-boot", type=int, default=1000, help="Bootstrap resamples for Cliff's delta, seed-cluster, and weighted robustness CIs.")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for subsampling and bootstrap.")
+    parser.add_argument("--no-robustness", action="store_true", help="Skip weighted/stratified/threshold sensitivities on the matched path.")
+    parser.add_argument("--overwrite", action="store_true", help="Mark prior output rows/artifacts overwritten instead of appending duplicates.")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.overwrite:
+        from src.scripts.output_utils import set_overwrite_outputs
+
+        set_overwrite_outputs(True)
     snapshot = load_transformed_snapshot(args.snapshot_dir)
     if not args.quiet:
-        print(f"[ht.h1] Options: snapshot={snapshot.snapshot_id} matched={args.matched} artifact={args.artifact_path} out={args.out_dir}")
+        print(
+            f"[ht.h1] Options: snapshot={snapshot.snapshot_id} matched={args.matched} "
+            f"artifact={args.artifact_path} out={args.out_dir} n_boot={args.n_boot} "
+            f"robustness={not args.no_robustness} overwrite={args.overwrite}"
+        )
     runner = run_h1_matched_pipeline if args.matched else run_h1_pipeline
     kwargs = dict(
         snapshot=snapshot,
@@ -316,6 +377,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.matched:
         kwargs["cohort_dir"] = args.cohort_dir
+        kwargs["robustness"] = not args.no_robustness
     runner(**kwargs)
     return 0
 
