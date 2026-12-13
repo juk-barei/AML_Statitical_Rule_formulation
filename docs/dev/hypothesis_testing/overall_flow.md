@@ -18,11 +18,13 @@ Our seed dataset has:
 - This separation lets ingestion continue while the notebook is reading. The
   notebook should check `print_ingestion_status()` before trusting a table that
   is still incomplete.
-- The column contract for H1/H2/H3/H4/H6 is documented in
+- The column contract for H1–H6 is documented in
   [the ETL README](../src/scripts/etl/README.md). H1 currently reads the local EDA
   hold-time artifact (artifact-join interim) until the hold-time feature is
   promoted into `wallet_features`. H3 is windowed: it scans
   `clean_transactions` for sampled wallets rather than reading a wallet-grain column.
+  H5 is a proximity score (`2^(1-d)`) defined only for `suspicious` (hop 1–5);
+  licit is unscored, so H5 adds a transaction-graph specificity/holdout audit.
 
 ## Parameters:
 - Scores ($s_0 - s_6$) calculated from each rule

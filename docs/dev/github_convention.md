@@ -9,7 +9,7 @@ Following are categories in project development:
 In each they have their own sub categories:
 - ETL: has ingest(more intuitive than extract), transform, and load.
 - EDA: univariate, bivariate, multivairate, profile, and other stuff.
-- HP_TEST: H1, H2, H3, H4, H6
+- HP_TEST: H1, H2, H3, H4, H5, H6
 - STL: TBD.
 **Note**: that they are matched to how the directories and files are structured. It is intuitive to work with. I spent hours to figure that simple things out, I won't list everything, but you get the idea.
 ### Based on Labels
