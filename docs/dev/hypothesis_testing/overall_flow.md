@@ -18,8 +18,10 @@ Our seed dataset has:
 - This separation lets ingestion continue while the notebook is reading. The
   notebook should check `print_ingestion_status()` before trusting a table that
   is still incomplete.
-- The column contract for H2/H4/H6 is documented in
-  [the ETL README](../src/scripts/etl/README.md).
+- The column contract for H1/H2/H4/H6 is documented in
+  [the ETL README](../src/scripts/etl/README.md). H1 currently reads the local EDA
+  hold-time artifact (artifact-join interim) until the hold-time feature is
+  promoted into `wallet_features`.
 
 ## Parameters:
 - Scores ($s_0 - s_6$) calculated from each rule

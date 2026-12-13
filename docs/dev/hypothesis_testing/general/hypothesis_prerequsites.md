@@ -1,14 +1,14 @@
-# Prerequisites for H2, H4, H6
+# Prerequisites for H1, H2, H4, H6
 
-**Purpose.** This file fixes the vocabulary and design objects needed before writing `H0`/`Ha` and choosing a test. It is not the final test plan and it does not add hypotheses after seeing results. `H2`, `H4`, `H6` are **research questions**; `H0`/`Ha` are the **statistical hypotheses**. Canonical terms: `docs/context/glossary.md`.
+**Purpose.** This file fixes the vocabulary and design objects needed before writing `H0`/`Ha` and choosing a test. It is not the final test plan and it does not add hypotheses after seeing results. `H1`, `H2`, `H4`, `H6` are **research questions**; `H0`/`Ha` are the **statistical hypotheses**. Canonical terms: `docs/context/glossary.md`.
 
-**Scope.** Phase-1 active questions: **H2, H4, H6**. `H1`, `H3`, `H5` are deferred (`AGENTS.md:55`). The current third level is `unlabeled`; `licit` is the target frame after cleaning (`AGENTS.md:8,22`).
+**Scope.** Phase-1 active questions: **H1, H2, H4, H6**. `H3`, `H5` are deferred (`AGENTS.md`). **H1 runs on the local EDA hold-time artifact** (artifact-join interim) until the hold-time feature is promoted into `wallet_features`; H2/H4/H6 read the frozen snapshot directly. The current third level is `unlabeled`; `licit` is the target frame after cleaning (`AGENTS.md:8,22`).
 
 **Snapshot warning.** Cohort counts (`illicit` 15,165–15,185; `suspicious` 3,598,120; `licit` 6,614,681 raw) are the **online 2026-11-20** profile. Response support and pass rates (6,324; 4,938; 5,709; medians) are the **local mirror 2026-11-19** profile. They are different snapshots; do not add or divide across them. Freeze one extract before executing any H0.
 
 **Frame rule.** Where a null below names `licit`, it is the target `H0_L`. Until licit is cleaned, run the same null with `unlabeled` and report it as `H0_U` (`docs/context/test_plan.md:7-8`).
 
-**How to read this.** Each section defines a term, gives a TRON example, states why the distinction matters, and then applies it to H2/H4/H6. Final H0 wording belongs in Step 2.
+**How to read this.** Each section defines a term, gives a TRON example, states why the distinction matters, and then applies it to H1/H2/H4/H6. Final H0 wording belongs in Step 2.
 
 ---
 
@@ -135,10 +135,11 @@
 
 **Scenario.** Two wallets are reached from the same blacklisted seed. They are not independent observations even if they have different addresses. The seed is the cluster; the wallet is the unit. If hop level is treated as a second crossed factor, the design has empty cells.
 
-### 2.2 Applied to H2, H4, H6
+### 2.2 Applied to H1, H2, H4, H6
 
 | Hypothesis | Factor | Levels | Random / nested | Reason |
 | --- | --- | --- | --- | --- |
+| H1 | `wallet_class` | illicit, licit; suspicious nested; unlabeled separate | `seed_address` random; hop nested in suspicious | Average holding time is a wallet-level response; class is the only factor of interest |
 | H2 | `wallet_class` | illicit, suspicious, unlabeled (licit target) | `seed_address` random; hop nested in suspicious | Lifetime and burst are wallet-level responses; class is the only factor of interest |
 | H4 | `wallet_class` | same | same | Jaccard is a wallet-level set overlap; no second factor is needed |
 | H6 | `wallet_class` | same | same | CV is wallet-level; event count is eligibility, not a factor |
@@ -164,13 +165,16 @@
 
 **Scenario.** A wallet with 1 transaction has no lifetime and no CV. A wallet with 10 transactions has both. Comparing them without an eligibility rule mixes different populations.
 
-### 3.2 Applied to H2, H4, H6
+### 3.2 Applied to H1, H2, H4, H6
 
 | Hypothesis | Primary response | Type / scale | Secondary / descriptive | Eligibility | Transform | Reason |
 | --- | --- | --- | --- | --- | --- | --- |
+| H1 | `avg_hold_time_prop` (artifact) | Continuous, ratio, seconds/days | `s1_pass_avg`; `s1_pass_min`; `in_out_vol_ratio` | Both USDT directions > 0; matched frame for `after_resampling` | `log1p` | Average proportional holding time is equity-weighted; the shipped MIN proxy (`min_hold_time_prop`) is a sensitivity, not the primary |
 | H2 | `tx_lifetime_days` | Continuous, ratio, days | `burst_ratio`; `h2_pass` | ≥2 events for lifetime; ≥5 USDT events for burst/floor | `log1p` | Lifetime is the broad-coverage precursor; burst is descriptive because of token scope and mass at 1 |
 | H4 | none | — | `jaccard_index`; `h4_pass` | Both TRX-funder and USDT-recipient sets non-empty | None / logit if modelled | Zero-inflated and rare; pass rate is the estimand |
 | H6 | `cv_delta_t` | Continuous, ratio | `event_count`; `h6_pass` | ≥5 events and mean gap >0 | `log1p` | CV is the secondary response; the rule adds the N ≥ 5 conjunction |
+
+**H1 artifact-join interim.** `avg_hold_time_prop` is not yet a `wallet_features` column; `h1/` joins the local EDA hold-time artifact (`outputs/eda/additional/full/*_s1_hold_time_wallet.parquet`, snapshot-id guarded) onto the frozen snapshot. The ETL L3 promotion + re-export is the follow-up so H1 reproduces from `wallet_features` alone. The faithful average and the shipped MIN proxy are different estimands: report `avg_hold_time_prop` as primary and keep `min_hold_time_prop` as a sensitivity.
 
 ---
 
@@ -189,7 +193,7 @@
 
 **Scenario.** A wallet is blacklisted and also appears at hop 3. Priority makes it illicit. A wallet is in the licit database and also in the suspicious set; suspicious wins, and only the leftover is licit. The current licit database has 2,977 blacklisted accounts and 49.7% of a 5,000 suspicious sample in licit, so it is not a clean control (`docs/context/cohort_contract.md:14`).
 
-### 4.2 Applied to H2, H4, H6
+### 4.2 Applied to H1, H2, H4, H6
 
 | Group | Operational rule | Current status | Role | Reason |
 | --- | --- | --- | --- | --- |
@@ -198,23 +202,23 @@
 | `unlabeled` | Universe minus illicit and suspicious | Not computed | Provisional baseline | Unknown, not negative; never call it licit |
 | `licit` | External DB minus illicit and suspicious | 6,614,681 raw; contaminated | Target comparison arm after cleaning | Clean overlap before pooling; check sampling frame (`AGENTS.md:32`) |
 
-**Applied to all three hypotheses.** The factor is the same three-level `wallet_class`; the primary clean contrast after cleaning is **illicit vs licit**. `suspicious` is nested/descriptive because it is constructed from the illicit seeds. Use seed-cluster bootstrap or a mixed model; do not use i.i.d. F-tests or i.i.d. Kruskal–Wallis on the full suspicious set (`docs/context/test_plan.md:12`).
+**Applied to all four hypotheses.** The factor is the same three-level `wallet_class`; the primary clean contrast after cleaning is **illicit vs licit**. `suspicious` is nested/descriptive because it is constructed from the illicit seeds. Use seed-cluster bootstrap or a mixed model; do not use i.i.d. F-tests or i.i.d. Kruskal–Wallis on the full suspicious set (`docs/context/test_plan.md:12`).
 
 ---
 
 ## 5. Summary: prerequisites for H0 and test choice
 
-| Item | H2 | H4 | H6 |
-| --- | --- | --- | --- |
-| Research question | Are illicit wallets short-lived and bursty? | Do illicit wallets reuse the same TRX funders and USDT recipients? | Are illicit wallets’ inter-arrival times regular? |
-| Rule | lifetime ≤ 7d AND burst ≥ 0.75 | Jaccard ≥ 0.50 | N ≥ 5 AND CV < 0.15 |
-| Factor | `wallet_class` | `wallet_class` | `wallet_class` |
-| Primary response | `log1p(tx_lifetime_days)` | none (Jaccard descriptive) | `log1p(cv_delta_t)` |
-| Rule verdict | `h2_pass` (joint) | `h4_pass` | `h6_pass` (joint) |
-| Groups | illicit / suspicious / unlabeled; licit target | same | same |
-| Null ingredient | Mean log lifetime equal; pass rate equal | Pass rate equal | Mean log CV equal; pass rate equal |
-| Test family | Welch + Games–Howell; KW/Dunn sensitivity; cluster bootstrap; pass rate/ROC | Proportion/Fisher; cluster bootstrap; no ANOVA | Welch + Games–Howell; KW/Dunn sensitivity; cluster bootstrap; pass rate |
-| Main reason | Conjunction; burst descriptive; floor reverses | Zero-inflated; 13/4,938 | Direction missing; premise opposite; 0/5,709 |
+| Item | H1 | H2 | H4 | H6 |
+| --- | --- | --- | --- | --- |
+| Research question | Are illicit wallets faster at passing funds through? | Are illicit wallets short-lived and bursty? | Do illicit wallets reuse the same TRX funders and USDT recipients? | Are illicit wallets’ inter-arrival times regular? |
+| Rule | avg hold ≤ 15m AND out/in ≥ 0.95 | lifetime ≤ 7d AND burst ≥ 0.75 | Jaccard ≥ 0.50 | N ≥ 5 AND CV < 0.15 |
+| Factor | `wallet_class` | `wallet_class` | `wallet_class` | `wallet_class` |
+| Primary response | `log1p(avg_hold_time_prop)` (artifact) | `log1p(tx_lifetime_days)` | none (Jaccard descriptive) | `log1p(cv_delta_t)` |
+| Rule verdict | `s1_pass_avg` (`s1_pass_min` sensitivity) | `h2_pass` (joint) | `h4_pass` | `h6_pass` (joint) |
+| Groups | illicit / licit; suspicious nested; unlabeled separate | illicit / suspicious / unlabeled; licit target | same | same |
+| Null ingredient | Mean log hold equal; pass rate equal | Mean log lifetime equal; pass rate equal | Pass rate equal | Mean log CV equal; pass rate equal |
+| Test family | Welch + Games–Howell; KW/Dunn sensitivity; cluster bootstrap; pass rate | Welch + Games–Howell; KW/Dunn sensitivity; cluster bootstrap; pass rate/ROC | Proportion/Fisher; cluster bootstrap; no ANOVA | Welch + Games–Howell; KW/Dunn sensitivity; cluster bootstrap; pass rate |
+| Main reason | Avg vs MIN estimand differ; licit faster in faithful average | Conjunction; burst descriptive; floor reverses | Zero-inflated; 13/4,938 | Direction missing; premise opposite; 0/5,709 |
 
 ---
 
