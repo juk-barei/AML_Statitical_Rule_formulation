@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-04 | Edit count: 2 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-13 | Edit count: 3 -->
 
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
@@ -94,18 +94,48 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
     elig_h6_out                  BOOLEAN,
 
     -- Draft rule flags & scores (score at API runtime from rule_config.json / ml_model.json, or pre-populate)
-    s1_pass                    BOOLEAN,                -- h1_pass_15m = 1 AND in_out_vol_ratio_usdt >= 0.95
+    s1_pass                    BOOLEAN,                -- DEPRECATED draft: MIN proxy; use hong_h1_long_hold_pass
     s2_pass                    BOOLEAN,                -- h2_pass_ge5 = 1
-    s3_pass                    BOOLEAN,                -- NULL until 1.5h window S3 batch runs
+    s3_pass                    BOOLEAN,                -- RESERVED: NULL until 1.5h window S3 batch runs; never fill with the lifetime proxy
     s4_pass                    BOOLEAN,                -- h4_pass = 1
-    s5_score                   DOUBLE PRECISION,       -- 10 * 2^(1-min_hop_level) for 1..4, 0 else (10 if illicit)
+    s5_score                   DOUBLE PRECISION,       -- DEPRECATED draft: 10*2^(1-d), d<=4 is non-specific; use h5_proximity_le2
     s6_pass                    BOOLEAN,                -- h6_pass_all = 1
-    risk_score                 DOUBLE PRECISION,       -- Optional precomputed probability/score; NULL if scored at API runtime
+    risk_score                 DOUBLE PRECISION,       -- Must be explicitly defined: Hong only, H2/H4/H6 model, or a documented combination
+
+    -- Hong H1/H3/H5 score (provisional; separate arm; H2/H4/H6 untouched)
+    hong_score                 DOUBLE PRECISION,       -- calibrated probability from hong_score_config.json
+    hong_tier                  VARCHAR(8),             -- low | medium | high
+    hong_h1_long_hold_pass     BOOLEAN,                -- learned long-hold indicator (not S1's <=15m MIN proxy)
+    hong_h3_lifetime_proxy     BOOLEAN,                -- band-conditioned lifetime topology proxy (not S3)
+    h5_proximity_le2           BOOLEAN,                -- separate graph rule d <= 2
 
     snapshot_id                VARCHAR(80)  NOT NULL,
     updated_at                 TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 ```
+
+### Hong H1/H3/H5 score (provisional)
+
+The Hong arm is a **separate score**; it does not modify the H2/H4/H6
+`rule_config.json`/`ml_model.json` exports. Decision, artifact schema, and
+caveats: [`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../statistical_learning/hong-score-h1-h3-h5.md).
+
+- Artifact: `outputs/statistical_learning/hong/{capped,full}/<ts>_<user>_hong_score_config.json`
+  plus `h5_proximity_rule.json`.
+- Score: `R = β0 + w1·S_h1 + Σ_b w3,b·S_h3,b`; `p = Platt(R)`;
+  `hong_tier` from cross-fitted low/medium/high operating points.
+- **H1** (`hong_h1_long_hold_pass`): learned **long-hold** indicator. The matched
+  evidence is the opposite of S1's `≤15m`; `s1_pass` (MIN proxy) is deprecated.
+- **H3** (`hong_h3_lifetime_proxy`): band-conditioned lifetime `in_degree_usdt`
+  (optionally `out_degree_usdt`/`amount_cv_usdt`) — a **proxy, not S3**.
+  `s3_pass` stays NULL until the 1.5 h window batch exists.
+- **H5** (`h5_proximity_le2`): separate `d ≤ 2` rule. The draft
+  `s5_score = 10·2^(1−d)`, `d ≤ 4` is non-specific (licit ≈99.5% reachable at
+  4 hops) and must not be presented as validated.
+- Missingness: `NULL`/ineligible means **cannot pass** (indicator 0), never
+  "safe"; display `"N/A (insufficient transactions)"`.
+- Batch/runtime: precompute H1 average hold and H5 graph distance; H3 lifetime
+  columns already exist. Do not run window scans at API runtime.
 
 ### Column Rules the UI Must Respect
 

@@ -1,6 +1,6 @@
 # `statistical_learning`
 
-Two-track modeling and rule-formulation pipeline downstream of `after_resampling` hypothesis testing (`outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/`).
+Two-track modeling and rule-formulation pipeline downstream of `after_resampling` hypothesis testing (`outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/`). The separate Hong H1/H3/H5 arm is documented in [`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../../docs/dev/statistical_learning/hong-score-h1-h3-h5.md).
 
 ## Directory Structure
 
@@ -9,6 +9,7 @@ Two-track modeling and rule-formulation pipeline downstream of `after_resampling
 | `shared/` | Frozen Parquet loader, seed-grouped 2D-stratified CV splitter, train-fold-only `FoldPreprocessor`, calibration & PR/FPR metrics | `shared/` |
 | `rule_based/` | **Phase 1:** Activity-stratified & hurdle rules, train-fold-calibrated weighted score $R(w) = \sum w_i S_i$ for O(1) SQL/backend triage | `rule_based/{capped,full}/` |
 | `ml/` | **Phase 2:** Tier-1 Linear+Interaction GLM (`WeightedLogisticRegression`) and Tier-2 non-linear benchmark (GBDT) | `ml/{capped,full}/` |
+| `hong/` | **Separate Hong H1/H3/H5 arm (provisional):** learned long-hold H1, banded lifetime H3 proxy, separate H5 `d ≤ 2`; does not modify the H2/H4/H6 track | `hong/{capped,full}/` |
 
 ## Rules
 

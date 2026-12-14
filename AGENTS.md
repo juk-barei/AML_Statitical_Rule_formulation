@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-13 | Edit count: 14 -->
+<!-- Last updated: 2026-12-13 | Edit count: 15 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -73,7 +73,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
   - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes stage-scoped outputs to `outputs/etl/transform/profile/{raw,transformed}/` (`raw` baseline vs. post-transform); handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
   - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h1,h2,h3,h4,h5,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h1`/`h2`/`h3`/`h4`/`h6`; `h1` uses the artifact-join path and `h3` the transaction-window path. `h5` writes `before_resampling/h5/` (proximity score + gradient).
-  - Statistical learning: `outputs/statistical_learning/`.
+  - Statistical learning: `outputs/statistical_learning/` (`rule_based/`, `ml/`, and the separate provisional `hong/` H1/H3/H5 arm).
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
 - **User-scoped output naming & DB-ready metadata (Hybrid rule):**
@@ -157,7 +157,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 - `tasks/` is the live tracker for the 8-step workflow; start at `tasks/hypothesis_testing/README.md`.
 - Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md` (`H1`, `H3`, and `H5` have no tracker yet; their status lives in `docs/dev/hypothesis_testing/{h1,h3,h5}/`).
-- Phase-1 active **hypothesis-testing** scope is **H1–H6**; ETL `transform/` prepares all features prior to export. **H1** uses the artifact-join interim (local EDA hold-time artifact; ETL L3 promotion pending). **H3** computes same-window fan-out/fan-in degree + amount CV from `clean_transactions` for sampled wallets. **H5** builds the normalized proximity score and a within-`suspicious` gradient; the transaction-graph specificity/holdout audit is in progress.
+- Phase-1 active **hypothesis-testing** scope is **H1–H6**; ETL `transform/` prepares all features prior to export. **H1** uses the artifact-join interim (local EDA hold-time artifact; ETL L3 promotion pending). **H3** computes same-window fan-out/fan-in degree + amount CV from `clean_transactions` for sampled wallets. **H5** builds the normalized proximity score, a within-`suspicious` gradient, and the transaction-graph specificity/holdout audit (1–2 hop separation; 4-hop saturation).
 - Do not create per-step `H1/H2/H3/H4/H5/H6` folders; update the hypothesis tracker instead.
 - Every other `.md` file at the step root is one shared subtask or helper task.
 - After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`; `H1`/`H3`/`H5` update `docs/dev/hypothesis_testing/{h1,h3,h5}/`), and task files: status, blocked by, blocks, output, updated.
@@ -174,7 +174,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`.
+- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/statistical_learning/hong-score-h1-h3-h5.md`.
 - Web-app handoff only (outside analytical Parquet scope): `load/main.py` exports `--format parquet|csv`; `wallet_serving` PostgreSQL loading remains owned by the WA/DEP handoff (`docs/dev/etl/load/handoff-webapp-team.md`).
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in `src/scripts/` and `outputs/`. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
