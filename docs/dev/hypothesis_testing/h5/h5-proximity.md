@@ -1,6 +1,6 @@
 # H5 — seed proximity (score + graph audit)
 
-<!-- Created: 2026-12-13 | Edit count: 1 -->
+<!-- Created: 2026-12-13 | Edit count: 2 -->
 
 **Scope.** How `src/scripts/hypothesis_testing/h5/` treats `S5`. The rule assigns
 a decaying score from graph distance `d` to a known illicit seed:
@@ -47,20 +47,27 @@ distance (ρ ≈ −0.22, −0.21). Closer wallets are more active and hold long
 gradient does **not** show "closer = S1/S2/S3 riskier". Status is `descriptive`;
 S1/S2/S3 are not validated risk labels, so this is ordering coherence only.
 
-## Phase B — graph audit (next)
+## Phase B — graph audit (done)
 
-`graph.py` builds distinct undirected valid edges from `clean_transactions` and
-runs an iterative BFS (depth ≤4) from a seed table:
+`graph.py` builds 19,313,582 distinct undirected valid edges from
+`clean_transactions` and runs an iterative first-reach BFS (depth ≤4) that keeps
+the nearest seed as `root`. Seed split A=8,654 / B=8,392; holdout proximity uses
+**A only**, so B is not used to build the score.
 
-1. **Specificity:** BFS from all illicit seeds; label a 100k licit sample and
-   report `P(distance≤k)` for k=1..4.
-2. **Seed-holdout:** deterministic 50/50 illicit split into A/B; BFS from **A
-   only**; test `P(d≤4 | B)` vs `P(d≤4 | licit 100k)` (Fisher, Wilson RD/OR,
-   nearest-A-seed cluster bootstrap). B is never used to build proximity, so the
-   test is not circular for B.
+Result:
 
-Fallback: if 4-hop expansion exceeds the budget, report k≤2 and mark 3–4 not
-evaluated explicitly.
+| k | licit (all seeds) | suspicious (all seeds) | held-out B (A only) | B − licit RD |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.154% | 22.766% | 36.535% | +36.45pp |
+| 2 | 21.829% | 68.837% | 94.685% | +81.17pp |
+| 3 | 92.164% | 99.071% | 95.257% | +9.65pp |
+| 4 | 99.535% | 99.120% | 95.531% | −3.92pp |
+
+The graph is **small-world**: by 4 hops almost every wallet is reachable, so the
+rule's `d ≤ 4` cutoff is non-specific. Proximity is sharply discriminative at
+**1–2 hops**, where held-out illicit are 36–81 pp more reachable than licit. This
+argues for an S5 cutoff at `d ≤ 2`, not `d ≤ 4`. k=4 has bootstrap RD ≈ 0
+(p ≈ 0.19). No-dust edge sensitivity is available via `--no-dust`.
 
 ## Limits
 

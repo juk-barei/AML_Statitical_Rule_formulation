@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-13_16-25-21",
+  "username": "kimhong",
+  "hypothesis": "h5",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "generated_at_utc": "2026-12-13T09:25:21Z",
+  "artifacts": [
+    {
+      "file": "kimhong_graph_specificity.csv",
+      "step": 5
+    },
+    {
+      "file": "kimhong_holdout_proximity.csv",
+      "step": 5
+    },
+    {
+      "file": "2026-12-13_16-25-21_kimhong_graph_verdict.md",
+      "step": 8
+    }
+  ],
+  "audit": "graph",
+  "no_dust": false,
+  "max_depth": 4,
+  "seed": 42,
+  "n_edges": 19313582
+}

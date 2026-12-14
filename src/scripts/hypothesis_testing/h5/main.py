@@ -245,6 +245,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--n-boot", type=int, default=500, help="Seed-cluster bootstrap resamples for the gradient.")
     parser.add_argument("--gradient-per-hop", type=int, default=H5_GRADIENT_SAMPLE_PER_HOP, help="Suspicious wallets sampled per hop level.")
     parser.add_argument("--h3-per-hop", type=int, default=H5_H3_SAMPLE_PER_HOP, help="H3 windowed-response candidates sampled per hop level.")
+    parser.add_argument("--graph", action="store_true", help="Also run the transaction-graph specificity + seed-holdout audit (Phase B).")
+    parser.add_argument("--licit-sample", type=int, default=100_000, help="Licit wallets sampled for the graph audit.")
+    parser.add_argument("--max-depth", type=int, default=4, help="BFS depth cap for the graph audit.")
+    parser.add_argument("--no-dust", action="store_true", help="Exclude 1-SUN dust/4444 edges from the graph audit.")
     parser.add_argument("--overwrite", action="store_true", help="Mark prior output rows/artifacts overwritten instead of appending duplicates.")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output.")
     return parser.parse_args(argv)
@@ -270,6 +274,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         h3_per_hop=args.h3_per_hop,
         verbose=not args.quiet,
     )
+    if args.graph:
+        from src.scripts.hypothesis_testing.h5.graph import run_h5_graph_pipeline
+
+        run_h5_graph_pipeline(
+            snapshot=snapshot,
+            out_dir=args.output_dir,
+            licit_sample=args.licit_sample,
+            max_depth=args.max_depth,
+            seed=args.seed,
+            n_boot=args.n_boot,
+            no_dust=args.no_dust,
+            verbose=not args.quiet,
+        )
     return 0
 
 

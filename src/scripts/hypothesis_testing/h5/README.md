@@ -1,6 +1,6 @@
 # `hypothesis_testing/h5` — Seed Proximity (S5)
 
-<!-- Created: 2026-12-13 | Edit count: 1 -->
+<!-- Created: 2026-12-13 | Edit count: 2 -->
 
 Tests `H5` (`S5`): risk decays with graph distance `d` to a known illicit seed.
 The rule is `10·2^(1−d)` for `0 < d ≤ 4`, and `0` for `d > 4`. It is normalized
@@ -39,6 +39,9 @@ licit contrast is the transaction-graph audit in `graph.py` (Phase B).
 # score + gradient (Phase A)
 python -m src.scripts.hypothesis_testing.h5.main
 
+# Phase A + transaction-graph audit (Phase B)
+python -m src.scripts.hypothesis_testing.h5.main --graph
+
 # reruns
 python -m src.scripts.hypothesis_testing.h5.main --overwrite
 ```
@@ -71,8 +74,25 @@ Outputs: `outputs/hypothesis_testing/before_resampling/h5/`
 python -m unittest src.scripts.hypothesis_testing.h5.tests.test_h5
 ```
 
-## Phase B (next)
+## Phase B — transaction-graph audit
 
-`graph.py`: BFS over `clean_transactions` (depth ≤4) for (a) a licit specificity
-audit and (b) a seed-holdout proximity test (A seeds build distance; held-out B
-vs licit 100k).
+`graph.py` builds distinct undirected valid edges from `clean_transactions` and
+runs an iterative first-reach BFS (depth ≤4, keeping the nearest seed as `root`).
+Illicit seeds are split deterministically into A/B; the holdout test uses **A
+only** to build proximity.
+
+Result (snapshot 20261127; 19,313,582 edges; A=8,654 / B=8,392 seeds):
+
+| k | licit specificity | suspicious specificity | held-out B | B vs licit RD (Newcombe) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.154% | 22.766% | 36.535% | **+36.447pp** [35.423, 37.483] |
+| 2 | 21.829% | 68.837% | 94.685% | **+81.173pp** [80.629, 81.679] |
+| 3 | 92.164% | 99.071% | 95.257% | +9.648pp [9.126, 10.135] |
+| 4 | 99.535% | 99.120% | 95.531% | **−3.917pp** [−4.382, −3.492] |
+
+**Reading:** proximity is highly specific at **1–2 hops** (held-out illicit 94.7%
+vs licit 13.5% at k=2), but the graph **saturates by 4 hops** (licit 99.5%), so
+the rule's `d ≤ 4` cap is **non-specific**; `d ≤ 2` is the usable band. The k=4
+bootstrap RD is ~0 (p ≈ 0.19). This is a graph audit of proximity, not a licit
+score validation (licit remains unscored).
+

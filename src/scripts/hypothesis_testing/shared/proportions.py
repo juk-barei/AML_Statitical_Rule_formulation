@@ -145,8 +145,9 @@ def write_ht_manifest(
     snapshot_id: str,
     artifacts: Sequence[Mapping[str, Any]],
     extra: Mapping[str, Any] | None = None,
+    name: str = "manifest",
 ) -> Path:
-    """Write standardized ``manifest.json`` for a hypothesis testing run."""
+    """Write standardized ``<name>.json`` (default ``manifest.json``) for a run."""
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
     payload: dict[str, Any] = with_user_metadata(
@@ -159,6 +160,6 @@ def write_ht_manifest(
     )
     if extra:
         payload.update(dict(extra))
-    path = get_artifact_output_path(target, "manifest", "json")
+    path = get_artifact_output_path(target, name, "json")
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return path
