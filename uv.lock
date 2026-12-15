@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -1685,7 +1685,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "ptyprocess" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -2412,14 +2412,14 @@ wheels = [
 
 [[package]]
 name = "varname"
-version = "1.0.0"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "executing" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/7e/9aa4b8f1aacf5580d21994ae5d3e12ac299fed01edea9163bbb0b89f7443/varname-1.0.0.tar.gz", hash = "sha256:7156d6a3447b4232e2d804e9df6a4201587e769fa05eee2c465f76e9fbb4ec57", size = 176122, upload-time = "2026-04-16T20:38:16.257Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/03/b0/a235a1e56e6a3f78075728dc230bb3cfab94d483227cf8be070f6b381672/varname-1.1.0.tar.gz", hash = "sha256:bc535d70183b04780cbf2855d645bffaa06333e14f9efc2995427302d1a17808", size = 179165, upload-time = "2026-12-01T20:22:30.424Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/39/3a0ae5b0edb66e61bb0e8bc53a503495cba5892297ae21faf6ba0525e681/varname-1.0.0-py3-none-any.whl", hash = "sha256:1125bfe981c3bbbe56988f5cb85fdcd7cad923b153283c2d464aea8b4c833d51", size = 25756, upload-time = "2026-04-16T20:38:15.303Z" },
+    { url = "https://files.pythonhosted.org/packages/36/c8/623c936bd49e5aebec20e5ccac0c848ab523cd46d51ccec33291eec32442/varname-1.1.0-py3-none-any.whl", hash = "sha256:db2b9cee174899d9f1dc91ba6d993f91ad45dbe905056b4485393218d6623078", size = 26855, upload-time = "2026-12-01T20:22:29.443Z" },
 ]
 
 [[package]]
