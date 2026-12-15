@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-13 | Edit count: 3 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-14 | Edit count: 8 -->
 
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
@@ -117,11 +117,22 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
 ### Hong H1/H3/H5 score (provisional)
 
 The Hong arm is a **separate score**; it does not modify the H2/H4/H6
-`rule_config.json`/`ml_model.json` exports. Decision, artifact schema, and
-caveats: [`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../statistical_learning/hong-score-h1-h3-h5.md).
+`rule_config.json`/`ml_model.json` exports. Decision, artifact schema, and caveats:
+[`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../statistical_learning/hong-score-h1-h3-h5.md).
+Full narrative: `/home/KIMHONG/Documents/Socket/Y3T1/Capstone/Lab/STL/H1_H3_H5_End_to_End_Interpretation.md`.
 
 - Artifact: `outputs/statistical_learning/hong/{capped,full}/<ts>_<user>_hong_score_config.json`
-  plus `h5_proximity_rule.json`.
+  plus `h5_proximity_rule.json`. Latest snapshot artifacts:
+  `outputs/statistical_learning/hong/capped/2026-12-14_23-22-58_kimhong_hong_score_config.json`
+  and `outputs/statistical_learning/hong/full/2026-12-14_23-26-53_kimhong_hong_score_config.json`.
+  Always read thresholds/weights from the artifact; do not hardcode this example.
+- Current learned values (snapshot 20261127): H1 `avg_hold >= 9059.9s` capped /
+  `>= 8513.4s` full (≈2.4–2.5 h), opposite S1; H3 lifetime `in_degree_usdt`
+  cutoffs `tx_0_1 >=1` (pooled), `tx_2_4 >=1`, `tx_5_19 >=2`, `tx_20_plus >=3`
+  (weight concentrated in `tx_20_plus`); operating tiers capped
+  `0.5393 / 0.5393 / 0.0520` (high/medium/low; high=medium) and full
+  `0.5542 / 0.5542 / 0.0537`. H1+H3 OOF PR-AUC 0.4167 capped / 0.4378 full vs
+  activity-only 0.1927 / 0.1918. H3 adds ranking lift but not Recall@1%FPR.
 - Score: `R = β0 + w1·S_h1 + Σ_b w3,b·S_h3,b`; `p = Platt(R)`;
   `hong_tier` from cross-fitted low/medium/high operating points.
 - **H1** (`hong_h1_long_hold_pass`): learned **long-hold** indicator. The matched
@@ -280,6 +291,69 @@ p_gbdt = predict_wallet_from_ml_model(wallet_row, ml_cfg, tier="gbdt")      # Ti
 ```
 
 `predict_wallet_from_rule_config` and `predict_wallet_from_ml_model` derive `activity_band` automatically from `total_tx_count` when omitted and handle `NULL`/`NaN` metrics without mutating raw feature columns.
+
+### 6.2 Scoring a Wallet Row from `hong_score_config.json`
+
+Mirror §6.1, but use the separate Hong artifact. It does not modify or replace the
+H2/H4/H6 `rule_config.json`/`ml_model.json`.
+
+```python
+import json
+from pathlib import Path
+from src.scripts.statistical_learning.hong.main import predict_hong_score, predict_hong_tier
+
+hong_cfg = json.loads(Path(
+    "outputs/statistical_learning/hong/full/<ts>_<user>_hong_score_config.json"
+).read_text())
+
+p_hong = predict_hong_score(wallet_row, hong_cfg)   # calibrated probability
+tier   = predict_hong_tier(p_hong, hong_cfg)        # high | medium | low | none
+h5_le2 = (wallet_row["graph_distance_hops"] <= 2) if wallet_row.get("graph_distance_hops") is not None else None
+```
+
+**Required per-wallet inputs**
+
+| Input | Source | Notes |
+| --- | --- | --- |
+| `total_tx_count` | `wallet_serving` | derives STL band (`tx_0_1`, `tx_2_4`, `tx_5_19`, `tx_20_plus`) |
+| `avg_hold_time_prop` | H1 artifact batch join (`outputs/eda/additional/full/*_s1_hold_time_wallet.parquet`) | seconds; missing -> H1 indicator 0 (score is incomplete without it) |
+| `in_degree_usdt` | `wallet_serving` | lifetime proxy; no window scan |
+| `graph_distance_hops` | H5 BFS batch (`src/scripts/hypothesis_testing/h5/graph.py`) | only for the separate `d <= 2` rule |
+
+**Batch build (recommended)** — before the `wallet_serving` swap:
+
+1. Join the H1 artifact on `wallet_address` to get `avg_hold_time_prop`.
+2. Keep `in_degree_usdt`, `total_tx_count` from `wallet_features`.
+3. Attach `graph_distance_hops` from the H5 BFS batch (or leave NULL).
+4. For each row, compute `hong_h1_long_hold_pass`, `hong_h3_lifetime_proxy`,
+   `hong_score`, `hong_tier`, `h5_proximity_le2` using the JSON config.
+5. Store the fields in `wallet_serving`; the API can then return them directly.
+   Runtime arithmetic from the row + JSON is also valid; do not run H1/H5 batch
+   jobs or window scans per request.
+
+**Fields to return**
+
+- `hong_score`, `hong_tier`
+- `hong_h1_long_hold_pass`
+- `hong_h3_lifetime_proxy` (label it “lifetime topology proxy”, **not S3**)
+- `h5_proximity_le2` (separate; `NULL` if no graph distance)
+
+**Do not**
+
+- fill `s3_pass` with the lifetime proxy — `s3_pass` stays NULL until a 1.5 h
+  window batch exists;
+- present `s1_pass` (MIN proxy) as the Hong H1 signal;
+- present `s5_score = 10·2^(1−d)`, `d ≤ 4` as validated — use `h5_proximity_le2`.
+
+**Validation**
+
+- Read the latest
+  `outputs/statistical_learning/hong/full/<ts>_<user>_hong_score_config.json`;
+  assert `snapshot_id` matches `wallet_serving.snapshot_id`.
+- Recompute the documented test vector
+  (`total_tx_count=150`, `avg_hold_time_prop=10000`, `in_degree_usdt=3` ->
+  `p≈0.556`, `tier=high`) with `predict_hong_score`; tolerance `1e-12`.
+- Rebuild the fields whenever the Hong artifact or snapshot changes.
 
 ---
 

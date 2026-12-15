@@ -1,5 +1,5 @@
 # Statistical Learning — Two-Track Architecture (Phase 1 Rule-Based & Phase 2 ML) and Math Audit
-<!-- Created: 2026-12-02 | Last updated: 2026-12-13 | Edit count: 6 -->
+<!-- Created: 2026-12-02 | Last updated: 2026-12-14 | Edit count: 7 -->
 
 - **Scope:** Two-track statistical learning design (`src/scripts/statistical_learning/`) organized into `shared/` (common splitting, train-fold-only preprocessing, and evaluation), `rule_based/` (**Phase 1:** interpretable, activity-stratified rule formulation & weighted score $R(w)$ for backend/SQL deployment), and `ml/` (**Phase 2:** Tier-1 linear+interaction GLM & Tier-2 GBDT). Grounded in `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and *Elliptic2* (Bellei et al., 2024).
 - **Primary references:**
@@ -12,8 +12,8 @@
 > **Hong H1/H3/H5 arm (2026-12-13, provisional):** H1/H3/H5 are a **separate,
 > standalone arm**, not part of this H2/H4/H6 two-track score. H3 is a
 > banded **lifetime topology proxy**, not the 1.5 h S3 rule; H5 is a separate
-> `d ≤ 2` graph rule, never a model feature. The decision, artifact schema, and
-> serving contract are in
+> `d ≤ 2` graph rule, never a model feature. The decision, artifact schema,
+> serving contract, and web-app recipe (§6.1) are in
 > [`hong-score-h1-h3-h5.md`](hong-score-h1-h3-h5.md). H2/H4/H6 artifacts and
 > behavior remain unchanged.
 
