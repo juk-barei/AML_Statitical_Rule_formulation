@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-03 | Edit count: 11 -->
+<!-- Last updated: 2026-12-15 | Edit count: 12 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -19,7 +19,7 @@ Branch, label, and scope rules are in `docs/dev/github_convention.md`; this sect
 Tell the user, in this order:
 
 1. **Alert:** the uncommitted change or cross-scope request, and why `github_convention.md` blocks starting now.
-2. **Recommendation:** branch `author/<area>-<subcategory>` and commit `[LABEL-subcategory]: <short imperative description>`. Use `[DOC-...]` only when the change is documentation-only; otherwise `[FEAT-...]` / `[BUG-...]` even if docs are included.
+2. **Recommendation:** branch `author/<stage>` (per `docs/dev/github_convention.md`: `author/{etl,eda,hp_test,stl,benchmark,general}`) and commit `[LABEL-subcategory]: <short imperative description>`. Use `[DOC-...]` only when the change is documentation-only; otherwise `[FEAT-...]` / `[BUG-...]` even if docs are included.
 3. **Plan to completion:** every phase needed to finish the request, each with its location (project paths), scope, and verification. Each phase must fit one branch/commit scope.
 4. **Approval question:** ask the user to approve the phase plan before adding it to the task list. Do not execute any phase in the same turn as the stall.
 
@@ -38,7 +38,7 @@ The user commits, creates the branch, or approves the plan first.
 Every stall and phase report names the location (directories/files), scope (area / subcategory / label), and the exact next action for the user.
 
 ## Data authority
-- Terminology is canonical in `docs/context/glossary.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
+- Terminology is canonical in `docs/context/GLOSSARY.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
 - **PostgreSQL mirror** is the analysis dataset. `src/scripts/etl/extract/main.py` is the only writer of the local mirror; `src/scripts/etl/load/main.py` is the designated writer for shared exports.
 - `datasets/*.csv` is a **stale, partial export**. Never mix CSV and mirror counts in one table or conclusion.
 - State the snapshot and row counts beside any quantitative claim.
@@ -62,7 +62,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Repository layout
 
-- Code areas are `src/scripts/{etl,eda,hypothesis_testing,statistical_learning}`.
+- Code areas are `src/scripts/{etl,eda,hypothesis_testing,statistical_learning,benchmark,viz}`.
 - **ETL has exactly three stages**, matching its name: `src/scripts/etl/{extract,transform,load}`. `profile/` is not a stage; it is a read-only first step inside `transform/`.
 - **Transform sections (`L1`–`L3` + profiling):** `src/scripts/etl/transform/{profile,clean,cohort,features}` — `profile/` (read-only schema, quality, anomaly, overlap, and stage comparison), `clean/` (L1 cross-schema union, dedupe, and non-destructive row flags), `cohort/` (L2 wallet-grain priority table), and `features/` (L3 wallet-grain aggregates, eligibility, and stateless `log1p`). Stateful ML scaling (standardization, normalization, Winsorization) stays out of ETL and belongs in `src/scripts/statistical_learning/` fit on train folds only.
 - **Transform hypothesis scope:** `etl/transform/` builds cleaned tables, cohort membership, and wallet-level features for **all hypotheses (`H1`–`H6`)** before export. Narrowing scope to `H2` / `H4` / `H6` applies only **after** the transformed database is exported to teammates (for `H1` / `H3` / `H5` and the web application).
@@ -74,6 +74,8 @@ Details and code patterns: `src/scripts/etl/README.md`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
   - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h2`/`h4`/`h6`.
   - Statistical learning: `outputs/statistical_learning/`.
+  - Benchmark: `outputs/benchmark/`.
+  - Visualization: `outputs/viz/{audit,publication}/` (dual-mode figures built from verified EDA/HT CSVs).
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
 - **User-scoped output naming & DB-ready metadata (Hybrid rule):**
@@ -132,7 +134,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 `docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is not an API reference, a usage guide, or a copy of the code.
 
-- **Area mirrors production.** The top level mirrors the `src/scripts/` areas: `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`.
+- **Area mirrors production.** The top level mirrors the `src/scripts/` areas: `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `viz/`.
 - **Unit names the owner.** The next level is the script or module that owns the mechanism (`etl/extract/`, `etl/load/`, `etl/transform/profile/`, `hypothesis_testing/shared/`). When no script owns it, use the analysis or output stage (`eda/univariate/`, `etl/transform/`). When both exist, the script wins: export notes live in `etl/load/`, not `etl/export/`. Do not create one directory per source file.
 - **File names the concept.** Name the file for the mechanism, not for the folder: `etl/load/duckdb-and-reproducible-exports.md`, not `etl/load/load.md`.
 - **Two deliberate exceptions.** `software_concepts/` is the only pre-implementation space; it holds user-approved design blueprints. `hypothesis_testing/general/` holds concepts shared across H2/H4/H6; per-hypothesis notes go in `h2/`, `h4/`, `h6/`.

@@ -1,8 +1,8 @@
-"""Unified pipeline orchestrator for TRON AML analysis (EDA -> HT -> Statistical Learning).
+"""Unified pipeline orchestrator for TRON AML analysis (EDA -> HT -> Statistical Learning -> Viz).
 
 Default run executes EDA, Hypothesis Testing (before_resampling in capped/full mode +
-after_resampling 2D CEM), and Statistical Learning. Pass ``--include-etl`` to run
-ETL extract -> transform -> load first for fresh environments.
+after_resampling 2D CEM), Statistical Learning, and Visualization. Pass ``--include-etl``
+to run ETL extract -> transform -> load first for fresh environments.
 """
 from __future__ import annotations
 
@@ -30,8 +30,9 @@ from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sa
 from src.scripts.hypothesis_testing.resampling.main import run_resampling_pipeline
 from src.scripts.hypothesis_testing.shared.sampling import capped_sampler, full_sampler
 from src.scripts.statistical_learning.main import run_statistical_learning
+from src.scripts.viz.main import run_viz
 
-VALID_STAGES: tuple[str, ...] = ("etl", "eda", "ht", "stl")
+VALID_STAGES: tuple[str, ...] = ("etl", "eda", "ht", "stl", "viz")
 
 
 def run_etl_pipeline(*, verbose: bool = True, resume: bool = True) -> None:
@@ -120,8 +121,9 @@ def run_pipeline(
     *,
     mode: str = "capped",
     include_etl: bool = False,
-    stages: Sequence[str] = ("eda", "ht", "stl"),
+    stages: Sequence[str] = ("eda", "ht", "stl", "viz"),
     stl_mode: str = "both",
+    viz_mode: str = "all",
     n_jobs: str | int = 1,
     no_cpu_margin: bool = False,
     include_after_resampling: bool = True,
@@ -152,6 +154,7 @@ def run_pipeline(
     eda_out = output_dir / "eda" if output_dir is not None else None
     ht_out = output_dir / "hypothesis_testing" if output_dir is not None else None
     stl_out = output_dir / "statistical_learning" if output_dir is not None else None
+    viz_out = output_dir / "viz" if output_dir is not None else None
 
     bench_stages = tuple(s for s in selected if s in ("eda", "ht", "stl"))
     if benchmark_report and bench_stages:
@@ -178,6 +181,13 @@ def run_pipeline(
                     verbose=verbose,
                 )
             }
+        if "viz" in selected:
+            results["stages"]["viz"] = run_viz(
+                mode=viz_mode,
+                out_dir=viz_out,
+                overwrite=overwrite,
+                verbose=verbose,
+            )
         return results
 
     if "eda" in selected:
@@ -250,6 +260,14 @@ def run_pipeline(
             )
         results["stages"]["stl"] = stl_res
 
+    if "viz" in selected:
+        results["stages"]["viz"] = run_viz(
+            mode=viz_mode,
+            out_dir=viz_out,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
     return results
 
 
@@ -261,10 +279,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--stages",
         nargs="+",
         choices=VALID_STAGES,
-        default=["eda", "ht", "stl"],
-        help="Pipeline stages to run (default: eda ht stl).",
+        default=["eda", "ht", "stl", "viz"],
+        help="Pipeline stages to run (default: eda ht stl viz).",
     )
     parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="both", help="Statistical learning sub-stage (ml, rule_based, or both; default: both).")
+    parser.add_argument(
+        "--viz-mode",
+        choices=["audit", "publication", "all"],
+        default="all",
+        help="Visualization mode when 'viz' stage runs (audit, publication, or all; default: all).",
+    )
     parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
     parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")
     parser.add_argument("--skip-after-resampling", action="store_true", help="Skip 2D-CEM after_resampling HT runs.")
@@ -303,6 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         include_etl=args.include_etl,
         stages=args.stages,
         stl_mode=args.stl_mode,
+        viz_mode=args.viz_mode,
         n_jobs=args.n_jobs,
         no_cpu_margin=args.no_cpu_margin,
         include_after_resampling=not args.skip_after_resampling,
