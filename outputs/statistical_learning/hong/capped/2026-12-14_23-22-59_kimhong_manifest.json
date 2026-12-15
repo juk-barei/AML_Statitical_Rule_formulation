@@ -1,0 +1,107 @@
+{
+  "timestamp": "2026-12-14_23-22-59",
+  "username": "kimhong",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "mode": "capped",
+  "seed": 42,
+  "k_folds": 5,
+  "n_rows": 67046,
+  "n_illicit": 17046,
+  "n_licit": 50000,
+  "artifact_path": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet",
+  "decision": {
+    "h1_kept": true,
+    "h3_kept": true,
+    "chosen_model": "h1_h3"
+  },
+  "metrics": {
+    "pr_auc": 0.41666750575126044,
+    "roc_auc": 0.9593201038361535,
+    "recall_at_1pct_fpr": 0.8112753725214127,
+    "recall_at_5pct_fpr": 0.9388712894520709,
+    "brier": 0.0021633017986483543,
+    "ece": 0.00027783199085724177
+  },
+  "fold_deltas": {
+    "h1_vs_baseline": {
+      "fold_delta_pr_auc_mean": 0.14199778670593513,
+      "fold_delta_pr_auc_sd": 0.013857268773978089,
+      "fold_delta_pr_auc_positive": 5,
+      "fold_delta_recall_mean": 0.03756311037080133,
+      "fold_delta_recall_positive": 4,
+      "n_folds": 5
+    },
+    "h3_vs_h1": {
+      "fold_delta_pr_auc_mean": 0.09499523823866239,
+      "fold_delta_pr_auc_sd": 0.02279583853408216,
+      "fold_delta_pr_auc_positive": 5,
+      "fold_delta_recall_mean": 0.012379562043795622,
+      "fold_delta_recall_positive": 1,
+      "n_folds": 5
+    },
+    "h3_vs_baseline": {
+      "fold_delta_pr_auc_mean": 0.1848087835425149,
+      "fold_delta_pr_auc_sd": 0.03345111065424614,
+      "fold_delta_pr_auc_positive": 5,
+      "fold_delta_recall_mean": 0.04263381413054863,
+      "fold_delta_recall_positive": 3,
+      "n_folds": 5
+    }
+  },
+  "operating_points": {
+    "high": {
+      "beta": 0.5,
+      "threshold": 0.5393383584000938,
+      "fold_thresholds": [
+        0.5393383584000938,
+        0.5393383584000938,
+        0.5429097219164617,
+        0.5393383584000938,
+        0.5393383584000938
+      ],
+      "precision": 0.5644926378001488,
+      "recall": 0.42543705268098087,
+      "fbeta": 0.5298556070115263,
+      "alert_rate": 0.002471733190753089
+    },
+    "medium": {
+      "beta": 1.0,
+      "threshold": 0.5393383584000938,
+      "fold_thresholds": [
+        0.5393383584000938,
+        0.5393383584000938,
+        0.5429097219164617,
+        0.5393383584000938,
+        0.5393383584000938
+      ],
+      "precision": 0.5644926378001488,
+      "recall": 0.42543705268098087,
+      "fbeta": 0.4851982648769452,
+      "alert_rate": 0.002471733190753089
+    },
+    "low": {
+      "beta": 2.0,
+      "threshold": 0.05201800462018709,
+      "fold_thresholds": [
+        0.05258844135349213,
+        0.05201800462018709,
+        0.05201800462018709,
+        0.05201800462018709,
+        0.05201800462018709
+      ],
+      "precision": 0.3988746802475518,
+      "recall": 0.6937111345770268,
+      "fbeta": 0.6043653147736746,
+      "alert_rate": 0.005703832408440837
+    }
+  },
+  "artifacts": [
+    "2026-12-14_23-22-58_kimhong_hong_score_config.json",
+    "2026-12-14_23-22-58_kimhong_h5_proximity_rule.json",
+    "kimhong_cv_metrics.csv",
+    "kimhong_thresholds.csv",
+    "kimhong_hong_rule_weights.csv",
+    "kimhong_operating_points.csv",
+    "2026-12-14_23-22-59_kimhong_pr_and_calibration.png"
+  ]
+}

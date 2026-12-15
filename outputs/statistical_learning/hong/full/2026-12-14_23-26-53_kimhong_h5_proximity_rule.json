@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-14_23-26-53",
+  "username": "kimhong",
+  "schema_version": 1,
+  "rule": "h5_proximity_le2",
+  "variable": "graph_distance_hops",
+  "cutoff_hops": 2,
+  "in_model": false,
+  "status": "provisional",
+  "note": "Use d <= 2; d <= 4 is non-specific (graph saturation). Not a model feature.",
+  "evidence": {
+    "source": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/hypothesis_testing/before_resampling/h5",
+    "available": true,
+    "licit_reachable_le2": 0.21829,
+    "suspicious_reachable_le2": 0.68837,
+    "holdout_rd_le2": 0.8117341468064824
+  }
+}
