@@ -93,4 +93,5 @@ Authoritative reference for keywords, abbreviations, software terms, and mathema
 | **Seed-Cluster Bootstrap** | Cluster-level resampling (`O(n_clusters)` per draw) preserving within-seed dependence. |
 | **Tripartite Matched Cohort** | Matched cohort structure balancing three groups (`illicit`, `suspicious`, `licit`) during resampling. |
 | **Underpowered** | Verdict when sample size or effect size is insufficient to support or contradict `Ha(Hn)` with statistical confidence. |
+| **Activity Bands (5-band vs. 4-band)** | Coarsened `total_tx_count` strata: `resampling/strata.py` uses 5 bands (`tx_0_1`, `tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus`), whereas `statistical_learning/shared/preprocessing.py` collapses the upper two into `tx_20_plus` (4 bands). Each stage derives bands independently from `total_tx_count`. |
 | **Welch ANOVA** | Heteroscedasticity-robust ANOVA for comparing means when group variances are unequal. |
