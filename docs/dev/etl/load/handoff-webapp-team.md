@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-14 | Edit count: 8 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-14 | Edit count: 9 -->
 
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
@@ -354,6 +354,32 @@ h5_le2 = (wallet_row["graph_distance_hops"] <= 2) if wallet_row.get("graph_dista
   (`total_tx_count=150`, `avg_hold_time_prop=10000`, `in_degree_usdt=3` ->
   `p≈0.556`, `tier=high`) with `predict_hong_score`; tolerance `1e-12`.
 - Rebuild the fields whenever the Hong artifact or snapshot changes.
+
+#### Handoff checklist
+
+- **Artifacts**
+  - `hong_score_config.json` (latest `full`; record `snapshot_id`)
+  - `h5_proximity_rule.json` (only if shipping H5)
+- **Inputs**
+  - `in_degree_usdt`, `total_tx_count` — already in `wallet_serving`
+  - `avg_hold_time_prop` — from
+    `outputs/eda/additional/full/*_s1_hold_time_wallet.parquet`; missing ->
+    H1 indicator 0 and the score is incomplete
+  - `graph_distance_hops` — only for H5, from the BFS batch
+- **Schema**
+  - Add `hong_score`, `hong_tier`, `hong_h1_long_hold_pass`,
+    `hong_h3_lifetime_proxy`, `h5_proximity_le2`
+- **Formula**
+  - Port `hong-score-h1-h3-h5.md` §6.1 or call
+    `predict_hong_score` / `predict_hong_tier`
+- **Acceptance checks**
+  - Test vector: `total_tx_count=150`, `avg_hold_time_prop=10000`,
+    `in_degree_usdt=3` -> `p≈0.556`, `tier=high` (tolerance `1e-12`)
+  - `snapshot_id` matches; missing/ineligible -> indicator 0 / `"N/A"`
+  - `s3_pass` stays NULL; `s1_pass` and 4-hop `s5_score` are not used
+- **Open ownership**
+  - Who provides the H1 feature table, who runs the H5 BFS, and whether
+    `risk_score` means Hong-only or a combined score
 
 ---
 
