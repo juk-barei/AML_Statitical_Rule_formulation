@@ -1,0 +1,111 @@
+{
+  "timestamp": "2026-12-16_12-42-15",
+  "username": "kimhong",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "mode": "capped",
+  "seed": 42,
+  "k_folds": 5,
+  "n_rows": 67046,
+  "n_illicit": 17046,
+  "n_licit": 50000,
+  "artifact_path": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet",
+  "hok_rule_config_path": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/statistical_learning/rule_based/capped/2026-12-04_13-09-36_layhok14_rule_config.json",
+  "hok_ml_included": false,
+  "metrics": {
+    "pr_auc": 0.4337876269939043,
+    "roc_auc": 0.9601246644368812,
+    "recall_at_1pct_fpr": 0.8146192655168368,
+    "recall_at_5pct_fpr": 0.9388712894520709,
+    "brier": 0.0021568420939392196,
+    "ece": 0.0003411254816209301
+  },
+  "metrics_by_model": {
+    "baseline": {
+      "pr_auc": 0.19274313296917112,
+      "roc_auc": 0.9555671993424301,
+      "recall_at_1pct_fpr": 0.7416402675114396,
+      "recall_at_5pct_fpr": 0.8927607649888537,
+      "brier": 0.002728018452559388,
+      "ece": 0.0009567007227396681
+    },
+    "hong": {
+      "pr_auc": 0.41666750575126044,
+      "roc_auc": 0.9593201038361535,
+      "recall_at_1pct_fpr": 0.8112753725214127,
+      "recall_at_5pct_fpr": 0.9388712894520709,
+      "brier": 0.0021633017986483548,
+      "ece": 0.00027783199085724297
+    },
+    "hok_rule": {
+      "pr_auc": 0.05823499517054161,
+      "roc_auc": 0.7041543083415742,
+      "recall_at_1pct_fpr": 0.38941687199342956,
+      "recall_at_5pct_fpr": 0.4227384723688842,
+      "brier": 0.0032640115697288507,
+      "ece": 1.1112496874706064e-06
+    },
+    "combined": {
+      "pr_auc": 0.4337876269939043,
+      "roc_auc": 0.9601246644368812,
+      "recall_at_1pct_fpr": 0.8146192655168368,
+      "recall_at_5pct_fpr": 0.9388712894520709,
+      "brier": 0.0021568420939392196,
+      "ece": 0.0003411254816209301
+    }
+  },
+  "operating_points": {
+    "high": {
+      "beta": 0.5,
+      "threshold": 0.30111382015521754,
+      "fold_thresholds": [
+        0.2613872236772911,
+        0.30528915500174697,
+        0.30111382015521754,
+        0.24688029053034094,
+        0.30111382015521754
+      ],
+      "precision": 0.5644617270469066,
+      "recall": 0.5356681919511909,
+      "fbeta": 0.5584580177451256,
+      "alert_rate": 0.003112332004692219
+    },
+    "medium": {
+      "beta": 1.0,
+      "threshold": 0.17318292441088728,
+      "fold_thresholds": [
+        0.17448973822581626,
+        0.17318292441088728,
+        0.17318292441088728,
+        0.1685935468783043,
+        0.17318292441088728
+      ],
+      "precision": 0.5111595146646816,
+      "recall": 0.5974422151824474,
+      "fbeta": 0.5509431647647954,
+      "alert_rate": 0.0038332224026708015
+    },
+    "low": {
+      "beta": 2.0,
+      "threshold": 0.059395706979585454,
+      "fold_thresholds": [
+        0.06025260344369234,
+        0.05948750518180245,
+        0.05676495421054079,
+        0.059395706979585454,
+        0.059395706979585454
+      ],
+      "precision": 0.3969187983077695,
+      "recall": 0.7120732136571629,
+      "fbeta": 0.6144916622735761,
+      "alert_rate": 0.005883659638278947
+    }
+  },
+  "artifacts": [
+    "2026-12-16_12-42-15_kimhong_combined_score_config.json",
+    "kimhong_cv_metrics.csv",
+    "kimhong_thresholds.csv",
+    "kimhong_rule_weights.csv",
+    "kimhong_operating_points.csv",
+    "2026-12-16_12-42-15_kimhong_pr_and_calibration.png"
+  ]
+}

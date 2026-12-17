@@ -1,5 +1,5 @@
 # Statistical Learning — Two-Track Architecture (Phase 1 Rule-Based & Phase 2 ML) and Math Audit
-<!-- Created: 2026-12-02 | Last updated: 2026-12-14 | Edit count: 7 -->
+<!-- Created: 2026-12-02 | Last updated: 2026-12-16 | Edit count: 8 -->
 
 - **Scope:** Two-track statistical learning design (`src/scripts/statistical_learning/`) organized into `shared/` (common splitting, train-fold-only preprocessing, and evaluation), `rule_based/` (**Phase 1:** interpretable, activity-stratified rule formulation & weighted score $R(w)$ for backend/SQL deployment), and `ml/` (**Phase 2:** Tier-1 linear+interaction GLM & Tier-2 GBDT). Grounded in `after_resampling` hypothesis-testing verdicts, *An Introduction to Statistical Learning* (ISLR Ch. 4–8), and *Elliptic2* (Bellei et al., 2024).
 - **Primary references:**
@@ -16,6 +16,13 @@
 > serving contract, and web-app recipe (§6.1) are in
 > [`hong-score-h1-h3-h5.md`](hong-score-h1-h3-h5.md). H2/H4/H6 artifacts and
 > behavior remain unchanged.
+>
+> **Combined Phase-1 all-rule score (2026-12-16, provisional):** the web-app
+> serving score combines H1/H3 (Hong) with the H2/H4/H6 rule indicators
+> (Hok `rule_config.json` thresholds) in one Phase-1 logistic/Platt artifact;
+> H5 remains separate `d ≤ 2`. Hok's Phase-2 ML track is not included. Contract
+> and recipe: [`combined-all-rules-score.md`](combined-all-rules-score.md); output
+> `outputs/statistical_learning/combined/{capped,full}/`.
 
 ---
 

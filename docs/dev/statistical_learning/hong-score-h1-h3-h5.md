@@ -1,8 +1,13 @@
 # Hong H1/H3/H5 score — decision record and serving contract
-<!-- Created: 2026-12-13 | Last updated: 2026-12-14 | Edit count: 6 -->
+<!-- Created: 2026-12-13 | Last updated: 2026-12-16 | Edit count: 7 -->
 
 **Status: provisional decision, implemented and run (2026-12-14).** This is a separate STL arm for
 H1/H3/H5. It does **not** modify the H2/H4/H6 `rule_based/` or `ml/` track.
+
+> **Combined serving note (2026-12-16):** the web app's combined Phase-1
+> `risk_score` now lives in `statistical_learning/combined/`; see
+> [`combined-all-rules-score.md`](combined-all-rules-score.md). The standalone
+> Hong score remains valid for H1/H3/H5 explanation and is not overwritten.
 
 **Decision:** build a **standalone** Hong score that uses
 - a learned **long-hold** indicator for H1 (opposite S1's `≤15 min`),
@@ -321,5 +326,7 @@ weighted logistic, Platt calibrator, CV splitter, and metrics.
 - H1/H3 incremental lift: drop a component when its bootstrap CI includes 0.
 - Upgrade: if a windowed H3 batch is produced and passes the incremental gate,
   replace the lifetime proxy and populate `s3_pass`; do not keep two definitions.
-- If the web app needs one combined score later, concatenate the Hong and
-  H2/H4/H6 component vectors; do not refit or overwrite either artifact.
+- The combined Phase-1 serving score is implemented separately in
+  `statistical_learning/combined/` (H1/H3 + H2/H4/H6 indicators; H5 separate).
+  Existing Hong and H2/H4/H6 artifacts remain unchanged; see
+  [`combined-all-rules-score.md`](combined-all-rules-score.md).
