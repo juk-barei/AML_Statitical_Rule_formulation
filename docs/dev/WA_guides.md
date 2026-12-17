@@ -1,5 +1,5 @@
 # WA Team Guide & Setup (`wallet_serving`)
-<!-- Last updated: 2026-12-17 | Edit count: 4 -->
+<!-- Last updated: 2026-12-17 | Edit count: 5 -->
 Use this guide if you are on the Web Application (WA) team integrating the `wallet_serving` table and the combined Phase-1 risk score into PostgreSQL and your API.
 
 > **You do NOT need to run the ETL pipeline, filter Parquet files, join tables, or run statistical-learning scripts.** Everything is pre-filtered, joined, and pre-scored for you in the exported serving bundle.
@@ -42,6 +42,11 @@ risk_tier  = low | medium | high | none   (from cross-fitted operating threshold
 - `s_{i,j}(w) ∈ {0, 1}` are the rule indicators, including H4 as the `J(w) > 0` hurdle and H3 as the labelled lifetime topology proxy (not S3).
 - H5 is separate: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing graph distance is unknown/NULL, never `0`.
 - Do not use the deprecated draft `s1_pass`, `s3_pass`, or `s5_score` as the combined risk score.
+
+### H3 and H5 in this bundle
+
+- **H3:** use `hong_h3_lifetime_proxy`; it is a **lifetime topology proxy, not S3**. `s3_pass` is `NULL`/reserved; do not use it.
+- **H5:** separate `h5_proximity_le2` flag, never part of `risk_score`. In the current bundle, no H5 distance file was supplied, so both `graph_distance_hops` and `h5_proximity_le2` are `NULL`. Display **"H5 unavailable"**, never `FALSE` or `0`. Do not use `s5_score`.
 
 ## Quick Load into PostgreSQL
 
