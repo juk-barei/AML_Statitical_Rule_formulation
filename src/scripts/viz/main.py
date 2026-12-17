@@ -79,10 +79,8 @@ def plot_eda_skew_and_zero(mode: VisualMode, out_dir: Path) -> list[Path]:
         ax1.grid(axis="y")
         ax1.legend(frameon=False, loc="upper left")
         for idx, (vi, vl) in enumerate(zip(z_ill, z_lic)):
-            if vi > 1:
-                ax1.text(idx - w / 2, vi + 2, f"{vi:.1f}%", ha="center", va="bottom", fontsize=8)
-            if vl > 1:
-                ax1.text(idx + w / 2, vl + 2, f"{vl:.1f}%", ha="center", va="bottom", fontsize=8)
+            ax1.text(idx - w / 2, vi + 2, f"{vi:.1f}%", ha="center", va="bottom", fontsize=8)
+            ax1.text(idx + w / 2, vl + 2, f"{vl:.1f}%", ha="center", va="bottom", fontsize=8)
 
         ax2.bar(x - w / 2, s_ill, width=w, color=PALETTE["illicit"], label="Illicit")
         ax2.bar(x + w / 2, s_lic, width=w, color=PALETTE["licit"], label="Licit")

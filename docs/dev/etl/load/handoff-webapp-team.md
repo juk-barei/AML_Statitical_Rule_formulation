@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 13 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 14 -->
 
 - **Primary WA entry point:** [`WA_guides.md`](../../WA_guides.md) — short load-and-use guide.
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and the combined Phase-1 score (`combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps the score/components to UI/API responses.
@@ -173,6 +173,27 @@ Full narrative: `/home/KIMHONG/Documents/Socket/Y3T1/Capstone/Lab/STL/H1_H3_H5_E
 
 ## 4. Indexing Strategy (Managed PostgreSQL)
 
+<<<<<<< HEAD
+- **You do NOT need any Python modules from `data_analysis` for static `wallet_serving` lookups(rule-based):** `risk_score` and `s1_pass`–`s6_pass` are already precomputed in `wallet_serving.csv`.
+- **Do NOT install or copy the full `data_analysis` repo into the web app** (it pulls in ETL, DuckDB, and scientific/plotting dependencies your API does not need).
+- **If you score unseen live wallets or run Phase-2 ML (`glm` / `gbdt`) at API runtime:**
+  - `2026-12-04_12-36-06_layhok14_rule_config.json` and `2026-12-04_12-57-31_layhok14_ml_model.json` are **100% self-contained** (all thresholds, weights, Platt calibration, scaling stats, and GBDT trees are stored in the JSON).
+  - For a separate codebase, either ask the data team to precompute `glm_score` / `gbdt_score` into `wallet_serving.csv` (Phase 2) or extract a single standalone inference file (~100 lines, no `pandas`/`scipy` needed) matching `predict_wallet_from_rule_config` and `predict_wallet_from_ml_model` in `src/scripts/statistical_learning/`.
+
+---
+
+## 5. H1 Average Holding Time Sidecar (`transformed_avg_holding_time/`)
+
+`wallet_features.parquet` (and the `2026-12-05` `wallet_serving` bundle) only ships `min_passthrough_sec_usdt` (the MIN proxy), not proportional average holding time (`avg_hold_time_prop`). To support Hong's redesigned H1 rule (`S_h1(w) = 1[avg_hold_time_prop(w) >= tau_h1]`) without rerunning PostgreSQL ETL, a standalone sidecar Parquet is exported from the same frozen snapshot (`phase1_transformed_transform_20261127T224625Z`):
+
+- **Folder:** `outputs/etl/load/transformed_avg_holding_time/`
+  - `s1_hold_time_wallet.parquet` — one row per eligible wallet (`usdt_in_volume > 0 AND usdt_out_volume > 0`), keyed by `wallet_address`
+  - `manifest.json` — `snapshot_id` (`phase1_transformed_transform_20261127T224625Z`), `row_count`, `columns`, and `sha256`
+- **Key columns:** `wallet_address`, `wallet_class`, `avg_hold_time_prop` (primary H1 metric, seconds), `median_hold_time_prop`, `min_hold_time_prop`, `avg_hold_time_fifo`, `median_hold_time_fifo`, `min_hold_time_fifo`, `matched_vol`, `excess_out_vol`.
+- **Joining & NULL semantics:**
+  - `LEFT JOIN` onto `wallet_features.parquet` / `wallet_serving` on `wallet_address` (same `snapshot_id`, no ETL rerun needed).
+  - Wallets absent from `s1_hold_time_wallet.parquet` (or with `NULL` `avg_hold_time_prop`) are **ineligible** for H1 (`S_h1 = 0` in scoring; render `"N/A (insufficient transactions)"` in UI, never `0.0` seconds).
+=======
 Follow the project indexing policy (`AGENTS.md` — Indexing by consumer role): **bulk load first, build indexes after.** Maintaining a B-tree during a 9.88M-row load causes heavy WAL amplification and random page splits; creating it afterward runs a single sequential sort.
 
 ```sql
@@ -481,3 +502,15 @@ Do not return only a bare `risk_score` or `wallet_class`. Deliver structured exp
 3. **Edge-Case Messaging (Unknown / Low-Activity Wallets):**
    - **Wallet not in `wallet_serving` (with live tx history):** Clearly state that graph/hop history is unavailable (`s5_score = 0` / no hop match) and that the score is based on behavioral features only.
    - **Wallet not found / `0–1` tx dust:** Do **not** fill missing features with `0` to compute a score; return `"Insufficient data / Ineligible (0–1 tx)"` or `"Wallet not found"`.
+
+---
+
+## 8. H1 Average Holding Time Sidecar (`transformed_avg_holding_time/`)
+
+For the existing frozen snapshot (`phase1_transformed_transform_20261127T224625Z`), `wallet_features.parquet` only ships `min_passthrough_sec_usdt` (the MIN proxy), not `avg_hold_time_prop`. To support `--h1-hold-time` in `export_webapp.py` (or direct `LEFT JOIN` on `wallet_address`) without rerunning PostgreSQL ETL, a standalone sidecar Parquet is exported from that exact snapshot:
+
+- **Folder:** `outputs/etl/load/transformed_avg_holding_time/`
+  - `s1_hold_time_wallet.parquet` — `300,671` eligible rows (`usdt_in_volume > 0 AND usdt_out_volume > 0`), keyed by `wallet_address`
+  - `manifest.json` — `snapshot_id` (`phase1_transformed_transform_20261127T224625Z`), `row_count`, `columns`, and `sha256`
+- **Key columns:** `wallet_address`, `wallet_class`, `avg_hold_time_prop` (primary H1 metric, seconds), `median_hold_time_prop`, `min_hold_time_prop`, `avg_hold_time_fifo`, `median_hold_time_fifo`, `min_hold_time_fifo`, `matched_vol`, `excess_out_vol`.
+- **Joining & NULL semantics:** `LEFT JOIN` on `wallet_address` (same `snapshot_id`, no ETL rerun needed). Wallets absent from `s1_hold_time_wallet.parquet` (or with `NULL` `avg_hold_time_prop`) are ineligible for H1 (`S_h1 = 0` in scoring; render `"N/A (insufficient transactions)"` in UI, never `0.0` seconds).
