@@ -71,6 +71,29 @@ SELECT
         ELSE NULL
     END AS h1_pass_15m,
 
+    -- H1 holding-time (streamed Python staging step 06) and joint S1 gates
+    ht.avg_hold_time_prop,
+    ht.median_hold_time_prop,
+    ht.min_hold_time_prop,
+    ht.avg_hold_time_fifo,
+    ht.median_hold_time_fifo,
+    ht.min_hold_time_fifo,
+    CASE
+        WHEN ht.avg_hold_time_prop IS NOT NULL
+         AND s.usdt_in_volume > 0 AND s.usdt_out_volume > 0
+         AND ht.avg_hold_time_prop <= 900.0
+         AND (s.usdt_out_volume / NULLIF(s.usdt_in_volume, 0.0)) >= 0.95
+        THEN 1.0 ELSE 0.0
+    END AS s1_pass_avg,
+    CASE
+        WHEN u.min_passthrough_sec_usdt IS NOT NULL
+         AND s.usdt_in_volume > 0 AND s.usdt_out_volume > 0
+         AND u.min_passthrough_sec_usdt <= 900.0
+         AND (s.usdt_out_volume / NULLIF(s.usdt_in_volume, 0.0)) >= 0.95
+        THEN 1.0 ELSE 0.0
+    END AS s1_pass_min,
+    (ht.avg_hold_time_prop IS NOT NULL) AS elig_h1_hold,
+
     -- H2 lifetime, first valid tx epoch, & USDT burst ratio (both >=5 gate and >=1 sensitivity)
     s.first_tx_ts,
     s.tx_lifetime_days,
@@ -137,6 +160,8 @@ LEFT JOIN transform._stg_feat_usdt_temporal u
     ON u.wallet_address = c.wallet_address
 LEFT JOIN transform._stg_feat_h6_cv h6
     ON h6.wallet_address = c.wallet_address
+LEFT JOIN transform._stg_feat_hold_time ht
+    ON ht.wallet_address = c.wallet_address
 ORDER BY c.wallet_class, c.wallet_address;
 
 -- Post-materialization PK + cleanup of intermediate staging tables
@@ -148,3 +173,4 @@ DROP TABLE IF EXISTS transform._stg_feat_degrees;
 DROP TABLE IF EXISTS transform._stg_feat_h4;
 DROP TABLE IF EXISTS transform._stg_feat_usdt_temporal;
 DROP TABLE IF EXISTS transform._stg_feat_h6_cv;
+DROP TABLE IF EXISTS transform._stg_feat_hold_time;

@@ -1,0 +1,5 @@
+timestamp,username,wallet_class,n_candidate,n_lifetime_out_smurf,n_lifetime_in_smurf,overwritten
+2026-12-13_15-16-44,kimhong,suspicious,66491,23,39,False
+2026-12-13_15-16-44,kimhong,illicit,9497,1,4,False
+2026-12-13_15-16-44,kimhong,unlabeled,82,0,0,False
+2026-12-13_15-16-44,kimhong,licit,7803,7,17,False

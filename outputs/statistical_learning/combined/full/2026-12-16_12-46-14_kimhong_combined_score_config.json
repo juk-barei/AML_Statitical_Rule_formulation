@@ -1,0 +1,282 @@
+{
+  "timestamp": "2026-12-16_12-46-14",
+  "username": "kimhong",
+  "schema_version": 1,
+  "model_type": "combined_phase1_rule_score",
+  "status": "provisional",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "mode": "full",
+  "seed": 42,
+  "activity_bands": [
+    "tx_0_1",
+    "tx_2_4",
+    "tx_5_19",
+    "tx_20_plus"
+  ],
+  "activity_weights": {
+    "tx_0_1": -1.241025471169158,
+    "tx_2_4": -0.42346874897024356,
+    "tx_5_19": 0.29288612816231424,
+    "tx_20_plus": 1.371764808992873
+  },
+  "components": {
+    "h1": {
+      "enabled": true,
+      "kind": "learned_signed_indicator",
+      "variable": "avg_hold_time_prop",
+      "unit": "seconds",
+      "sign": ">=",
+      "cutoff": 8513.361726760864,
+      "fbeta": 0.449210557556092,
+      "precision": 0.30971543939104573,
+      "recall": 0.8173374613003096,
+      "auc": 0.6334008269013108,
+      "n_positives": 13889,
+      "n_total": 61088,
+      "weight": 1.2584782121067495,
+      "note": "Long-hold redesign, not S1; h1_pass_15m MIN proxy is not used."
+    },
+    "h3": {
+      "enabled": true,
+      "kind": "lifetime_topology_proxy",
+      "not_s3": true,
+      "variable": "in_degree_usdt",
+      "bands": {
+        "tx_0_1": {
+          "variable": "in_degree_usdt",
+          "sign": ">=",
+          "cutoff": 1.0,
+          "fbeta": 0.08020924149956409,
+          "precision": 0.0419663452242517,
+          "recall": 0.9040244045523876,
+          "auc": 0.9415350467679374,
+          "n_positives": 17046,
+          "n_total": 5197541,
+          "source": "pooled",
+          "weight": -0.0038795727282639894
+        },
+        "tx_2_4": {
+          "variable": "in_degree_usdt",
+          "sign": ">=",
+          "cutoff": 1.0,
+          "fbeta": 0.015624999999999998,
+          "precision": 0.007876935411133937,
+          "recall": 0.9550425273390036,
+          "auc": 0.9149604538833912,
+          "n_positives": 823,
+          "n_total": 747799,
+          "source": "band",
+          "weight": 0.06011693127065079
+        },
+        "tx_5_19": {
+          "variable": "in_degree_usdt",
+          "sign": ">=",
+          "cutoff": 2.0,
+          "fbeta": 0.2096469954190245,
+          "precision": 0.13637957228000466,
+          "recall": 0.453027950310559,
+          "auc": 0.824648550990892,
+          "n_positives": 2576,
+          "n_total": 84224,
+          "source": "band",
+          "weight": 0.18558628710060818
+        },
+        "tx_20_plus": {
+          "variable": "in_degree_usdt",
+          "sign": ">=",
+          "cutoff": 3.0,
+          "fbeta": 0.6498134846009186,
+          "precision": 0.5324071735286688,
+          "recall": 0.8336497389653535,
+          "auc": 0.8455663659885112,
+          "n_positives": 12642,
+          "n_total": 55259,
+          "source": "band",
+          "weight": 1.2243245601469392
+        }
+      },
+      "weight_note": "Per-band weights are stored inside each band entry.",
+      "caveat": "Lifetime activity-confounded topology, band-conditioned; NOT the 1.5 h S3 rule."
+    },
+    "h2_burst": {
+      "enabled": true,
+      "kind": "rule_indicator",
+      "variable": "burst_ratio_usdt",
+      "sign": ">=",
+      "cutoff": 0.5,
+      "weight": 0.23897521495780413,
+      "note": "H2 burst indicator; fixed threshold from Hok rule config."
+    },
+    "h2_short_lifetime": {
+      "enabled": true,
+      "kind": "rule_indicator",
+      "variable": "log1p_tx_lifetime_days",
+      "bands": [
+        "tx_5_19",
+        "tx_20_plus"
+      ],
+      "sign": "<=",
+      "cutoff": 1.5,
+      "weight": 0.17381053441247504,
+      "note": "H2 short lifetime only in high-activity bands; missing/NULL never passes."
+    },
+    "h4_gas_overlap": {
+      "enabled": true,
+      "kind": "rule_indicator",
+      "variable": "jaccard_index",
+      "sign": ">",
+      "cutoff": 0.0,
+      "weight": 0.35438140541542484,
+      "note": "H4 gas-overlap hurdle; J=0 never triggers."
+    },
+    "h6_band_cv": {
+      "enabled": true,
+      "kind": "rule_indicator",
+      "variable": "log1p_cv_delta_t_all",
+      "low_bands": [
+        "tx_2_4",
+        "tx_5_19"
+      ],
+      "high_band": "tx_20_plus",
+      "low_sign": ">=",
+      "low_cutoff": 1.0,
+      "high_sign": "<=",
+      "high_cutoff": 0.8,
+      "weight": 0.3046116548672072,
+      "note": "H6 band-conditioned CV; missing/NULL never triggers."
+    },
+    "h5": {
+      "in_model": false,
+      "rule": "h5_proximity_le2",
+      "variable": "graph_distance_hops",
+      "cutoff_hops": 2,
+      "note": "Separate d <= 2 graph rule; never a model feature."
+    }
+  },
+  "intercept": -5.1161743674919835,
+  "platt_calibration": {
+    "slope": 1.4583881273421098,
+    "intercept": 1.8969043694449936
+  },
+  "operating_points": {
+    "high": {
+      "beta": 0.5,
+      "threshold": 0.3227337971905819,
+      "fold_thresholds": [
+        0.3227337971905819,
+        0.3227337971905819,
+        0.3416359943585602,
+        0.3227337971905819,
+        0.3227337971905819
+      ],
+      "precision": 0.5843293492695883,
+      "recall": 0.5420626539950721,
+      "fbeta": 0.5753567959351416,
+      "alert_rate": 0.003042400242730168
+    },
+    "medium": {
+      "beta": 1.0,
+      "threshold": 0.21962740287715476,
+      "fold_thresholds": [
+        0.21962740287715476,
+        0.21962740287715476,
+        0.21989788410055247,
+        0.21962740287715476,
+        0.21962740287715476
+      ],
+      "precision": 0.5634624358376108,
+      "recall": 0.5667018655403027,
+      "fbeta": 0.5650775080432875,
+      "alert_rate": 0.003298482878730538
+    },
+    "low": {
+      "beta": 2.0,
+      "threshold": 0.05886084158240705,
+      "fold_thresholds": [
+        0.058572928522757084,
+        0.05889166061439601,
+        0.05886084158240705,
+        0.05886084158240705,
+        0.05886084158240705
+      ],
+      "precision": 0.4070360129260086,
+      "recall": 0.7167663968086354,
+      "fbeta": 0.6220914247309091,
+      "alert_rate": 0.005775231017898656
+    }
+  },
+  "metrics": {
+    "pr_auc": 0.4574162589738062,
+    "roc_auc": 0.956846365172066,
+    "recall_at_1pct_fpr": 0.8155579021471313,
+    "recall_at_5pct_fpr": 0.9388712894520709,
+    "brier": 0.002119799013149038,
+    "ece": 0.0003374143008543044
+  },
+  "metrics_by_model": {
+    "baseline": {
+      "pr_auc": 0.19184074851536428,
+      "roc_auc": 0.9554214864518795,
+      "recall_at_1pct_fpr": 0.7416402675114396,
+      "recall_at_5pct_fpr": 0.8927607649888537,
+      "brier": 0.0027337093848960126,
+      "ece": 0.0009494921074697255
+    },
+    "hong": {
+      "pr_auc": 0.4385193283881629,
+      "roc_auc": 0.9565556417237452,
+      "recall_at_1pct_fpr": 0.810454065469905,
+      "recall_at_5pct_fpr": 0.9388712894520709,
+      "brier": 0.002134459526725349,
+      "ece": 0.0002916270691865341
+    },
+    "hok_rule": {
+      "pr_auc": 0.0593353390151037,
+      "roc_auc": 0.7038414546658108,
+      "recall_at_1pct_fpr": 0.4017364777660448,
+      "recall_at_5pct_fpr": 0.4227384723688842,
+      "brier": 0.003263987368437527,
+      "ece": 7.607738286381435e-07
+    },
+    "combined": {
+      "pr_auc": 0.4574162589738062,
+      "roc_auc": 0.956846365172066,
+      "recall_at_1pct_fpr": 0.8155579021471313,
+      "recall_at_5pct_fpr": 0.9388712894520709,
+      "brier": 0.002119799013149038,
+      "ece": 0.0003374143008543044
+    }
+  },
+  "fold_deltas": {
+    "combined_vs_hong": {
+      "fold_delta_pr_auc_mean": 0.02358658315263249,
+      "fold_delta_pr_auc_sd": 0.0025063950554843127,
+      "fold_delta_pr_auc_positive": 5,
+      "fold_delta_recall_mean": 0.006705367414316976,
+      "fold_delta_recall_positive": 5,
+      "n_folds": 5
+    },
+    "combined_vs_hok_rule": {
+      "fold_delta_pr_auc_mean": 0.3925580697181208,
+      "fold_delta_pr_auc_sd": 0.005153084443877259,
+      "fold_delta_pr_auc_positive": 5,
+      "fold_delta_recall_mean": 0.4264813811064876,
+      "fold_delta_recall_positive": 5,
+      "n_folds": 5
+    }
+  },
+  "provenance": {
+    "h1_artifact": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet",
+    "hok_rule_config": {
+      "source": "/home/KIMHONG/AML_Statitical_Rule_formulation/outputs/statistical_learning/rule_based/full/2026-12-04_12-36-06_layhok14_rule_config.json",
+      "thresholds": {
+        "burst_threshold": 0.5,
+        "lifetime_threshold_ge5": 1.5,
+        "gas_jaccard_threshold": 0.0,
+        "cv_dt_threshold_low": 1.0,
+        "cv_dt_threshold_high": 0.8
+      }
+    },
+    "hok_ml_included": false
+  }
+}

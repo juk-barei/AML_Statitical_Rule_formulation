@@ -1,9 +1,11 @@
 """Full-frame DuckDB metrics for threshold sweeps, artifact sensitivities, activity stratification, and n-flow."""
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
-from src.scripts.config import COHORT_ORDER
+from src.scripts.config import COHORT_ORDER, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     open_snapshot_duckdb,
@@ -640,3 +642,361 @@ def compute_h3_rolling_window_metrics(
     """
     timeline_df = query_full_frame(snapshot, timeline_sql)
     return deg_df, motif_df, timeline_df
+
+
+S1_VOLUME_SPECS: tuple[tuple[str, str], ...] = (
+    ("in_vol", "usdt_in_volume"),
+    ("out_vol", "usdt_out_volume"),
+)
+
+
+def compute_s1_volume_diagnostics(snapshot: TransformedSnapshot) -> dict[str, pd.DataFrame]:
+    """Compute full-frame S1 volume composition and positive-value summary per cohort.
+
+    ``wallet_features.usdt_in_volume`` / ``usdt_out_volume`` are NULL when the
+    wallet has no valid USDT flow in that direction. The composition frame keeps
+    that distinction visible via ``n_null`` / ``n_zero`` / ``n_positive``; the
+    positive summary uses only values ``> 0``. The per-wallet volume curve is in
+    :func:`compute_s1_volume_rank_curve`.
+    """
+    snapshot.validate_columns(
+        "wallet_features",
+        ["wallet_class", "usdt_in_volume", "usdt_out_volume"],
+    )
+
+    summary_sql = """
+        SELECT
+            wallet_class,
+            COUNT(*)::BIGINT AS n_wallets,
+            COUNT(*) FILTER (WHERE usdt_in_volume IS NULL)::BIGINT AS in_null,
+            COUNT(*) FILTER (WHERE usdt_in_volume = 0)::BIGINT AS in_zero,
+            COUNT(*) FILTER (WHERE usdt_in_volume > 0)::BIGINT AS in_positive,
+            MIN(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_min,
+            MAX(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_max,
+            AVG(usdt_in_volume) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_mean,
+            QUANTILE_CONT(usdt_in_volume, 0.25) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p25,
+            QUANTILE_CONT(usdt_in_volume, 0.50) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_median,
+            QUANTILE_CONT(usdt_in_volume, 0.75) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p75,
+            QUANTILE_CONT(usdt_in_volume, 0.90) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p90,
+            QUANTILE_CONT(usdt_in_volume, 0.99) FILTER (WHERE usdt_in_volume > 0)::DOUBLE AS in_p99,
+            COUNT(*) FILTER (WHERE usdt_out_volume IS NULL)::BIGINT AS out_null,
+            COUNT(*) FILTER (WHERE usdt_out_volume = 0)::BIGINT AS out_zero,
+            COUNT(*) FILTER (WHERE usdt_out_volume > 0)::BIGINT AS out_positive,
+            MIN(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_min,
+            MAX(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_max,
+            AVG(usdt_out_volume) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_mean,
+            QUANTILE_CONT(usdt_out_volume, 0.25) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p25,
+            QUANTILE_CONT(usdt_out_volume, 0.50) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_median,
+            QUANTILE_CONT(usdt_out_volume, 0.75) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p75,
+            QUANTILE_CONT(usdt_out_volume, 0.90) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p90,
+            QUANTILE_CONT(usdt_out_volume, 0.99) FILTER (WHERE usdt_out_volume > 0)::DOUBLE AS out_p99
+        FROM wallet_features
+        GROUP BY wallet_class
+    """
+    raw = query_full_frame(snapshot, summary_sql)
+
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    feature_rank = {feature: idx for idx, (feature, _) in enumerate(S1_VOLUME_SPECS)}
+
+    composition_rows: list[dict[str, object]] = []
+    summary_rows: list[dict[str, object]] = []
+    for row in raw.itertuples(index=False):
+        for feature, column in S1_VOLUME_SPECS:
+            prefix = "in" if column == "usdt_in_volume" else "out"
+            n_wallets = int(row.n_wallets)
+            n_null = int(getattr(row, f"{prefix}_null"))
+            n_zero = int(getattr(row, f"{prefix}_zero"))
+            n_positive = int(getattr(row, f"{prefix}_positive"))
+            composition_rows.append(
+                {
+                    "feature": feature,
+                    "wallet_class": str(row.wallet_class),
+                    "n_wallets": n_wallets,
+                    "n_null": n_null,
+                    "n_zero": n_zero,
+                    "n_positive": n_positive,
+                    "zero_share": (n_null + n_zero) / max(n_wallets, 1),
+                    "positive_share": n_positive / max(n_wallets, 1),
+                }
+            )
+            summary_rows.append(
+                {
+                    "feature": feature,
+                    "wallet_class": str(row.wallet_class),
+                    "n_wallets": n_wallets,
+                    "n_null": n_null,
+                    "n_zero": n_zero,
+                    "n_positive": n_positive,
+                    "zero_share": (n_null + n_zero) / max(n_wallets, 1),
+                    "positive_share": n_positive / max(n_wallets, 1),
+                    "positive_min": getattr(row, f"{prefix}_min"),
+                    "positive_max": getattr(row, f"{prefix}_max"),
+                    "positive_mean": getattr(row, f"{prefix}_mean"),
+                    "positive_p25": getattr(row, f"{prefix}_p25"),
+                    "positive_median": getattr(row, f"{prefix}_median"),
+                    "positive_p75": getattr(row, f"{prefix}_p75"),
+                    "positive_p90": getattr(row, f"{prefix}_p90"),
+                    "positive_p99": getattr(row, f"{prefix}_p99"),
+                }
+            )
+
+    composition = pd.DataFrame(composition_rows)
+    summary = pd.DataFrame(summary_rows)
+    composition["_feature_rank"] = composition["feature"].map(feature_rank)
+    composition["_cohort_rank"] = composition["wallet_class"].map(cohort_rank)
+    composition = (
+        composition.sort_values(["_feature_rank", "_cohort_rank"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+    summary["_feature_rank"] = summary["feature"].map(feature_rank)
+    summary["_cohort_rank"] = summary["wallet_class"].map(cohort_rank)
+    summary = (
+        summary.sort_values(["_feature_rank", "_cohort_rank"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+
+    composition["lie_factor_bar"] = 1.0
+    summary["lie_factor_bar"] = 1.0
+
+    return {"composition": composition, "summary": summary}
+
+
+S1_RANK_POINTS: int = 200
+
+
+def compute_s1_volume_rank_curve(
+    snapshot: TransformedSnapshot,
+    *,
+    n_points: int = S1_RANK_POINTS,
+) -> pd.DataFrame:
+    """Return a bounded wallet-percentile -> USDT volume curve per cohort.
+
+    Positive wallets only. Percentile ``0`` is the smallest positive volume and
+    ``100`` is the largest. Values are quantiles of the per-wallet stored volume;
+    the raw USDT volume and its ``log10`` are both returned.
+    """
+    if n_points < 2:
+        raise ValueError("n_points must be >= 2.")
+
+    diagnostics = compute_s1_volume_diagnostics(snapshot)
+    summary = diagnostics["summary"]
+    percentiles = [i / (n_points - 1) for i in range(n_points)]
+    percentile_literals = ", ".join(repr(value) for value in percentiles)
+
+    rows: list[dict[str, object]] = []
+    for feature, column in S1_VOLUME_SPECS:
+        quantile_sql = f"""
+            SELECT
+                wallet_class,
+                quantile_cont({column}, [{percentile_literals}]) AS quantiles
+            FROM wallet_features
+            WHERE {column} > 0
+            GROUP BY wallet_class
+        """
+        quantiles = query_full_frame(snapshot, quantile_sql)
+
+        feature_summary = summary[summary["feature"] == feature].set_index("wallet_class")
+        for cohort in COHORT_ORDER:
+            if cohort not in quantiles["wallet_class"].values:
+                continue
+            values = quantiles.loc[
+                quantiles["wallet_class"] == cohort, "quantiles"
+            ].iloc[0]
+            volumes = [float(value) for value in values]
+            if len(volumes) != len(percentiles):
+                raise ValueError(
+                    f"Expected {len(percentiles)} quantiles for {feature}/{cohort}, "
+                    f"got {len(volumes)}."
+                )
+            stats = feature_summary.loc[cohort]
+            for percentile, volume in zip(percentiles, volumes, strict=True):
+                rows.append(
+                    {
+                        "feature": feature,
+                        "wallet_class": cohort,
+                        "percentile": float(percentile),
+                        "volume": volume,
+                        "log10_volume": math.log10(volume),
+                        "n_positive": int(stats["n_positive"]),
+                        "positive_median": float(stats["positive_median"]),
+                        "positive_p90": float(stats["positive_p90"]),
+                        "positive_max": float(stats["positive_max"]),
+                    }
+                )
+
+    curve = pd.DataFrame(rows)
+    if curve.empty:
+        return curve
+
+    feature_rank = {feature: idx for idx, (feature, _) in enumerate(S1_VOLUME_SPECS)}
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    curve["_feature_rank"] = curve["feature"].map(feature_rank)
+    curve["_cohort_rank"] = curve["wallet_class"].map(cohort_rank)
+    curve = (
+        curve.sort_values(["_feature_rank", "_cohort_rank", "percentile"])
+        .drop(columns=["_feature_rank", "_cohort_rank"])
+        .reset_index(drop=True)
+    )
+    return curve
+
+
+S1_RATIO_COLUMN: str = "in_out_vol_ratio_usdt"
+S1_RATIO_DISPLAY_LO: float = 0.01
+S1_RATIO_DISPLAY_HI: float = 100.0
+S1_RATIO_HIST_BINS: int = 28
+S1_RATIO_ECDF_POINTS: int = 200
+
+
+def compute_s1_ratio_diagnostics(snapshot: TransformedSnapshot) -> dict[str, pd.DataFrame]:
+    """Describe S1's out/in USDT volume ratio per cohort (``out / in``, both > 0).
+
+    Eligibility is ``in_out_vol_ratio_usdt IS NOT NULL AND > 0`` (the ETL guard is
+    "both directions > 0"), so every share/quantile denominator is the eligible
+    count for that cohort -- not the whole cohort (which includes both-directions
+    -positive failures). The ratio has a large point mass at exactly ``1.0`` (wallets
+    that spend what they receive) and a heavy right tail, so the histogram bins and
+    ECDF grid are computed in ``log10`` space over a fixed display window and the
+    out-of-window shares are reported separately.
+
+    Returns ``summary`` (per cohort), ``histogram`` (per cohort x log bin), and
+    ``ecdf`` (per cohort x probability grid).
+    """
+    snapshot.validate_columns("wallet_features", ["wallet_class", S1_RATIO_COLUMN])
+    col = S1_RATIO_COLUMN
+    threshold = float(RULE_THRESHOLDS["h1_min_out_in_ratio"])
+    lo = S1_RATIO_DISPLAY_LO
+    hi = S1_RATIO_DISPLAY_HI
+    lo_log = math.log10(lo)
+    hi_log = math.log10(hi)
+    step = (hi_log - lo_log) / S1_RATIO_HIST_BINS
+
+    summary_sql = f"""
+        WITH eligible AS (
+            SELECT wallet_class, {col} AS r
+            FROM wallet_features
+            WHERE {col} IS NOT NULL AND {col} > 0
+        )
+        SELECT
+            wallet_class,
+            COUNT(*)::BIGINT AS n_eligible,
+            MIN(r)::DOUBLE AS min_val,
+            QUANTILE_CONT(r, 0.05)::DOUBLE AS p05,
+            QUANTILE_CONT(r, 0.25)::DOUBLE AS p25,
+            QUANTILE_CONT(r, 0.50)::DOUBLE AS p50,
+            QUANTILE_CONT(r, 0.75)::DOUBLE AS p75,
+            QUANTILE_CONT(r, 0.95)::DOUBLE AS p95,
+            QUANTILE_CONT(r, 0.99)::DOUBLE AS p99,
+            MAX(r)::DOUBLE AS max_val,
+            AVG(r)::DOUBLE AS mean,
+            AVG(CASE WHEN r >= {threshold} THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_ge_threshold,
+            AVG(CASE WHEN r >= 1.0 THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_ge_1,
+            AVG(CASE WHEN r = 1.0 THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_eq_1,
+            AVG(CASE WHEN r < 0.5 THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_lt_05,
+            AVG(CASE WHEN r > 2.0 THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_gt_2,
+            AVG(CASE WHEN r < {lo} THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_below_window,
+            AVG(CASE WHEN r > {hi} THEN 1.0 ELSE 0.0 END)::DOUBLE AS share_above_window
+        FROM eligible
+        GROUP BY wallet_class
+    """
+    summary = query_full_frame(snapshot, summary_sql)
+
+    cohort_rank = {name: idx for idx, name in enumerate(COHORT_ORDER)}
+    if not summary.empty:
+        summary["_cohort_rank"] = summary["wallet_class"].map(cohort_rank)
+        summary = (
+            summary.sort_values("_cohort_rank")
+            .drop(columns="_cohort_rank")
+            .reset_index(drop=True)
+        )
+
+    histogram_sql = f"""
+        WITH eligible AS (
+            SELECT wallet_class, {col} AS r
+            FROM wallet_features
+            WHERE {col} IS NOT NULL AND {col} > 0
+              AND {col} >= {lo} AND {col} <= {hi}
+        ),
+        binned AS (
+            SELECT
+                wallet_class,
+                LEAST(GREATEST(FLOOR((LOG10(r) - {lo_log}) / {step}), 0), {S1_RATIO_HIST_BINS - 1})::INT AS bin_idx,
+                r
+            FROM eligible
+        )
+        SELECT wallet_class, bin_idx, COUNT(*)::BIGINT AS count
+        FROM binned
+        GROUP BY wallet_class, bin_idx
+        ORDER BY wallet_class, bin_idx
+    """
+    hist_raw = query_full_frame(snapshot, histogram_sql)
+    n_by_cohort = (
+        summary.set_index("wallet_class")["n_eligible"].to_dict() if not summary.empty else {}
+    )
+    count_lookup = {
+        (str(row.wallet_class), int(row.bin_idx)): int(row.count)
+        for row in hist_raw.itertuples(index=False)
+    }
+
+    histogram_rows: list[dict[str, object]] = []
+    for cohort in COHORT_ORDER:
+        n_eligible = int(n_by_cohort.get(cohort, 0))
+        if n_eligible <= 0:
+            continue
+        for bin_idx in range(S1_RATIO_HIST_BINS):
+            left = 10.0 ** (lo_log + bin_idx * step)
+            right = 10.0 ** (lo_log + (bin_idx + 1) * step)
+            count = count_lookup.get((cohort, bin_idx), 0)
+            histogram_rows.append(
+                {
+                    "wallet_class": cohort,
+                    "bin_idx": bin_idx,
+                    "bin_left": left,
+                    "bin_right": right,
+                    "bin_center": math.sqrt(left * right),
+                    "count": count,
+                    "share": count / n_eligible,
+                    "n_eligible": n_eligible,
+                }
+            )
+    histogram = pd.DataFrame(histogram_rows)
+
+    probabilities = [i / S1_RATIO_ECDF_POINTS for i in range(S1_RATIO_ECDF_POINTS + 1)]
+    probability_literals = ", ".join(repr(value) for value in probabilities)
+    ecdf_sql = f"""
+        SELECT
+            wallet_class,
+            quantile_cont({col}, [{probability_literals}]) AS quantiles
+        FROM wallet_features
+        WHERE {col} IS NOT NULL AND {col} > 0
+        GROUP BY wallet_class
+    """
+    ecdf_raw = query_full_frame(snapshot, ecdf_sql)
+    ecdf_rows: list[dict[str, object]] = []
+    for row in ecdf_raw.itertuples(index=False):
+        cohort = str(row.wallet_class)
+        values = [float(value) for value in row.quantiles]
+        if len(values) != len(probabilities):
+            raise ValueError(
+                f"Expected {len(probabilities)} quantiles for {cohort}, got {len(values)}."
+            )
+        for probability, ratio in zip(probabilities, values, strict=True):
+            ecdf_rows.append(
+                {
+                    "wallet_class": cohort,
+                    "probability": probability,
+                    "ratio": ratio,
+                    "log10_ratio": math.log10(ratio),
+                }
+            )
+    ecdf = pd.DataFrame(ecdf_rows)
+    if not ecdf.empty:
+        ecdf["_cohort_rank"] = ecdf["wallet_class"].map(cohort_rank)
+        ecdf = (
+            ecdf.sort_values(["_cohort_rank", "probability"])
+            .drop(columns="_cohort_rank")
+            .reset_index(drop=True)
+        )
+
+    return {"summary": summary, "histogram": histogram, "ecdf": ecdf}

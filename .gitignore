@@ -17,3 +17,5 @@ outputs/**/*.pdf
 **/archive/
 tasks/
 docs/ask_teacher.md
+outputs/eda/additional/full/*_s1_hold_time_wallet.parquet
+outputs/eda/additional/full/*_s1_hold_time_wallet_manifest.json

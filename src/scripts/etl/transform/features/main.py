@@ -8,6 +8,7 @@ Usage (execute step-by-step or end-to-end):
     python -m src.scripts.etl.transform.features.main --step 02_feat_degrees_and_h4
     python -m src.scripts.etl.transform.features.main --step 03_feat_usdt_temporal
     python -m src.scripts.etl.transform.features.main --step 04_feat_h6_cv
+    python -m src.scripts.etl.transform.features.main --step 06_feat_hold_time
     python -m src.scripts.etl.transform.features.main --step 05_wallet_features
     python -m src.scripts.etl.transform.features.main --step nflow
     python -m src.scripts.etl.transform.features.main --step all
@@ -26,6 +27,12 @@ from sqlalchemy.engine import Engine
 
 from src.scripts.config import ETL_OUTPUT_DIR
 from src.scripts.etl.db import get_local_engine, validate_schema_name
+import importlib
+
+_HOLD_STEP = importlib.import_module(
+    "src.scripts.etl.transform.features.06_feat_hold_time"
+)
+run_hold_time_step = _HOLD_STEP.run_hold_time_step
 from src.scripts.etl.transform.features.rules import COHORT_ORDER, FEATURE_NFLOW_SPECS
 
 SQL_DIR = Path(__file__).resolve().parent
@@ -38,7 +45,17 @@ SQL_STEPS: tuple[tuple[str, str], ...] = (
     ("04_feat_h6_cv", "04_feat_h6_cv.sql"),
     ("05_wallet_features", "05_wallet_features.sql"),
 )
-VALID_STEPS: tuple[str, ...] = tuple(name for name, _ in SQL_STEPS) + ("nflow", "all")
+PYTHON_STEP = "06_feat_hold_time"
+ALL_STEP_ORDER: tuple[str, ...] = (
+    "01_feat_scalar",
+    "02_feat_degrees_and_h4",
+    "03_feat_usdt_temporal",
+    "04_feat_h6_cv",
+    PYTHON_STEP,
+    "05_wallet_features",
+    "nflow",
+)
+VALID_STEPS: tuple[str, ...] = tuple(name for name, _ in SQL_STEPS) + (PYTHON_STEP, "nflow", "all")
 
 
 def render_sql(filename: str, *, transform_schema: str) -> str:
@@ -56,7 +73,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--step",
         choices=VALID_STEPS,
         default="all",
-        help="Run one L3 SQL step or all steps in sequence. Default: all.",
+        help="Run one L3 step (SQL or Python hold-time) or all steps in sequence. Default: all.",
     )
     parser.add_argument("--schema", default="transform", help="Derived transform schema name.")
     parser.add_argument("--work-mem", default="128MB", help="Session work_mem for SQL steps.")
@@ -172,11 +189,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.quiet:
         opts = ", ".join(f"{k}={v}" for k, v in vars(args).items())
         print(f"[features] Options: {opts}")
-    steps_to_run = (
-        [name for name, _ in SQL_STEPS] + ["nflow"]
-        if args.step == "all"
-        else [args.step]
-    )
+    steps_to_run = list(ALL_STEP_ORDER) if args.step == "all" else [args.step]
     sql_map = dict(SQL_STEPS)
 
     if args.dry_run:
@@ -186,6 +199,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rendered = render_sql(sql_map[step], transform_schema=args.schema)
                 print(f"\n--- {step} ({sql_map[step]}) ---")
                 print(rendered)
+            elif step == PYTHON_STEP:
+                print(f"\n--- {step} -> streams clean_transactions, writes {args.schema}._stg_feat_hold_time ---")
             else:
                 print(f"\n--- {step} -> writes feature_nflow.csv in {args.output_dir} ---")
         return 0
@@ -202,6 +217,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     work_mem=args.work_mem,
                     maintenance_work_mem=args.maintenance_work_mem,
                 )
+            elif step == PYTHON_STEP:
+                print("[features] running 06_feat_hold_time...", flush=True)
+                run_hold_time_step(engine, schema=args.schema, verbose=not args.quiet)
             elif step == "nflow":
                 print("[features] verifying parity & writing feature_nflow.csv...", flush=True)
                 nflow_path = write_feature_nflow(

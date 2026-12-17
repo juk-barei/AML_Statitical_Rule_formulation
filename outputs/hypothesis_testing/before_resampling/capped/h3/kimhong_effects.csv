@@ -1,0 +1,2 @@
+timestamp,username,contrast,response,cliffs_delta,cliffs_ci_low,cliffs_ci_high,cliffs_magnitude,boot_mean_diff,boot_ci_low,boot_ci_high,boot_p,overwritten
+2026-12-13_15-17-03,kimhong,illicit_vs_licit_out_max_degree,max_window_out_degree,0.2008825007717756,0.1839500645778844,0.21824852188630342,small,-1.4309694113930713,-1.7772976061913004,-1.1561500178725188,0.000999000999000999,False

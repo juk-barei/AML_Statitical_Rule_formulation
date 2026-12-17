@@ -1,0 +1,4 @@
+timestamp,username,wallet_class,n_candidate,n_out_events_gt0,n_in_events_gt0,n_pass_out,n_pass_in,n_pass_any,pass_rate_any,median_out_max_degree,median_in_max_degree,overwritten
+2026-12-13_15-17-24,kimhong,illicit,9497,9378,9483,18,36,54,0.005686006107191745,2.0,3.0,False
+2026-12-13_15-17-24,kimhong,suspicious,1065,1001,1012,7,4,11,0.010328638497652582,2.0,2.0,False
+2026-12-13_15-17-24,kimhong,licit,4261,4226,4222,39,44,81,0.019009622154423846,2.0,2.0,False

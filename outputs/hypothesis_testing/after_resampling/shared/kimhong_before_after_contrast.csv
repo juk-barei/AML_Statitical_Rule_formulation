@@ -1,0 +1,13 @@
+timestamp,username,hypothesis,before_mode,source_file,metric,cliffs_delta_before,cliffs_delta_after,omega2_before,omega2_after,estimand_after,overwritten
+2026-12-13_14-11-28,kimhong,H2,full,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.4614578478522557,-0.2391277244213066,0.0118121680210091,0.0269659977264541,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H2,full,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_tx_lifetime_days),nan,nan,0.074706850349952,0.0271790330959548,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H2,capped,effects.csv,illicit_vs_licit_clean (log1p_tx_lifetime_days),0.4657809862228041,-0.2391277244213066,0.1495364930680095,0.0269659977264541,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H2,capped,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_tx_lifetime_days),nan,nan,0.1205268516337856,0.0271790330959548,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H4,full,effects_conditional_positive.csv,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.185679558273749,nan,nan,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H4,capped,effects_conditional_positive.csv,illicit_vs_licit_conditional_positive_jaccard,-0.8260430335495231,-0.185679558273749,nan,nan,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,full,effects.csv,illicit_vs_licit_all_tx (log1p_cv_delta_t_all),0.5835017867269205,-0.0911385405472449,0.074037334304734,0.0084598607838508,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,full,effects.csv,illicit_vs_licit_out_only (log1p_cv_delta_t_out),0.1726243878358864,-0.2803113415577439,0.0001156060996315,0.1066676088452026,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,full,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_cv_delta_t_all),nan,nan,0.0410412096803557,0.2656818719025156,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,capped,effects.csv,illicit_vs_licit_all_tx (log1p_cv_delta_t_all),0.5854420094624786,-0.0911385405472449,0.1890116703586234,0.0084598607838508,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,capped,effects.csv,illicit_vs_licit_out_only (log1p_cv_delta_t_out),0.1646101274093434,-0.2803113415577439,5.866335233471603e-05,0.1066676088452026,ATT (unweighted matched sample),False
+2026-12-13_14-11-28,kimhong,H6,capped,effects.csv,illicit_vs_suspicious_seed_cluster (log1p_cv_delta_t_all),nan,nan,0.2289776799329549,0.2656818719025156,ATT (unweighted matched sample),False
