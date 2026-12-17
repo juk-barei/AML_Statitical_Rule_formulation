@@ -1,12 +1,13 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-14 | Edit count: 9 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-16 | Edit count: 11 -->
 
-- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
+- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`, `combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
 - **Calibrated model/rule exports (`full` mode):**
   - Rule-based (`4` files): `outputs/statistical_learning/rule_based/full/` (`2026-12-04_12-36-06_layhok14_rule_config.json`, `*_manifest.json`, `layhok14_cv_metrics.csv`, `layhok14_rule_weights.csv`).
   - ML Tier-1 GLM + Tier-2 GBDT (`5` files): `outputs/statistical_learning/ml/full/` (`2026-12-04_12-57-31_layhok14_ml_model.json`, `*_manifest.json`, `layhok14_coefficients.csv`, `layhok14_cv_metrics.csv`, `*_pr_and_calibration.png`).
-  - *(Matching `capped/` exports live under `outputs/statistical_learning/{rule_based,ml}/capped/` for lightweight reference.)*
+  - **Combined Phase-1 all-rule score (`full`):** `outputs/statistical_learning/combined/full/2026-12-16_12-46-14_kimhong_combined_score_config.json` (plus manifest/CV metrics/thresholds/weights/operating points/PR-calibration PNG). Contract: [`combined-all-rules-score.md`](../../statistical_learning/combined-all-rules-score.md).
+  - *(Matching `capped/` exports live under `outputs/statistical_learning/{rule_based,ml,combined,hong}/capped/` for lightweight reference.)*
 - **Related:** [`WA_guides.md`](../../WA_guides.md), [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`handoff-ds-hypothesis-team.md`](handoff-ds-hypothesis-team.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/dev/software_concepts/02-layers-and-boundaries.md`](../../software_concepts/02-layers-and-boundaries.md).
 
 > [!NOTE]
@@ -100,14 +101,21 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
     s4_pass                    BOOLEAN,                -- h4_pass = 1
     s5_score                   DOUBLE PRECISION,       -- DEPRECATED draft: 10*2^(1-d), d<=4 is non-specific; use h5_proximity_le2
     s6_pass                    BOOLEAN,                -- h6_pass_all = 1
-    risk_score                 DOUBLE PRECISION,       -- Must be explicitly defined: Hong only, H2/H4/H6 model, or a documented combination
+    risk_score                 DOUBLE PRECISION,       -- Combined Phase-1 calibrated probability from combined_score_config.json
+    risk_tier                  VARCHAR(8),             -- low | medium | high | none (from combined operating points)
 
-    -- Hong H1/H3/H5 score (provisional; separate arm; H2/H4/H6 untouched)
+    -- Hong H1/H3/H5 score (provisional; standalone component/explainability score)
     hong_score                 DOUBLE PRECISION,       -- calibrated probability from hong_score_config.json
-    hong_tier                  VARCHAR(8),             -- low | medium | high
+    hong_tier                  VARCHAR(8),             -- low | medium | high | none
     hong_h1_long_hold_pass     BOOLEAN,                -- learned long-hold indicator (not S1's <=15m MIN proxy)
     hong_h3_lifetime_proxy     BOOLEAN,                -- band-conditioned lifetime topology proxy (not S3)
     h5_proximity_le2           BOOLEAN,                -- separate graph rule d <= 2
+
+    -- Combined Phase-1 component flags
+    combined_h2_burst_pass     BOOLEAN,                -- H2 burst indicator (fixed Hok threshold)
+    combined_h2_short_lifetime_pass BOOLEAN,           -- H2 short-lifetime indicator (tx_5_19 / tx_20_plus)
+    combined_h4_gas_overlap_pass BOOLEAN,              -- H4 gas-overlap hurdle indicator
+    combined_h6_band_cv_pass   BOOLEAN,                -- H6 band-conditioned CV indicator
 
     snapshot_id                VARCHAR(80)  NOT NULL,
     updated_at                 TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -116,8 +124,10 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
 
 ### Hong H1/H3/H5 score (provisional)
 
-The Hong arm is a **separate score**; it does not modify the H2/H4/H6
-`rule_config.json`/`ml_model.json` exports. Decision, artifact schema, and caveats:
+The Hong arm is a **standalone component/explainability score**; it does not modify the H2/H4/H6
+`rule_config.json`/`ml_model.json` exports. For the web app's single combined
+Phase-1 `risk_score`, use §6.3 and `combined_score_config.json`; this section
+remains the recipe for the standalone `hong_score`. Decision, artifact schema, and caveats:
 [`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../statistical_learning/hong-score-h1-h3-h5.md).
 Full narrative: `/home/KIMHONG/Documents/Socket/Y3T1/Capstone/Lab/STL/H1_H3_H5_End_to_End_Interpretation.md`.
 
@@ -188,6 +198,11 @@ ANALYZE wallet_serving_next;
 
 ## 5. Readiness Audit Against `S1`–`S6` Rules (What Is Ready vs. What Is Pending)
 
+> **Current calibrated serving path:** the literal S1–S6 draft flags below are not the
+> calibrated risk score. Use the combined Phase-1 `risk_score`/`risk_tier` from
+> `combined_score_config.json` (§6.3); H3 is a lifetime proxy (not S3), H5 is the
+> separate `d ≤ 2` flag, and Hok's Phase-2 ML model remains separate.
+
 | Rule | Current Readiness in Snapshot | Ready Columns in `wallet_features` / `cohort_wallet` | Remaining Work Before Production |
 | --- | --- | --- | --- |
 | **S1** (Pass-Through Speed) | **Ready (minor assembly)** | `min_passthrough_sec_usdt`, `in_out_vol_ratio_usdt`, `h1_pass_15m`, `elig_h1` | Combine `h1_pass_15m = 1 AND in_out_vol_ratio_usdt >= 0.95` for joint rule trigger; DS may add 3-min/15-min tiered scoring or mean holding time. |
@@ -196,7 +211,7 @@ ANALYZE wallet_serving_next;
 | **S4** (TRON Gas Co-Occurrence) | **Ready** | `jaccard_index`, `h4_pass`, `elig_h4` | Wait for DS (`H4`) to verify `>= 0.50` cutoff (note: only `52 / 13,417` eligible illicit wallets pass at `0.50`; threshold/direction may change). |
 | **S5** (Seed Proximity) | **Ready (1-line formula)** | `wallet_class`, `min_hop_level`, `seed_count`, `primary_seed_address` | Compute `s5_score = 10 * 2^(1 - min_hop_level)` for `min_hop_level BETWEEN 1 AND 4` (`0` for `5` or `NULL`; override to `10` for `wallet_class = 'illicit'`). |
 | **S6** (Inter-Arrival Consistency) | **Ready** | `cv_delta_t_all`, `cv_delta_t_out`, `h6_pass_all`, `h6_pass_out`, `elig_h6_all` | Wait for DS (`H6`) to confirm/re-calibrate `< 0.15` cutoff (and decide all-direction vs OUT-only / session-split). |
-| **Calibrated Rule & ML Risk Scoring** | **Ready (`full` & `capped` JSON exported)** | `rule_config.json` & `ml_model.json` + feature/eligibility inputs above | Consume `2026-12-04_12-36-06_layhok14_rule_config.json` (`predict_wallet_from_rule_config`) and/or `2026-12-04_12-57-31_layhok14_ml_model.json` (`predict_wallet_from_ml_model`, `tier="glm"` or `"gbdt"`) in your API or batch loader. |
+| **Calibrated Rule & ML Risk Scoring** | **Ready (`full` & `capped` JSON exported)** | `combined_score_config.json`, `rule_config.json`, `ml_model.json`, `hong_score_config.json` + feature/eligibility inputs above | Use `combined_score_config.json` for the web app's Phase-1 `risk_score`/`risk_tier` (§6.3); `rule_config.json`/`ml_model.json` are Hok's separate arm and `hong_score_config.json` is the standalone Hong explanation score. |
 | **Unseen Live Wallets** | **Out of snapshot scope** | Snapshot covers `9,876,867` wallets up to `2026-11-23` | Lookup misses (`404` in `wallet_serving`) need either an "Address not in static snapshot" state or an on-demand TronGrid fetcher running the exact `S1`–`S6` scoring logic. |
 
 ---
@@ -378,8 +393,62 @@ h5_le2 = (wallet_row["graph_distance_hops"] <= 2) if wallet_row.get("graph_dista
   - `snapshot_id` matches; missing/ineligible -> indicator 0 / `"N/A"`
   - `s3_pass` stays NULL; `s1_pass` and 4-hop `s5_score` are not used
 - **Open ownership**
-  - Who provides the H1 feature table, who runs the H5 BFS, and whether
-    `risk_score` means Hong-only or a combined score
+  - Who provides the H1 feature table and who runs the H5 BFS; `risk_score` is
+    resolved as the combined Phase-1 score in §6.3. Hok ML remains a separate
+    Phase-2 track.
+
+---
+
+### 6.3 Scoring a Wallet Row from `combined_score_config.json` (Phase-1 all-rule score)
+
+Use this section for the web app's single **combined Phase-1 `risk_score`**:
+H1 + H3 + H2 + H4 + H6 rule indicators, with H5 separate. Hok's Phase-2 ML model
+is not included. Full contract and validation:
+[`docs/dev/statistical_learning/combined-all-rules-score.md`](../../statistical_learning/combined-all-rules-score.md).
+
+- Artifact: `outputs/statistical_learning/combined/{capped,full}/<ts>_<user>_combined_score_config.json`
+  (latest full: `2026-12-16_12-46-14_kimhong_combined_score_config.json`).
+  Always read thresholds/weights/intercept/Platt/tiers from the artifact; do not
+  hardcode the test vector values.
+- Score:
+  `R_all = β0 + Σ_b a_b·B_b + w1·S_h1 + Σ_b w3,b·S_h3,b + w2b·S_h2_burst + w2lt·S_h2_short_lifetime + w4·S_h4_gas_overlap + w6·S_h6_band_cv`;
+  `risk_score = Platt_all(expit(R_all))`; `risk_tier` from cross-fitted
+  low/medium/high operating points.
+- H5 is **separate**: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing
+  graph distance is unknown (`Null`), never `0`.
+- **Inputs:** `total_tx_count` (derive band), `avg_hold_time_prop` (H1 artifact
+  batch join), `in_degree_usdt`, `burst_ratio_usdt`,
+  `log1p_tx_lifetime_days`, `jaccard_index`, `log1p_cv_delta_t_all`, and
+  `graph_distance_hops` for H5 only.
+- **Score/tier helper:**
+  ```python
+  from src.scripts.statistical_learning.combined.main import (
+      predict_combined_score, predict_combined_tier, predict_h5_proximity,
+  )
+  p = predict_combined_score(wallet_row, combined_cfg)
+  risk_tier = predict_combined_tier(p, combined_cfg)
+  h5_le2 = predict_h5_proximity(wallet_row, combined_cfg)
+  ```
+- **Batch build before `wallet_serving` swap:** join the H1 artifact; keep the
+  H2/H4/H6 and H3 inputs from `wallet_features`/`wallet_serving`; attach H5 graph
+  distance from the BFS batch (or leave NULL); compute `risk_score`, `risk_tier`,
+  and component flags with the config; store them. Do not run batch H1/H5 jobs
+  or window scans per API request.
+- **Fields to add:** `risk_score`, `risk_tier`, `combined_h2_burst_pass`,
+  `combined_h2_short_lifetime_pass`, `combined_h4_gas_overlap_pass`,
+  `combined_h6_band_cv_pass`; keep `hong_score`, `hong_tier`,
+  `hong_h1_long_hold_pass`, `hong_h3_lifetime_proxy`, `h5_proximity_le2`.
+- **Acceptance test vector (latest full config):**
+  `total_tx_count=150`, `avg_hold_time_prop=10000`, `in_degree_usdt=3`,
+  `burst_ratio_usdt=0.8`, `log1p_tx_lifetime_days=1.0`,
+  `jaccard_index=0.2`, `log1p_cv_delta_t_all=0.5`,
+  `graph_distance_hops=2` → `risk_score ≈ 0.8348`, `risk_tier="high"`,
+  `h5_proximity_le2=True`. Empty/all-missing vector →
+  `risk_score ≈ 0.0006267`, `risk_tier="none"`, `h5_proximity_le2=None`.
+  Assert `snapshot_id` matches `wallet_serving.snapshot_id`.
+- **Do not:** call the literal S1/S3/S5 draft flags the combined score; present
+  the H3 lifetime proxy as S3; fill `s3_pass` from H3; or include Hok ML in this
+  Phase-1 score.
 
 ---
 

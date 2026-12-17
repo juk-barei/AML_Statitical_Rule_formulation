@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-13 | Edit count: 15 -->
+<!-- Last updated: 2026-12-16 | Edit count: 16 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -73,7 +73,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
   - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes stage-scoped outputs to `outputs/etl/transform/profile/{raw,transformed}/` (`raw` baseline vs. post-transform); handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
   - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h1,h2,h3,h4,h5,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h1`/`h2`/`h3`/`h4`/`h6`; `h1` uses the artifact-join path and `h3` the transaction-window path. `h5` writes `before_resampling/h5/` (proximity score + gradient).
-  - Statistical learning: `outputs/statistical_learning/` (`rule_based/`, `ml/`, and the separate provisional `hong/` H1/H3/H5 arm).
+  - Statistical learning: `outputs/statistical_learning/` (`rule_based/`, `ml/`, the separate provisional `hong/` H1/H3/H5 arm, and the combined Phase-1 `combined/` serving score).
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
 - **User-scoped output naming & DB-ready metadata (Hybrid rule):**
@@ -174,7 +174,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/statistical_learning/hong-score-h1-h3-h5.md`.
+- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/statistical_learning/hong-score-h1-h3-h5.md`. The **combined Phase-1 all-rule score** (`statistical_learning/combined/`, outputs `combined/{capped,full}/`) merges H1/H3 with H2/H4/H6 rule indicators for the web app's `risk_score`/`risk_tier`; H5 remains separate and Hok Phase-2 ML is excluded. Contract: `docs/dev/statistical_learning/combined-all-rules-score.md` and `docs/dev/etl/load/handoff-webapp-team.md` §6.3.
 - Web-app handoff only (outside analytical Parquet scope): `load/main.py` exports `--format parquet|csv`; `wallet_serving` PostgreSQL loading remains owned by the WA/DEP handoff (`docs/dev/etl/load/handoff-webapp-team.md`).
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in `src/scripts/` and `outputs/`. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
