@@ -17,5 +17,8 @@ outputs/**/*.pdf
 **/archive/
 tasks/
 docs/ask_teacher.md
+# one-off report figure generator
+fig2_decision_diagram.py
+fig2_decision_diagram.png
 outputs/eda/additional/full/*_s1_hold_time_wallet.parquet
 outputs/eda/additional/full/*_s1_hold_time_wallet_manifest.json
