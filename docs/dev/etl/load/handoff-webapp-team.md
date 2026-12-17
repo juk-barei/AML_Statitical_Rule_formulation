@@ -1,7 +1,9 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-16 | Edit count: 11 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 12 -->
 
-- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and Statistical Learning exports (`rule_config.json`, `ml_model.json`, `combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps `S1`–`S6` AML rules + calibrated scores to UI/API responses.
+- **Primary WA entry point:** [`WA_guides.md`](../../WA_guides.md) — short load-and-use guide.
+- **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and the combined Phase-1 score (`combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps the score/components to UI/API responses.
+- **Ready-to-load bundles (OneDrive):** Option A wallet-only (`2.5 GB`, `webapp_serving_20261205T153341Z/`) or Option B wallet + hop lineage (`3.7 GB`, `webapp_serving_20261205T153950Z/`). The final combined score is precomputed by `export_webapp.py`; WA only loads `wallet_serving`.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
 - **Calibrated model/rule exports (`full` mode):**
   - Rule-based (`4` files): `outputs/statistical_learning/rule_based/full/` (`2026-12-04_12-36-06_layhok14_rule_config.json`, `*_manifest.json`, `layhok14_cv_metrics.csv`, `layhok14_rule_weights.csv`).
@@ -71,6 +73,7 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
 
     -- Rule metrics (S1..S6)
     min_passthrough_sec_usdt   DOUBLE PRECISION,       -- S1 raw metric
+    avg_hold_time_prop         DOUBLE PRECISION,       -- H1 hold-time input (ETL L3 or H1 artifact join)
     in_out_vol_ratio_usdt      DOUBLE PRECISION,       -- S1 volume ratio
     burst_ratio_usdt           DOUBLE PRECISION,       -- S2 (>=5 USDT events)
     burst_ratio_usdt_any       DOUBLE PRECISION,       -- STL feature (>=1 USDT event)
@@ -109,7 +112,8 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
     hong_tier                  VARCHAR(8),             -- low | medium | high | none
     hong_h1_long_hold_pass     BOOLEAN,                -- learned long-hold indicator (not S1's <=15m MIN proxy)
     hong_h3_lifetime_proxy     BOOLEAN,                -- band-conditioned lifetime topology proxy (not S3)
-    h5_proximity_le2           BOOLEAN,                -- separate graph rule d <= 2
+    graph_distance_hops        INTEGER,                -- H5 separate graph audit input; NULL if unavailable
+    h5_proximity_le2           BOOLEAN,                -- separate graph rule d <= 2; never in weighted score
 
     -- Combined Phase-1 component flags
     combined_h2_burst_pass     BOOLEAN,                -- H2 burst indicator (fixed Hok threshold)
@@ -411,15 +415,18 @@ is not included. Full contract and validation:
   Always read thresholds/weights/intercept/Platt/tiers from the artifact; do not
   hardcode the test vector values.
 - Score:
-  `R_all = β0 + Σ_b a_b·B_b + w1·S_h1 + Σ_b w3,b·S_h3,b + w2b·S_h2_burst + w2lt·S_h2_short_lifetime + w4·S_h4_gas_overlap + w6·S_h6_band_cv`;
-  `risk_score = Platt_all(expit(R_all))`; `risk_tier` from cross-fitted
-  low/medium/high operating points.
+  `R(w) = β0 + Σ_b a_b·B_b + w1·S_h1 + Σ_b w3,b·S_h3,b + w2b·S_h2_burst + w2lt·S_h2_short_lifetime + w4·S_h4_gas_overlap + w6·S_h6_band_cv`;
+  `risk_score = p(w) = Platt(R(w)) ∈ [0,1]`; `risk_tier` from cross-fitted
+  low/medium/high operating points. H4 is the `J(w) > 0` hurdle; H3 is the
+  lifetime topology proxy, **not S3**.
 - H5 is **separate**: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing
-  graph distance is unknown (`Null`), never `0`.
-- **Inputs:** `total_tx_count` (derive band), `avg_hold_time_prop` (H1 artifact
-  batch join), `in_degree_usdt`, `burst_ratio_usdt`,
-  `log1p_tx_lifetime_days`, `jaccard_index`, `log1p_cv_delta_t_all`, and
-  `graph_distance_hops` for H5 only.
+  graph distance is unknown (`Null`), never `0`, and H5 is never in `R(w)`.
+- **Inputs:** `total_tx_count` (derive band), `avg_hold_time_prop`
+  (`wallet_features.avg_hold_time_prop` after L3 promotion; current frozen
+  snapshot uses the H1 hold-time parquet join in `export_webapp.py`),
+  `in_degree_usdt`, `burst_ratio_usdt`, `log1p_tx_lifetime_days`,
+  `jaccard_index`, `log1p_cv_delta_t_all`, and optional `graph_distance_hops`
+  for H5 only.
 - **Score/tier helper:**
   ```python
   from src.scripts.statistical_learning.combined.main import (
@@ -429,15 +436,22 @@ is not included. Full contract and validation:
   risk_tier = predict_combined_tier(p, combined_cfg)
   h5_le2 = predict_h5_proximity(wallet_row, combined_cfg)
   ```
-- **Batch build before `wallet_serving` swap:** join the H1 artifact; keep the
-  H2/H4/H6 and H3 inputs from `wallet_features`/`wallet_serving`; attach H5 graph
-  distance from the BFS batch (or leave NULL); compute `risk_score`, `risk_tier`,
-  and component flags with the config; store them. Do not run batch H1/H5 jobs
-  or window scans per API request.
-- **Fields to add:** `risk_score`, `risk_tier`, `combined_h2_burst_pass`,
-  `combined_h2_short_lifetime_pass`, `combined_h4_gas_overlap_pass`,
-  `combined_h6_band_cv_pass`; keep `hong_score`, `hong_tier`,
-  `hong_h1_long_hold_pass`, `hong_h3_lifetime_proxy`, `h5_proximity_le2`.
+- **Batch export before `wallet_serving` swap:**
+  ```bash
+  python -m src.scripts.etl.load.export_webapp \
+    --combined-config outputs/statistical_learning/combined/full/2026-12-16_12-46-14_kimhong_combined_score_config.json \
+    --h1-hold-time outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet \
+    --h5-distance /path/to/h5_distance.parquet   # optional; otherwise H5 flag is NULL
+  ```
+  The exporter joins H1, computes `risk_score`, `risk_tier`, component flags, and
+  writes `wallet_serving` + SQL/manifest/README. Do not run batch H1/H5 jobs or
+  window scans per API request.
+- **Fields to add:** `avg_hold_time_prop`, `risk_score`, `risk_tier`,
+  `combined_h2_burst_pass`, `combined_h2_short_lifetime_pass`,
+  `combined_h4_gas_overlap_pass`, `combined_h6_band_cv_pass`,
+  `hong_h1_long_hold_pass`, `hong_h3_lifetime_proxy`, `graph_distance_hops`,
+  `h5_proximity_le2`. Standalone `hong_score`/`hong_tier` are optional separate
+  explainability fields and are not produced by the combined export.
 - **Acceptance test vector (latest full config):**
   `total_tx_count=150`, `avg_hold_time_prop=10000`, `in_degree_usdt=3`,
   `burst_ratio_usdt=0.8`, `log1p_tx_lifetime_days=1.0`,

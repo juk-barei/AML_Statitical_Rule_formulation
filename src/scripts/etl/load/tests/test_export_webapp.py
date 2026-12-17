@@ -10,7 +10,10 @@ import duckdb
 import pytest
 
 from src.scripts.etl.load.export_webapp import export_webapp_bundle
-from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+from src.scripts.statistical_learning.combined.main import (
+    predict_combined_score,
+    predict_combined_tier,
+)
 
 
 def _make_synthetic_snapshot(snapshot_dir: Path) -> None:
@@ -51,42 +54,134 @@ def _make_synthetic_snapshot(snapshot_dir: Path) -> None:
         con.close()
 
 
-def test_export_webapp_bundle_matches_python_scoring(tmp_path: Path) -> None:
+def _combined_config() -> dict[str, object]:
+    return {
+        "intercept": -5.0,
+        "activity_weights": {"tx_0_1": -0.2, "tx_2_4": 0.1, "tx_5_19": 0.2, "tx_20_plus": 0.5},
+        "components": {
+            "h1": {
+                "enabled": True,
+                "variable": "avg_hold_time_prop",
+                "sign": ">=",
+                "cutoff": 100.0,
+                "weight": 1.2,
+            },
+            "h3": {
+                "enabled": True,
+                "kind": "lifetime_topology_proxy",
+                "not_s3": True,
+                "variable": "in_degree_usdt",
+                "bands": {
+                    "tx_0_1": {"variable": "in_degree_usdt", "sign": ">=", "cutoff": 1.0, "weight": 0.0},
+                    "tx_2_4": {"variable": "in_degree_usdt", "sign": ">=", "cutoff": 1.0, "weight": 0.1},
+                    "tx_5_19": {"variable": "in_degree_usdt", "sign": ">=", "cutoff": 2.0, "weight": 0.2},
+                    "tx_20_plus": {"variable": "in_degree_usdt", "sign": ">=", "cutoff": 3.0, "weight": 0.8},
+                },
+            },
+            "h2_burst": {
+                "enabled": True,
+                "variable": "burst_ratio_usdt",
+                "sign": ">=",
+                "cutoff": 0.5,
+                "weight": 0.2,
+            },
+            "h2_short_lifetime": {
+                "enabled": True,
+                "variable": "log1p_tx_lifetime_days",
+                "bands": ["tx_5_19", "tx_20_plus"],
+                "sign": "<=",
+                "cutoff": 1.5,
+                "weight": 0.15,
+            },
+            "h4_gas_overlap": {
+                "enabled": True,
+                "variable": "jaccard_index",
+                "sign": ">",
+                "cutoff": 0.0,
+                "weight": 0.3,
+            },
+            "h6_band_cv": {
+                "enabled": True,
+                "variable": "log1p_cv_delta_t_all",
+                "low_bands": ["tx_2_4", "tx_5_19"],
+                "high_band": "tx_20_plus",
+                "low_cutoff": 1.0,
+                "high_cutoff": 0.8,
+                "weight": 0.25,
+            },
+            "h5": {"in_model": False, "rule": "h5_proximity_le2", "variable": "graph_distance_hops", "cutoff_hops": 2},
+        },
+        "platt_calibration": {"slope": 1.1, "intercept": -0.2},
+        "operating_points": {
+            "high": {"threshold": 0.5},
+            "medium": {"threshold": 0.25},
+            "low": {"threshold": 0.1},
+        },
+    }
+
+
+def _make_hold_time(path: Path) -> None:
+    con = duckdb.connect()
+    try:
+        con.execute(
+            f"""
+            COPY (
+                SELECT * FROM (VALUES
+                    ('T_ILLICIT_1', 10000.0::DOUBLE),
+                    ('T_SUSP_2', 50.0::DOUBLE),
+                    ('T_LICIT_3', NULL::DOUBLE)
+                ) AS t(wallet_address, avg_hold_time_prop)
+            ) TO '{path}' (FORMAT PARQUET)
+            """
+        )
+    finally:
+        con.close()
+
+
+def _make_h5_distance(path: Path) -> None:
+    con = duckdb.connect()
+    try:
+        con.execute(
+            f"""
+            COPY (
+                SELECT * FROM (VALUES
+                    ('T_ILLICIT_1', 2),
+                    ('T_SUSP_2', 3),
+                    ('T_LICIT_3', NULL)
+                ) AS t(wallet_address, graph_distance_hops)
+            ) TO '{path}' (FORMAT PARQUET)
+            """
+        )
+    finally:
+        con.close()
+
+
+def test_export_webapp_bundle_matches_combined_python_scoring(tmp_path: Path) -> None:
     snap = tmp_path / "phase1_transformed_test"
     _make_synthetic_snapshot(snap)
 
-    rule_cfg_path = tmp_path / "rule_config.json"
-    rule_cfg = {
-        "thresholds": {
-            "burst_threshold": 0.5,
-            "lifetime_threshold_ge5": 1.5,
-            "gas_jaccard_threshold": 0.0,
-            "cv_dt_threshold_low": 1.0,
-            "cv_dt_threshold_high": 0.8,
-        },
-        "weights": {
-            "rule_h2_burst": 0.38,
-            "rule_h2_short_lifetime_ge5": 0.23,
-            "rule_h4_gas_overlap": 0.61,
-            "rule_h6_band_cv_delta_t": 0.43,
-        },
-        "intercept": -5.7,
-        "platt_calibration": {"slope": 0.76, "intercept": -1.37},
-    }
-    rule_cfg_path.write_text(json.dumps(rule_cfg), encoding="utf-8")
+    cfg_path = tmp_path / "combined_score_config.json"
+    cfg = _combined_config()
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    h1_path = tmp_path / "h1_hold_time.parquet"
+    _make_hold_time(h1_path)
+    h5_path = tmp_path / "h5_distance.parquet"
+    _make_h5_distance(h5_path)
 
     out_dir = tmp_path / "webapp_out"
     manifest = export_webapp_bundle(
         snapshot_dir=snap,
         out_dir=out_dir,
-        rule_config_path=rule_cfg_path,
+        combined_config_path=cfg_path,
+        h1_hold_time_path=h1_path,
+        h5_distance_path=h5_path,
         file_format="parquet",
     )
 
     assert manifest["files"]["wallet_serving.parquet"]["rows"] == 3
-    assert (out_dir / "wallet_serving.sql").is_file()
-    assert (out_dir / "manifest.json").is_file()
-    assert (out_dir / "README.md").is_file()
+    assert manifest["combined_config"] == cfg_path.name
+    assert verify_manifest_files(out_dir, manifest)
 
     con = duckdb.connect()
     try:
@@ -98,13 +193,40 @@ def test_export_webapp_bundle_matches_python_scoring(tmp_path: Path) -> None:
         con.close()
 
     assert "h1_pass_15m_exact" not in cols
-    by_addr = {dict(zip(cols, r))["address"]: dict(zip(cols, r)) for r in rows}
+    for expected_col in (
+        "avg_hold_time_prop",
+        "risk_score",
+        "risk_tier",
+        "combined_h2_burst_pass",
+        "combined_h2_short_lifetime_pass",
+        "combined_h4_gas_overlap_pass",
+        "combined_h6_band_cv_pass",
+        "hong_h1_long_hold_pass",
+        "hong_h3_lifetime_proxy",
+        "graph_distance_hops",
+        "h5_proximity_le2",
+    ):
+        assert expected_col in cols
 
-    assert by_addr["T_ILLICIT_1"]["s5_score"] == 10.0
-    assert by_addr["T_ILLICIT_1"]["s1_pass"] is True
-    assert by_addr["T_SUSP_2"]["s5_score"] == pytest.approx(5.0)
-    assert by_addr["T_LICIT_3"]["s5_score"] == 0.0
+    by_addr = {dict(zip(cols, r))["address"]: dict(zip(cols, r)) for r in rows}
+    assert by_addr["T_ILLICIT_1"]["avg_hold_time_prop"] == pytest.approx(10000.0)
+    assert by_addr["T_LICIT_3"]["avg_hold_time_prop"] is None
+    assert by_addr["T_ILLICIT_1"]["h5_proximity_le2"] is True
+    assert by_addr["T_SUSP_2"]["h5_proximity_le2"] is False
+    assert by_addr["T_LICIT_3"]["h5_proximity_le2"] is None
 
     for addr, row in by_addr.items():
-        expected = predict_wallet_from_rule_config(row, rule_cfg)
+        expected = predict_combined_score(row, cfg)
         assert math.isclose(row["risk_score"], expected, rel_tol=1e-9, abs_tol=1e-12), addr
+        assert row["risk_tier"] == predict_combined_tier(expected, cfg), addr
+
+
+def verify_manifest_files(out_dir: Path, manifest: dict[str, object]) -> bool:
+    files = manifest["files"]
+    assert isinstance(files, dict)
+    assert "wallet_serving.parquet" in files
+    assert "wallet_serving.sql" in files
+    assert "README.md" in files
+    assert (out_dir / "manifest.json").is_file()
+    assert all((out_dir / name).is_file() for name in files)
+    return True

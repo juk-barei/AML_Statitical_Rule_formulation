@@ -1,6 +1,6 @@
 # Combined Phase-1 all-rule score — H1/H3/H2/H4/H6 + separate H5
 
-<!-- Created: 2026-12-16 | Last updated: 2026-12-16 | Edit count: 1 -->
+<!-- Created: 2026-12-16 | Last updated: 2026-12-17 | Edit count: 2 -->
 <!-- Repo: AML_Statitical_Rule_formulation | Snapshot: phase1_transformed_transform_20261127T224625Z -->
 
 **Status:** implemented and validated on the frozen snapshot; provisional. Web-app
@@ -21,6 +21,8 @@ score. Existing `hong/`, `rule_based/`, and `ml/` code and artifacts are untouch
 ---
 
 ## 1. Why this score exists
+
+The web-app exporter `src/scripts/etl/load/export_webapp.py` implements this formula in DuckDB: `risk_score = p(w) = Platt(R(w)) ∈ [0,1]`, `risk_tier` from the cross-fitted operating points, and the component/H1/H3 flags; H5 remains a separate `h5_proximity_le2` flag. The old `R(A)=min(10, Σw_iS_i)` draft is historical and is not the serving formula.
 
 The single-arm artifacts are separate:
 

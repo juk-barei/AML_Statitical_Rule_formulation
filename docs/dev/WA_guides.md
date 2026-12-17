@@ -1,34 +1,59 @@
 # WA Team Guide & Setup (`wallet_serving`)
-<!-- Last updated: 2026-12-16 | Edit count: 2 -->
+<!-- Last updated: 2026-12-17 | Edit count: 3 -->
+Use this guide if you are on the Web Application (WA) team integrating the `wallet_serving` table and the combined Phase-1 risk score into PostgreSQL and your API.
 
-Use this guide if you are on the Web Application (WA) team integrating the `wallet_serving` layer, `S1`–`S6` APIs, and calibrated Statistical Learning configs.
+> **You do NOT need to run the ETL pipeline, filter Parquet files, join tables, or run statistical-learning scripts.** Everything is pre-filtered, joined, and pre-scored for you in the exported serving bundle.
 
-> **Newcomers running the analysis pipeline:** Use the default QuickStart in [`README.md`](../../README.md).
-> **DEP team / full-stack ETL:** See [`DEP_guides.md`](DEP_guides.md).
+## Delivered Artifacts
 
-## Prerequisites
+1. **Ready-to-Load Serving Bundles (download one from OneDrive, `outputs/etl/load/` is gitignored because pushing it is too heavy and unnecessary):**
+   Choose whichever folder matches your UI scope (both are uploaded to **OneDrive**):
+   - **Option A — Wallet table only (`2.5 GB`):** `webapp_serving_20261205T153341Z/`
+     - `wallet_serving.csv` (`9,876,867` wallets): Pre-joined `wallet_features` + `cohort_wallet` with `*_exact` and raw transaction tables removed, and the final score fields precomputed.
+     - `wallet_serving.sql`: `CREATE TABLE`, `\copy` command, and post-load `PRIMARY KEY` / secondary indexes.
+     - `manifest.json`: Row counts and SHA-256 checksums.
+   - **Option B — Wallet table + hop lineage (`3.7 GB`):** `webapp_serving_20261205T153950Z/`
+     - Everything in Option A, plus `wallet_hop_serving.csv` (`6,965,210` hop edges, `1.3 GB`) and the `wallet_hop_serving` table/index SQL in `wallet_serving.sql` if your UI renders seed-to-wallet hop paths.
 
-Run commands from `dev/data_analysis`:
+2. **Combined Phase-1 All-Rule Serving Bundle** (`outputs/statistical_learning/combined/full/`):
+   - Runtime config: `2026-12-16_12-46-14_kimhong_combined_score_config.json` (always read parameters from the JSON; do not hardcode them).
+   - Contract: [`statistical_learning/combined-all-rules-score.md`](statistical_learning/combined-all-rules-score.md).
+   - This is the final Phase-1 score source for **H1 + H3 + H2 + H4 + H6**.
+   - **H5 is separate:** `h5_proximity_le2` (`d ≤ 2`) is exported as a flag, never part of the weighted score.
+   - Hok's Phase-2 ML model (`ml_model.json`, GLM/GBDT) is **not** included in the combined Phase-1 score.
 
-```bash
-uv sync
-uv pip install -e .
+3. **Separate-arm configs (reference only):**
+   - Hok rule-based arm: `outputs/statistical_learning/rule_based/full/2026-12-04_12-36-06_layhok14_rule_config.json`
+   - Hok Phase-2 ML arm: `outputs/statistical_learning/ml/full/2026-12-04_12-57-31_layhok14_ml_model.json`
+   - These are **not** the combined `risk_score`; use the combined bundle/config above.
+
+## Final Score Contract
+
+The combined score is a calibrated probability over activity-band-conditioned binary rule indicators:
+
+```text
+R(w) = β0 + Σ_b a_b·B_b(w) + Σ_i Σ_j β_{i,j}·s_{i,j}(w)
+p(w) = Platt(R(w))
+risk_score = p(w) ∈ [0, 1]
+risk_tier  = low | medium | high | none   (from cross-fitted operating thresholds)
 ```
 
-## Delivered Artifacts (Handoff Bundle)
+- `B_b(w)` are the activity-band indicators.
+- `s_{i,j}(w) ∈ {0, 1}` are the rule indicators, including H4 as the `J(w) > 0` hurdle and H3 as the labelled lifetime topology proxy (not S3).
+- H5 is separate: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing graph distance is unknown/NULL, never `0`.
+- Do not use the deprecated draft `s1_pass`, `s3_pass`, or `s5_score` as the combined risk score.
 
-1. **Frozen transformed Parquet snapshot** (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`):
-   - Required for serving DB: `wallet_features.parquet`, `cohort_wallet.parquet`, `manifest.json` (plus `clean_wallet_hops.parquet` if rendering hop paths).
-   - Skip `clean_transactions.parquet` (`2.65 GB`, `26.19M` rows) in the live serving database.
-2. **Calibrated Rule-Based Serving Bundle** (`outputs/statistical_learning/rule_based/full/`):
-   - Runtime config: `2026-12-04_12-36-06_layhok14_rule_config.json` (scored via `src/scripts/statistical_learning/rule_based/model.py::predict_wallet_from_rule_config`) + `*_manifest.json`, `layhok14_cv_metrics.csv`, `layhok14_rule_weights.csv`.
-3. **Calibrated ML Serving Bundle** (`outputs/statistical_learning/ml/full/`):
-   - Runtime model: `2026-12-04_12-57-31_layhok14_ml_model.json` (scored via `src/scripts/statistical_learning/ml/model.py::predict_wallet_from_ml_model`, `tier="glm"` or `"gbdt"`) + `*_manifest.json`, `layhok14_coefficients.csv`, `layhok14_cv_metrics.csv`, `*_pr_and_calibration.png`.
-4. **Combined Phase-1 All-Rule Serving Bundle** (`outputs/statistical_learning/combined/full/`):
-   - Runtime config: latest `*_combined_score_config.json` (scored via `src/scripts/statistical_learning/combined/main.py::predict_combined_score` / `predict_combined_tier` / `predict_h5_proximity`) + manifest/CV metrics/thresholds/weights/operating points/PR-calibration PNG. This is the single `risk_score`/`risk_tier` source for H1/H3/H2/H4/H6 + separate H5; contract: [`statistical_learning/combined-all-rules-score.md`](statistical_learning/combined-all-rules-score.md) and handoff §6.3.
+## Quick Load into PostgreSQL
 
-## `wallet_serving` Setup & Contract
+1. Verify `wallet_serving.csv` against `manifest.json` (`sha256sum wallet_serving.csv`).
+2. Create the unindexed table using the first block of `wallet_serving.sql`.
+3. Bulk-load the CSV:
+   ```sql
+   \copy wallet_serving FROM 'wallet_serving.csv' WITH (FORMAT csv, HEADER true)
+   ```
+4. Create `PRIMARY KEY (address)`, secondary indexes, and `ANALYZE` using the second block of `wallet_serving.sql`.
 
-1. Review the full `wallet_serving` schema (including `elig_*` and `log1p_*` scoring inputs), DuckDB vs. `extract/main.py --source parquet` ingestion notes, post-COPY indexing contract, and Python scoring snippet in:
-   - [`docs/dev/etl/load/handoff-webapp-team.md`](etl/load/handoff-webapp-team.md)
+## Detailed Reference
 
+For the full column schema, H1/H5 interim input details, UI edge cases, and scoring notes, see [`docs/dev/etl/load/handoff-webapp-team.md`](etl/load/handoff-webapp-team.md).
+The WA team only needs this guide for loading and using the final serving bundle.
