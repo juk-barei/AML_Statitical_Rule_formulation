@@ -1,5 +1,5 @@
 # `src/scripts`
-<!-- Last updated: 2026-12-01 | Edit count: 2 -->
+<!-- Last updated: 2026-12-15 | Edit count: 3 -->
 
 Analysis code, split by pipeline area. Each area's outputs mirror that area's folder under `outputs/`.
 
@@ -19,6 +19,8 @@ python -m src.scripts.etl.extract.main --help
 | EDA | `src/scripts/eda/` | `outputs/eda/{univariate,bivariate,multivariate,profile,additional}` | [`eda/README.md`](eda/README.md) |
 | Hypothesis testing | `src/scripts/hypothesis_testing/{shared,resampling,h2,h4,h6}` | `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}` | [`hypothesis_testing/README.md`](hypothesis_testing/README.md) |
 | Statistical learning | `src/scripts/statistical_learning/` | `outputs/statistical_learning/` | [`statistical_learning/README.md`](statistical_learning/README.md) |
+| Benchmark | `src/scripts/benchmark/` | `outputs/benchmark/` | [`benchmark/README.md`](benchmark/README.md) |
+| Visualization | `src/scripts/viz/` | `outputs/viz/{audit,publication}/` | [`viz/README.md`](viz/README.md) |
 
 **Output rule:** every artifact goes under the area that produced it — `src/scripts/eda/` writes only to `outputs/eda/`, `src/scripts/etl/` only to `outputs/etl/`, and so on. ETL has three stage folders that mirror its name: `outputs/etl/{extract,transform,load}`. Handoff snapshots are one directory per snapshot: `outputs/etl/load/<snapshot>/`. Do not add a top-level output folder without updating `AGENTS.md` and this table.
 
@@ -30,7 +32,7 @@ python -m src.scripts.etl.extract.main --help
 
 | Module | Purpose |
 | --- | --- |
-| `config.py` | Path constants: `ROOT`, `SRC` (`datasets/`), `OUTPUT` (`outputs/`), per-area output dirs (`ETL_OUTPUT_DIR`, `EDA_OUTPUT_DIR`, `HYPOTHESIS_TESTING_OUTPUT_DIR`, `STATISTICAL_LEARNING_OUTPUT_DIR`, `PROFILING_OUTPUT_DIR`), plus terminal/report constants. Import paths from here, never hardcode them. Stage moves are in progress; `PROFILING_OUTPUT_DIR` is still being moved under the transform stage. |
+| `config.py` | Path constants: `ROOT`, `SRC` (`datasets/`), `OUTPUT` (`outputs/`), per-area output dirs (`ETL_OUTPUT_DIR`, `EDA_OUTPUT_DIR`, `HYPOTHESIS_TESTING_OUTPUT_DIR`, `STATISTICAL_LEARNING_OUTPUT_DIR`, `BENCHMARK_OUTPUT_DIR`, `VIZ_OUTPUT_DIR`, `PROFILING_OUTPUT_DIR`), plus terminal/report constants. Import paths from here, never hardcode them. Stage moves are in progress; `PROFILING_OUTPUT_DIR` is still being moved under the transform stage. |
 | `archive/` | Retired helpers (`loaders.py`, `processing.py`) kept for the author's later experiments. Do not import from here. |
 
 `datasets/*.csv` is a stale, partial export; see `AGENTS.md` before using it.

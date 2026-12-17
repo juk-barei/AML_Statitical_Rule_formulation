@@ -20,6 +20,8 @@ PROFILING_OUTPUT_DIR: Path = ETL_OUTPUT_DIR / "transform" / "profile"
 EDA_OUTPUT_DIR: Path = OUTPUT / "eda"
 HYPOTHESIS_TESTING_OUTPUT_DIR: Path = OUTPUT / "hypothesis_testing"
 STATISTICAL_LEARNING_OUTPUT_DIR: Path = OUTPUT / "statistical_learning"
+BENCHMARK_OUTPUT_DIR: Path = OUTPUT / "benchmark"
+VIZ_OUTPUT_DIR: Path = OUTPUT / "viz"
 
 # Canonical cohort, hop-nesting, and Phase-1 rule threshold constants
 COHORT_ORDER: tuple[str, ...] = ("illicit", "suspicious", "licit", "unlabeled")

@@ -52,7 +52,7 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 - **13 (`task:user-story`):**
   - `[US] - Implement end-to-end composite risk-scoring engine combining multi-rule weights and backtesting validation`. Spans rule aggregation logic, calibration across multiple behavioral typologies, historical backtesting against labeled cohorts, and performance benchmarking. (Split into smaller 5- or 8-point tasks during refinement if requirements or weighting methods have high uncertainty.)
 
-**Note**: when creating a new parent issue, write the point value into both fields: `num estimate` (numerical field for auto summation in views) and `estimate` (single select option field to guide available options for numerical input; will be deleted soon if proven not that necessary). Leave both fields blank for sub-issues.
+**Note**: when creating a new parent issue, write the point value into both fields: `num estimate` (numerical field for auto summation in views).
 ### Why Epic is a milestone, not a label.
 - Epic can't have point, and doesn't need its own 3rd level label.
 - Epic has each task live inside it (`task:user-story`, `task:bug`, `task:feature`, `task:documentation`).
@@ -69,6 +69,78 @@ Story points are evaluated based on uncertainty and complexity, not pure hour sp
 - Keep Scrum work parallel. Use the parent-child relation for subtasks. Add a **blocked by** dependency only when the issue cannot meet its acceptance criteria until the other issue's output exists; do not make a merely related task a blocker. Use a normal issue reference under **Related** for shared scope, handoffs, or context that do not prevent parallel progress. Record both kinds explicitly in the issue description when useful.
 - Every issue needs a **Development / source** reference: link the implementing PR for completed/in-progress code, or link the relevant code/docs path or design source if no PR exists. Add the reciprocal issue reference to the PR description when practical. Do not use closing keywords for a PR unless merging it is intended to close that issue.
 - After edits, verify title/label agreement, parent-child hierarchy, blockers versus related work, dates/iteration alignment, and source links. Apply and verify these fields for closed issues too.
+
+
+### Creating consistent issues (required checklist)
+Before creating an issue:
+1. Before planning new work for the current project, review the existing open and closed issues and open and merged PRs against the current code, tests, and docs. First find past work that is already completed but is still open or not tracked correctly. Update the old issue with the real PR or source, and close it only after its acceptance criteria are verified. If only some criteria are complete, update the issue and keep only the unfinished work open. Do not create a new issue for work that is already represented by an issue or completed in a PR. Finish this review and update of past work before creating issues for new future work, unless urgent work needs to be recorded first.
+2. Choose the correct milestone and iteration from the actual phase and target/end date. Work in separate milestones may happen in parallel; do not make a dependency just because one task appears earlier in a phase plan.
+3. For a parent task, choose one exact task label/type and matching title prefix, estimate its points from the capped Fibonacci scale, and fill both `num estimate` and `estimate`. Leave story points blank for every sub-issue.
+4. Add dates, assignee, priority, effort, project, iteration, milestone, and development/source references. For completed work, use the linked PR's real timeline to reconstruct start/target dates; do not use the date the tracking issue was later created as a substitute for when the work happened.
+5. Create only the subtasks needed to express remaining or completed component work, attach each to its parent, and verify that no subtask has children. Link true blockers as dependencies and non-blocking context as related issues.
+
+Use these body shapes so all issues have the same discoverable sections. Replace every placeholder before saving; use `N/A` only when genuinely inapplicable and explain why.
+
+**Parent task body**
+```markdown
+## Description
+As a [user group], I want [capability], so that [outcome].
+
+## Acceptance Criteria
+- [ ] [Observable, verifiable outcome]
+
+## Relationships
+- Blocked by: [issue links or N/A]
+- Related: [issue links or N/A]
+
+## Development / source
+- PR: [implementing/relevant PR or N/A]
+- Code/docs: [relevant path or design source]
+
+## Project Metadata
+- Type:
+- Label:
+- Assignee:
+- Project:
+- Milestone:
+- Iteration:
+- Start date:
+- Target date:
+- Priority:
+- Effort:
+- Story points (parent only):
+```
+
+**Sub-issue body**
+```markdown
+## Description
+[Small, independently verifiable component of the parent task.]
+
+## Acceptance Criteria
+- [ ] [Specific verification check derived from the parent's criteria]
+
+## Relationships
+- Parent: [parent issue]
+- Blocked by: [issue links or N/A]
+- Related: [issue links or N/A]
+
+## Development / source
+- PR: [implementing/relevant PR or N/A]
+- Code/docs: [relevant path or design source]
+
+## Project Metadata
+- Type:
+- Label: subtask
+- Assignee:
+- Project:
+- Milestone:
+- Iteration:
+- Start date:
+- Target date:
+- Priority:
+- Effort:
+- Story points: N/A (sub-issues are unpointed)
+```
 
 ### Notes: 
 1. Milestone
