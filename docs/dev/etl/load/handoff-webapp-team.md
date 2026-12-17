@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 12 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 13 -->
 
 - **Primary WA entry point:** [`WA_guides.md`](../../WA_guides.md) — short load-and-use guide.
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and the combined Phase-1 score (`combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps the score/components to UI/API responses.
@@ -422,8 +422,9 @@ is not included. Full contract and validation:
 - H5 is **separate**: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing
   graph distance is unknown (`Null`), never `0`, and H5 is never in `R(w)`.
 - **Inputs:** `total_tx_count` (derive band), `avg_hold_time_prop`
-  (`wallet_features.avg_hold_time_prop` after L3 promotion; current frozen
-  snapshot uses the H1 hold-time parquet join in `export_webapp.py`),
+  (`wallet_features.avg_hold_time_prop` after L3 promotion; `export_webapp.py`
+  auto-detects this column and ignores the legacy H1 artifact when present;
+  only the older frozen snapshot needs `--h1-hold-time` fallback),
   `in_degree_usdt`, `burst_ratio_usdt`, `log1p_tx_lifetime_days`,
   `jaccard_index`, `log1p_cv_delta_t_all`, and optional `graph_distance_hops`
   for H5 only.
@@ -438,14 +439,17 @@ is not included. Full contract and validation:
   ```
 - **Batch export before `wallet_serving` swap:**
   ```bash
+  # New snapshot: avg_hold_time_prop is already in wallet_features (no H1 artifact needed)
   python -m src.scripts.etl.load.export_webapp \
+    --snapshot-dir outputs/etl/load/<new_transformed_snapshot> \
     --combined-config outputs/statistical_learning/combined/full/2026-12-16_12-46-14_kimhong_combined_score_config.json \
-    --h1-hold-time outputs/eda/additional/full/2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet \
     --h5-distance /path/to/h5_distance.parquet   # optional; otherwise H5 flag is NULL
+
+  # Legacy frozen snapshot only: pass --h1-hold-time <h1_hold_time.parquet> as fallback.
   ```
-  The exporter joins H1, computes `risk_score`, `risk_tier`, component flags, and
-  writes `wallet_serving` + SQL/manifest/README. Do not run batch H1/H5 jobs or
-  window scans per API request.
+  The exporter joins/reads H1, computes `risk_score`, `risk_tier`, component
+  flags, and writes `wallet_serving` + SQL/manifest/README. Do not run batch
+  H1/H5 jobs or window scans per API request.
 - **Fields to add:** `avg_hold_time_prop`, `risk_score`, `risk_tier`,
   `combined_h2_burst_pass`, `combined_h2_short_lifetime_pass`,
   `combined_h4_gas_overlap_pass`, `combined_h6_band_cv_pass`,

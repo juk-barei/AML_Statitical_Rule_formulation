@@ -166,6 +166,18 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _parquet_columns(path: Path) -> set[str]:
+    """Return the column names in a Parquet file without loading rows."""
+    con = duckdb.connect()
+    try:
+        rows = con.execute(
+            f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(str(path))})"
+        ).fetchall()
+    finally:
+        con.close()
+    return {str(row[0]) for row in rows}
+
+
 def _find_snapshot_parquet(snapshot_dir: Path, table_name: str) -> Path:
     """Locate `<snapshot>__<table>.parquet` or `<table>.parquet` in a snapshot directory."""
     candidates = [
@@ -627,11 +639,21 @@ def export_webapp_bundle(
         if include_hops
         else None
     )
+    has_native_h1 = "avg_hold_time_prop" in _parquet_columns(features_path)
     h1_hold_time_path = Path(h1_hold_time_path) if h1_hold_time_path else None
     h5_distance_path = Path(h5_distance_path) if h5_distance_path else None
 
-    if h1_hold_time_path is not None and not h1_hold_time_path.is_file():
-        raise FileNotFoundError(f"H1 hold-time parquet not found: {h1_hold_time_path}")
+    if has_native_h1:
+        # ETL L3 has promoted avg_hold_time_prop; do not require/join the legacy artifact.
+        h1_hold_time_path = None
+    else:
+        if h1_hold_time_path is None:
+            raise FileNotFoundError(
+                "Snapshot wallet_features lacks avg_hold_time_prop; pass --h1-hold-time "
+                "with the legacy H1 hold-time parquet."
+            )
+        if not h1_hold_time_path.is_file():
+            raise FileNotFoundError(f"H1 hold-time parquet not found: {h1_hold_time_path}")
     if h5_distance_path is not None and not h5_distance_path.is_file():
         raise FileNotFoundError(f"H5 distance parquet not found: {h5_distance_path}")
 
@@ -724,6 +746,7 @@ def export_webapp_bundle(
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source_snapshot": snapshot_dir.name,
         "combined_config": combined_config_path.name if combined_config_path else None,
+        "h1_source": "wallet_features.avg_hold_time_prop" if has_native_h1 else (h1_hold_time_path.name if h1_hold_time_path else None),
         "h1_hold_time": h1_hold_time_path.name if h1_hold_time_path else None,
         "h5_distance": h5_distance_path.name if h5_distance_path else None,
         "format": file_format,
@@ -755,7 +778,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--h1-hold-time",
         type=Path,
         default=DEFAULT_H1_HOLD_TIME,
-        help="Path to H1 hold-time parquet with avg_hold_time_prop (default: latest H1 hold-time artifact).",
+        help="Legacy H1 hold-time parquet fallback (ignored when wallet_features already has avg_hold_time_prop).",
     )
     parser.add_argument(
         "--h5-distance",

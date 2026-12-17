@@ -120,6 +120,31 @@ def _combined_config() -> dict[str, object]:
     }
 
 
+def _make_native_h1_snapshot(snapshot_dir: Path) -> None:
+    """Create the synthetic snapshot with ETL-promoted avg_hold_time_prop."""
+    _make_synthetic_snapshot(snapshot_dir)
+    features = snapshot_dir / "wallet_features.parquet"
+    tmp = snapshot_dir / "wallet_features_native_h1.tmp.parquet"
+    con = duckdb.connect()
+    try:
+        con.execute(
+            f"""
+            COPY (
+                SELECT *,
+                    CASE wallet_address
+                        WHEN 'T_ILLICIT_1' THEN 10000.0::DOUBLE
+                        WHEN 'T_SUSP_2' THEN 50.0::DOUBLE
+                        ELSE NULL::DOUBLE
+                    END AS avg_hold_time_prop
+                FROM read_parquet('{features}')
+            ) TO '{tmp}' (FORMAT PARQUET)
+            """
+        )
+    finally:
+        con.close()
+    tmp.replace(features)
+
+
 def _make_hold_time(path: Path) -> None:
     con = duckdb.connect()
     try:
@@ -219,6 +244,40 @@ def test_export_webapp_bundle_matches_combined_python_scoring(tmp_path: Path) ->
         expected = predict_combined_score(row, cfg)
         assert math.isclose(row["risk_score"], expected, rel_tol=1e-9, abs_tol=1e-12), addr
         assert row["risk_tier"] == predict_combined_tier(expected, cfg), addr
+
+
+def test_export_webapp_bundle_uses_native_wallet_features_h1(tmp_path: Path) -> None:
+    snap = tmp_path / "phase1_transformed_test"
+    _make_native_h1_snapshot(snap)
+    cfg_path = tmp_path / "combined_score_config.json"
+    cfg = _combined_config()
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    out_dir = tmp_path / "webapp_out_native"
+    manifest = export_webapp_bundle(
+        snapshot_dir=snap,
+        out_dir=out_dir,
+        combined_config_path=cfg_path,
+        h1_hold_time_path=None,
+        file_format="parquet",
+    )
+    assert manifest["h1_source"] == "wallet_features.avg_hold_time_prop"
+
+    con = duckdb.connect()
+    try:
+        rows = con.execute(
+            f"SELECT * FROM read_parquet('{out_dir}/wallet_serving.parquet') ORDER BY address"
+        ).fetchall()
+        cols = [d[0] for d in con.description]
+    finally:
+        con.close()
+    by_addr = {dict(zip(cols, r))["address"]: dict(zip(cols, r)) for r in rows}
+    assert by_addr["T_ILLICIT_1"]["avg_hold_time_prop"] == pytest.approx(10000.0)
+    assert by_addr["T_ILLICIT_1"]["hong_h1_long_hold_pass"] is True
+    assert by_addr["T_LICIT_3"]["hong_h1_long_hold_pass"] is False
+    for addr, row in by_addr.items():
+        expected = predict_combined_score(row, cfg)
+        assert math.isclose(row["risk_score"], expected, rel_tol=1e-9, abs_tol=1e-12), addr
 
 
 def verify_manifest_files(out_dir: Path, manifest: dict[str, object]) -> bool:

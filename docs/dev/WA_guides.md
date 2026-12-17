@@ -1,5 +1,5 @@
 # WA Team Guide & Setup (`wallet_serving`)
-<!-- Last updated: 2026-12-17 | Edit count: 3 -->
+<!-- Last updated: 2026-12-17 | Edit count: 4 -->
 Use this guide if you are on the Web Application (WA) team integrating the `wallet_serving` table and the combined Phase-1 risk score into PostgreSQL and your API.
 
 > **You do NOT need to run the ETL pipeline, filter Parquet files, join tables, or run statistical-learning scripts.** Everything is pre-filtered, joined, and pre-scored for you in the exported serving bundle.
@@ -18,7 +18,7 @@ Use this guide if you are on the Web Application (WA) team integrating the `wall
 2. **Combined Phase-1 All-Rule Serving Bundle** (`outputs/statistical_learning/combined/full/`):
    - Runtime config: `2026-12-16_12-46-14_kimhong_combined_score_config.json` (always read parameters from the JSON; do not hardcode them).
    - Contract: [`statistical_learning/combined-all-rules-score.md`](statistical_learning/combined-all-rules-score.md).
-   - This is the final Phase-1 score source for **H1 + H3 + H2 + H4 + H6**.
+   - This is the final Phase-1 score source for **H1 + H3 + H2 + H4 + H6**; the exported bundle already includes H1 `avg_hold_time_prop` and all precomputed score/flag fields.
    - **H5 is separate:** `h5_proximity_le2` (`d ≤ 2`) is exported as a flag, never part of the weighted score.
    - Hok's Phase-2 ML model (`ml_model.json`, GLM/GBDT) is **not** included in the combined Phase-1 score.
 
@@ -56,4 +56,4 @@ risk_tier  = low | medium | high | none   (from cross-fitted operating threshold
 ## Detailed Reference
 
 For the full column schema, H1/H5 interim input details, UI edge cases, and scoring notes, see [`docs/dev/etl/load/handoff-webapp-team.md`](etl/load/handoff-webapp-team.md).
-The WA team only needs this guide for loading and using the final serving bundle.
+The WA team only needs this guide for loading and using the final serving bundle. The final serving bundle has H1 `avg_hold_time_prop` and score fields precomputed; WA does not join the H1 artifact.
