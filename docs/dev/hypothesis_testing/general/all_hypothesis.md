@@ -93,3 +93,5 @@ Weight sum of all rule scores: S(A) =  w1*S1 + w2*S2 + w3*S3+ w4*S4 + w5*S5 + w6
 **Risk score formula**: R(A) = min(10,S(A)).
 **Note**: 0<=S(A)<=15.
 
+> **Historical draft:** this `R(A)=min(10, Σw_iS_i)` formula is the early product sketch. The implemented Phase-1 serving score is the calibrated logistic combined score in [`docs/dev/statistical_learning/combined-all-rules-score.md`](../../statistical_learning/combined-all-rules-score.md): `risk_score = p(w) = Platt(R(w)) ∈ [0,1]`, with H5 exported separately as `h5_proximity_le2`.
+

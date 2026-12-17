@@ -1,0 +1,5 @@
+timestamp,username,contrast,test,role,arms,n_total,statistic,df1,df2,p_value,overwritten
+2026-12-10_14-59-36,kimhong,primary_2arm_illicit_vs_licit,welch_anova,primary,"illicit,licit",61088,3129.221454553518,1.0,28223.383513674024,0.0,False
+2026-12-10_14-59-36,kimhong,primary_2arm_illicit_vs_licit,kruskal_wallis,distributional_sensitivity,"illicit,licit",61088,2291.611080323558,1.0,nan,0.0,False
+2026-12-10_14-59-36,kimhong,omnibus_3arm_nested_caveat,welch_anova,primary,"illicit,suspicious,licit",252925,11172.079389152099,2.0,32586.077388746453,0.0,False
+2026-12-10_14-59-36,kimhong,omnibus_3arm_nested_caveat,kruskal_wallis,distributional_sensitivity,"illicit,suspicious,licit",252925,20895.426652938273,2.0,nan,0.0,False

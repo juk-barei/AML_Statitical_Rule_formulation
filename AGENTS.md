@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-15 | Edit count: 12 -->
+<!-- Last updated: 2026-12-17 | Edit count: 17 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
@@ -38,7 +38,7 @@ The user commits, creates the branch, or approves the plan first.
 Every stall and phase report names the location (directories/files), scope (area / subcategory / label), and the exact next action for the user.
 
 ## Data authority
-- Terminology is canonical in `docs/context/GLOSSARY.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
+- Terminology is canonical in `docs/context/glossary.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
 - **PostgreSQL mirror** is the analysis dataset. `src/scripts/etl/extract/main.py` is the only writer of the local mirror; `src/scripts/etl/load/main.py` is the designated writer for shared exports.
 - `datasets/*.csv` is a **stale, partial export**. Never mix CSV and mirror counts in one table or conclusion.
 - State the snapshot and row counts beside any quantitative claim.
@@ -65,15 +65,15 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - Code areas are `src/scripts/{etl,eda,hypothesis_testing,statistical_learning,benchmark,viz}`.
 - **ETL has exactly three stages**, matching its name: `src/scripts/etl/{extract,transform,load}`. `profile/` is not a stage; it is a read-only first step inside `transform/`.
 - **Transform sections (`L1`–`L3` + profiling):** `src/scripts/etl/transform/{profile,clean,cohort,features}` — `profile/` (read-only schema, quality, anomaly, overlap, and stage comparison), `clean/` (L1 cross-schema union, dedupe, and non-destructive row flags), `cohort/` (L2 wallet-grain priority table), and `features/` (L3 wallet-grain aggregates, eligibility, and stateless `log1p`). Stateful ML scaling (standardization, normalization, Winsorization) stays out of ETL and belongs in `src/scripts/statistical_learning/` fit on train folds only.
-- **Transform hypothesis scope:** `etl/transform/` builds cleaned tables, cohort membership, and wallet-level features for **all hypotheses (`H1`–`H6`)** before export. Narrowing scope to `H2` / `H4` / `H6` applies only **after** the transformed database is exported to teammates (for `H1` / `H3` / `H5` and the web application).
-- **Hypothesis-testing layout:** `src/scripts/hypothesis_testing/{shared,resampling,h2,h4,h6}` — `shared/` holds the statistical engine plus the pluggable `Sampler` contract (`sampling.py`, `cli.py`); `resampling/` builds the tripartite matched evaluation slice (`illicit` census + `licit` 2D CEM + `suspicious` whole-seed cluster draw) downstream of frozen Parquet exports (never inside `etl/transform/`); `h2/`, `h4/`, and `h6/` share one test path across `--sampler capped` (`before_resampling`) and `--sampler matched` (`after_resampling`).
+- **Transform hypothesis scope:** `etl/transform/` builds cleaned tables, cohort membership, and wallet-level features for **all hypotheses (`H1`–`H6`)** before export. Narrowing scope to `H2` / `H4` / `H6` applies only **after** the transformed database is exported to teammates (for the web application; `H1`, `H3`, and `H5` are tested locally via the artifact-join, transaction-window, and proximity paths).
+- **Hypothesis-testing layout:** `src/scripts/hypothesis_testing/{shared,resampling,h1,h2,h3,h4,h5,h6}` — `shared/` holds the statistical engine plus the pluggable `Sampler` contract (`sampling.py`, `cli.py`); `resampling/` builds the tripartite matched evaluation slice (`illicit` census + `licit` 2D CEM + `suspicious` whole-seed cluster draw) downstream of frozen Parquet exports (never inside `etl/transform/`); `h1/` reads the local EDA hold-time artifact (artifact-join interim; ETL L3 promotion pending) and runs both `--sampler capped` and `--sampler matched`; `h3/` computes same-window fan-out/fan-in degree + amount CV from `clean_transactions` for sampled wallets; `h5/` builds the normalized seed-proximity score plus a suspicious gradient (and the transaction-graph audit); `h2/`, `h4/`, and `h6/` share one test path across `--sampler capped` (`before_resampling`) and `--sampler matched` (`after_resampling`).
 - **Each stage entry point is `main.py`** inside its stage directory, so the folder supplies the context: `extract/main.py`, not `extract/extract.py`; and `load/main.py`, not `load/load.py`. Helper modules keep their own names.
 - **Tests live with the stage they test**, in `<stage>/tests/`: `extract/tests/`, `load/tests/`, and `transform/<module>/tests/`. There is no top-level `etl/tests/`, and no `outputs/etl/tests/`.
 - `outputs/` mirrors those areas: every artifact goes under the area that produces it.
   - ETL: `outputs/etl/{extract,transform,load}`. Profiling writes stage-scoped outputs to `outputs/etl/transform/profile/{raw,transformed}/` (`raw` baseline vs. post-transform); handoff snapshots live in `outputs/etl/load/phase<N>_<stage>_<schema>_<UTC>/`.
   - EDA: `outputs/eda/{univariate,bivariate,multivariate,profile,additional}`.
-  - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h2,h4,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h2`/`h4`/`h6`.
-  - Statistical learning: `outputs/statistical_learning/`.
+  - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h1,h2,h3,h4,h5,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h1`/`h2`/`h3`/`h4`/`h6`; `h1` uses the artifact-join path and `h3` the transaction-window path. `h5` writes `before_resampling/h5/` (proximity score + gradient).
+  - Statistical learning: `outputs/statistical_learning/` (`rule_based/`, `ml/`, the separate provisional `hong/` H1/H3/H5 arm, and the combined Phase-1 `combined/` serving score).
   - Benchmark: `outputs/benchmark/`.
   - Visualization: `outputs/viz/{audit,publication}/` (dual-mode figures built from verified EDA/HT CSVs).
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
@@ -137,7 +137,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - **Area mirrors production.** The top level mirrors the `src/scripts/` areas: `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `viz/`.
 - **Unit names the owner.** The next level is the script or module that owns the mechanism (`etl/extract/`, `etl/load/`, `etl/transform/profile/`, `hypothesis_testing/shared/`). When no script owns it, use the analysis or output stage (`eda/univariate/`, `etl/transform/`). When both exist, the script wins: export notes live in `etl/load/`, not `etl/export/`. Do not create one directory per source file.
 - **File names the concept.** Name the file for the mechanism, not for the folder: `etl/load/duckdb-and-reproducible-exports.md`, not `etl/load/load.md`.
-- **Two deliberate exceptions.** `software_concepts/` is the only pre-implementation space; it holds user-approved design blueprints. `hypothesis_testing/general/` holds concepts shared across H2/H4/H6; per-hypothesis notes go in `h2/`, `h4/`, `h6/`.
+- **Two deliberate exceptions.** `software_concepts/` is the only pre-implementation space; it holds user-approved design blueprints. `hypothesis_testing/general/` holds concepts shared across H1–H6; per-hypothesis notes go in `h1/`, `h2/`, `h3/`, `h4/`, `h5/`, `h6/`.
 - **Ship with the code.** Write the note after the implementation settles. A note that only restates the implementation is not a note.
 - **Empty units are placeholders.** A directory may exist before its first note; do not create a file only to fill it.
 
@@ -158,11 +158,11 @@ Details and code patterns: `src/scripts/etl/README.md`.
 ## Task tracking
 
 - `tasks/` is the live tracker for the 8-step workflow; start at `tasks/hypothesis_testing/README.md`.
-- Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md`.
-- Phase-1 active **hypothesis-testing** scope is **H2, H4, H6** (after the transformed database is exported to teammates); **H1, H3, H5** are deferred from hypothesis testing and have no hypothesis tracker, while ETL `transform/` still prepares all **H1–H6** features prior to export.
-- Do not create per-step `H2/H4/H6` folders; update the hypothesis tracker instead.
+- Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md` (`H1`, `H3`, and `H5` have no tracker yet; their status lives in `docs/dev/hypothesis_testing/{h1,h3,h5}/`).
+- Phase-1 active **hypothesis-testing** scope is **H1–H6**; ETL `transform/` prepares all features prior to export. **H1** uses the artifact-join interim (local EDA hold-time artifact; ETL L3 promotion pending). **H3** computes same-window fan-out/fan-in degree + amount CV from `clean_transactions` for sampled wallets. **H5** builds the normalized proximity score, a within-`suspicious` gradient, and the transaction-graph specificity/holdout audit (1–2 hop separation; 4-hop saturation).
+- Do not create per-step `H1/H2/H3/H4/H5/H6` folders; update the hypothesis tracker instead.
 - Every other `.md` file at the step root is one shared subtask or helper task.
-- After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`), and task files: status, blocked by, blocks, output, updated.
+- After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`; `H1`/`H3`/`H5` update `docs/dev/hypothesis_testing/{h1,h3,h5}/`), and task files: status, blocked by, blocks, output, updated.
 - Each task records resources/context, file actions (`create` / `update` / `delete` / `rename`), and implementation points.
 - Status vocabulary: `todo` / `in_progress` / `blocked` / `done`.
 - Move `done` task files to `tasks/_archive/hypothesis_testing/<step>/`; keep the step `main.md` table pointing to the archived file. Do not delete done tasks.
@@ -176,7 +176,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`.
+- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/statistical_learning/hong-score-h1-h3-h5.md`. The **combined Phase-1 all-rule score** (`statistical_learning/combined/`, outputs `combined/{capped,full}/`) merges H1/H3 with H2/H4/H6 rule indicators for the web app's `risk_score`/`risk_tier`; H5 remains separate and Hok Phase-2 ML is excluded. Contract: `docs/dev/statistical_learning/combined-all-rules-score.md` and `docs/dev/etl/load/handoff-webapp-team.md` §6.3.
 - Web-app handoff only (outside analytical Parquet scope): `load/main.py` exports `--format parquet|csv`; `wallet_serving` PostgreSQL loading remains owned by the WA/DEP handoff (`docs/dev/etl/load/handoff-webapp-team.md`).
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in `src/scripts/` and `outputs/`. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.

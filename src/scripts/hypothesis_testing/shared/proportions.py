@@ -117,7 +117,7 @@ def resolve_ht_output_dir(
     base_dir: Path | None = None,
 ) -> Path:
     """Resolve ``outputs/hypothesis_testing/<stage>/<hypothesis>``; ``base_dir`` replaces ``.../<stage>``."""
-    valid = ("shared", "h2", "h4", "h6")
+    valid = ("shared", "h1", "h2", "h3", "h4", "h5", "h6")
     if hypothesis not in valid:
         raise ValueError(f"hypothesis must be one of {valid}, got {hypothesis!r}")
     if stage not in OUTPUT_STAGES:
@@ -145,8 +145,9 @@ def write_ht_manifest(
     snapshot_id: str,
     artifacts: Sequence[Mapping[str, Any]],
     extra: Mapping[str, Any] | None = None,
+    name: str = "manifest",
 ) -> Path:
-    """Write standardized ``manifest.json`` for a hypothesis testing run."""
+    """Write standardized ``<name>.json`` (default ``manifest.json``) for a run."""
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
     payload: dict[str, Any] = with_user_metadata(
@@ -159,6 +160,6 @@ def write_ht_manifest(
     )
     if extra:
         payload.update(dict(extra))
-    path = get_artifact_output_path(target, "manifest", "json")
+    path = get_artifact_output_path(target, name, "json")
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return path

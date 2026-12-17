@@ -666,6 +666,13 @@ def matched_sampler(
                 conn.register("_matched_df", cached_cohort[snapshot.snapshot_id].wallets)
                 conn.execute("CREATE TEMP VIEW _matched_view AS SELECT * FROM _matched_df")
 
+            view_cols = {row[0] for row in conn.execute("DESCRIBE _matched_view").fetchall()}
+            carried = [
+                c for c in RESAMPLING_EXTRA_COLUMNS
+                if c in view_cols and c not in validated_cols
+            ]
+            select_list = ", ".join([*validated_cols, *carried])
+
             sampled_df = conn.execute(
                 f"""
                 SELECT {select_list}

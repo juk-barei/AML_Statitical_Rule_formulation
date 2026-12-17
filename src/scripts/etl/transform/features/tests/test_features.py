@@ -131,9 +131,26 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
             """
         )
 
+        con.execute(
+            """
+            CREATE TABLE transform._stg_feat_hold_time (
+                wallet_address VARCHAR PRIMARY KEY,
+                n_in INTEGER, n_out INTEGER,
+                in_vol DOUBLE, out_vol DOUBLE, matched_vol DOUBLE,
+                n_out_matched INTEGER, n_out_unmatched INTEGER, n_out_partial INTEGER, n_zero_hold INTEGER,
+                excess_out_vol DOUBLE, pct_vol_unspent_at_cutoff DOUBLE,
+                no_out BOOLEAN,
+                avg_hold_time_prop DOUBLE, median_hold_time_prop DOUBLE, min_hold_time_prop DOUBLE,
+                avg_hold_time_fifo DOUBLE, median_hold_time_fifo DOUBLE, min_hold_time_fifo DOUBLE
+            );
+            INSERT INTO transform._stg_feat_hold_time VALUES
+                ('W_ACTIVE', 1, 4, 100.0, 400.0, 100.0, 4, 0, 0, 0, 0.0, 0.0, FALSE,
+                 60.0, 60.0, 60.0, 60.0, 60.0, 60.0);
+            """
+        )
+
         for _, filename in SQL_STEPS:
             sql_text = render_sql(filename, transform_schema="transform")
-            # DuckDB does not support ALTER TABLE ... ADD CONSTRAINT PRIMARY KEY on populated tables
             sql_text = re.sub(
                 r"ALTER TABLE\s+\S+\s+ADD CONSTRAINT\s+\S+\s+PRIMARY KEY\s*\([^)]+\);",
                 "",
@@ -198,6 +215,23 @@ def test_sql_fixture_parity_in_memory_duckdb() -> None:
         assert we[6] is None
         assert we[19] is None
         assert (we[15], we[16], we[17], we[18]) == (False, False, False, False)
+
+        # H1 hold-time columns (staging joined by 05) and joint S1 gates
+        hold_rows = con.execute(
+            """
+            SELECT wallet_address, avg_hold_time_prop, s1_pass_avg, s1_pass_min, elig_h1_hold
+            FROM transform.wallet_features
+            ORDER BY wallet_address
+            """
+        ).fetchall()
+        hb = {r[0]: r for r in hold_rows}
+        assert math.isclose(hb["W_ACTIVE"][1], 60.0)
+        assert hb["W_ACTIVE"][2] == 1.0  # avg <=900 AND ratio 4.0 >=0.95
+        assert hb["W_ACTIVE"][3] == 1.0  # min <=900 AND ratio >=0.95
+        assert hb["W_ACTIVE"][4] is True
+        assert hb["W_EMPTY"][1] is None
+        assert hb["W_EMPTY"][2] == 0.0
+        assert hb["W_EMPTY"][4] is False
     finally:
         con.close()
 

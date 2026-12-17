@@ -151,8 +151,9 @@ The single-rule strata generator, CEM allocator, DuckDB shell, and pluggable `Sa
 # 1. Materialize after_resampling/shared/{matched_cohort.parquet,sampling_manifest.json,nflow.csv}
 .venv/bin/python3 -m src.scripts.hypothesis_testing.resampling.main
 
-# 2. Run H2, H4, H6 over the matched cohort (routes to outputs/hypothesis_testing/after_resampling/{h2,h4,h6}/)
+# 2. Run H2, H3, H4, H6 over the matched cohort (routes to outputs/hypothesis_testing/after_resampling/{h2,h3,h4,h6}/)
 .venv/bin/python3 -m src.scripts.hypothesis_testing.h2.main --sampler matched
+.venv/bin/python3 -m src.scripts.hypothesis_testing.h3.main --sampler matched
 .venv/bin/python3 -m src.scripts.hypothesis_testing.h4.main --sampler matched
 .venv/bin/python3 -m src.scripts.hypothesis_testing.h6.main --sampler matched
 ```

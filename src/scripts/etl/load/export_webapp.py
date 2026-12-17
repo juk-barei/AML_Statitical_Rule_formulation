@@ -1,11 +1,11 @@
 """Export a ready-to-load Web Application serving bundle from a frozen snapshot.
 
 Reads ``wallet_features.parquet`` and ``cohort_wallet.parquet`` (and optionally
-``clean_wallet_hops.parquet``) directly via DuckDB—no live PostgreSQL mirror
-required—drops ``*_exact`` and crawl-provenance columns, computes rule flags
-(``s1_pass``..``s6_pass``) and calibrated ``risk_score`` from ``rule_config.json``,
-and writes a single ``wallet_serving`` data file plus ``wallet_serving.sql``,
-``manifest.json``, and a concise ``README.md``.
+``clean_wallet_hops.parquet`` / H5 distance output) directly via DuckDB—no live
+PostgreSQL mirror required—drops ``*_exact`` and crawl-provenance columns,
+joins the H1 hold-time artifact, computes combined Phase-1 ``risk_score`` from
+``combined_score_config.json``, and writes a single ``wallet_serving`` data file
+plus ``wallet_serving.sql``, ``manifest.json``, and a concise ``README.md``.
 
 Run from ``dev/data_analysis``:
 
@@ -31,13 +31,21 @@ from src.scripts.config import ROOT
 DEFAULT_SNAPSHOT_DIR = (
     ROOT / "outputs" / "etl" / "load" / "phase1_transformed_transform_20261127T224625Z"
 )
-DEFAULT_RULE_CONFIG = (
+DEFAULT_COMBINED_CONFIG = (
     ROOT
     / "outputs"
     / "statistical_learning"
-    / "rule_based"
+    / "combined"
     / "full"
-    / "2026-12-04_12-36-06_layhok14_rule_config.json"
+    / "2026-12-16_12-46-14_kimhong_combined_score_config.json"
+)
+DEFAULT_H1_HOLD_TIME = (
+    ROOT
+    / "outputs"
+    / "eda"
+    / "additional"
+    / "full"
+    / "2026-12-09_22-43-50_kimhong_s1_hold_time_wallet.parquet"
 )
 DEFAULT_OUT_ROOT = ROOT / "outputs" / "etl" / "load"
 
@@ -62,6 +70,7 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
 
     -- Rule metrics (S1..S6)
     min_passthrough_sec_usdt       DOUBLE PRECISION,
+    avg_hold_time_prop             DOUBLE PRECISION,
     in_out_vol_ratio_usdt          DOUBLE PRECISION,
     burst_ratio_usdt               DOUBLE PRECISION,
     burst_ratio_usdt_any           DOUBLE PRECISION,
@@ -92,7 +101,16 @@ CREATE TABLE IF NOT EXISTS wallet_serving (
     s4_pass                        BOOLEAN,
     s5_score                       DOUBLE PRECISION,
     s6_pass                        BOOLEAN,
-    risk_score                     DOUBLE PRECISION,
+    risk_score                     DOUBLE PRECISION,       -- Combined Phase-1 calibrated probability p(w) in [0,1]
+    risk_tier                      VARCHAR(8),             -- low | medium | high | none
+    combined_h2_burst_pass         BOOLEAN,
+    combined_h2_short_lifetime_pass BOOLEAN,
+    combined_h4_gas_overlap_pass   BOOLEAN,
+    combined_h6_band_cv_pass       BOOLEAN,
+    hong_h1_long_hold_pass         BOOLEAN,
+    hong_h3_lifetime_proxy         BOOLEAN,
+    graph_distance_hops            INTEGER,
+    h5_proximity_le2               BOOLEAN,
 
     snapshot_id                    VARCHAR(80)      NOT NULL,
     updated_at                     TIMESTAMPTZ      NOT NULL DEFAULT NOW()
@@ -146,6 +164,18 @@ def _sha256_file(path: Path) -> str:
         while chunk := handle.read(8 * 1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _parquet_columns(path: Path) -> set[str]:
+    """Return the column names in a Parquet file without loading rows."""
+    con = duckdb.connect()
+    try:
+        rows = con.execute(
+            f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(str(path))})"
+        ).fetchall()
+    finally:
+        con.close()
+    return {str(row[0]) for row in rows}
 
 
 def _find_snapshot_parquet(snapshot_dir: Path, table_name: str) -> Path:
@@ -216,18 +246,243 @@ def build_risk_score_sql(rule_config: dict[str, Any]) -> str:
     return f"(1.0 / (1.0 + exp(-least(greatest({cal_logit}, -30.0), 30.0))))"
 
 
+def _activity_band_sql() -> str:
+    """Resolve the STL activity band from ``f.total_tx_count``."""
+    return (
+        "(CASE WHEN f.total_tx_count <= 1 THEN 'tx_0_1' "
+        "WHEN f.total_tx_count <= 4 THEN 'tx_2_4' "
+        "WHEN f.total_tx_count <= 19 THEN 'tx_5_19' "
+        "ELSE 'tx_20_plus' END)"
+    )
+
+
+def _indicator_hit_sql(value_expr: str, sign: str, cutoff: float) -> str:
+    """Return a 1.0/0.0 SQL CASE expression for a finite threshold indicator."""
+    if sign == ">":
+        op = ">"
+    elif sign == "<=":
+        op = "<="
+    elif sign == "<":
+        op = "<"
+    elif sign == ">=":
+        op = ">="
+    else:
+        raise ValueError(f"Unsupported indicator sign: {sign!r}")
+    return (
+        f"(CASE WHEN {value_expr} IS NOT NULL AND isfinite({value_expr}) "
+        f"AND {value_expr} {op} {float(cutoff)!r} THEN 1.0 ELSE 0.0 END)"
+    )
+
+
+def build_combined_score_sql(
+    config: dict[str, Any],
+    *,
+    h1_value_expr: str = "h.avg_hold_time_prop",
+) -> dict[str, str]:
+    """Build DuckDB SQL expressions matching ``predict_combined_score``."""
+    band_expr = _activity_band_sql()
+    comp = config.get("components") or {}
+    activity_weights = config.get("activity_weights") or {}
+
+    activity_case = "(CASE " + " ".join(
+        f"WHEN {band_expr} = {band!r} THEN {float(weight)!r}"
+        for band, weight in activity_weights.items()
+    ) + " ELSE 0.0 END)"
+
+    h1 = comp.get("h1") or {}
+    if h1.get("enabled", False):
+        h1_hit = _indicator_hit_sql(
+            h1_value_expr,
+            str(h1.get("sign", ">=")),
+            float(h1.get("cutoff", 0.0)),
+        )
+        h1_weight = float(h1.get("weight", 0.0))
+    else:
+        h1_hit = "0.0"
+        h1_weight = 0.0
+
+    h3 = comp.get("h3") or {}
+    h3_bands = h3.get("bands") or {}
+    if h3.get("enabled", False) and h3_bands:
+        h3_parts = []
+        h3_weight_parts = []
+        for band, spec in h3_bands.items():
+            value_expr = f"f.{spec.get('variable', 'in_degree_usdt')}"
+            hit = _indicator_hit_sql(
+                value_expr,
+                str(spec.get("sign", ">=")),
+                float(spec.get("cutoff", 0.0)),
+            )
+            h3_parts.append(f"WHEN {band_expr} = {band!r} THEN {hit}")
+            h3_weight_parts.append(
+                f"WHEN {band_expr} = {band!r} AND {hit} = 1.0 "
+                f"THEN {float(spec.get('weight', 0.0))!r}"
+            )
+        h3_hit = "(CASE " + " ".join(h3_parts) + " ELSE 0.0 END)"
+        h3_weight_expr = "(CASE " + " ".join(h3_weight_parts) + " ELSE 0.0 END)"
+    else:
+        h3_hit = "0.0"
+        h3_weight_expr = "0.0"
+
+    h2b = comp.get("h2_burst") or {}
+    if h2b.get("enabled", False):
+        burst_val = "COALESCE(f.burst_ratio_usdt, 0.0)"
+        h2b_hit = _indicator_hit_sql(
+            burst_val,
+            str(h2b.get("sign", ">=")),
+            float(h2b.get("cutoff", 0.5)),
+        )
+        h2b_weight = float(h2b.get("weight", 0.0))
+    else:
+        h2b_hit = "0.0"
+        h2b_weight = 0.0
+
+    h2lt = comp.get("h2_short_lifetime") or {}
+    if h2lt.get("enabled", False):
+        h2lt_bands = h2lt.get("bands") or ["tx_5_19", "tx_20_plus"]
+        band_cond = " OR ".join(f"{band_expr} = {band!r}" for band in h2lt_bands)
+        h2lt_val = "f.log1p_tx_lifetime_days"
+        h2lt_op = "<=" if str(h2lt.get("sign", "<=")) == "<=" else ">="
+        h2lt_hit = (
+            f"(CASE WHEN ({band_cond}) AND {h2lt_val} IS NOT NULL "
+            f"AND isfinite({h2lt_val}) AND {h2lt_val} {h2lt_op} "
+            f"{float(h2lt.get('cutoff', 1.5))!r} THEN 1.0 ELSE 0.0 END)"
+        )
+        h2lt_weight = float(h2lt.get("weight", 0.0))
+    else:
+        h2lt_hit = "0.0"
+        h2lt_weight = 0.0
+
+    h4 = comp.get("h4_gas_overlap") or {}
+    if h4.get("enabled", False):
+        h4_hit = _indicator_hit_sql(
+            "f.jaccard_index",
+            str(h4.get("sign", ">")),
+            float(h4.get("cutoff", 0.0)),
+        )
+        h4_weight = float(h4.get("weight", 0.0))
+    else:
+        h4_hit = "0.0"
+        h4_weight = 0.0
+
+    h6 = comp.get("h6_band_cv") or {}
+    if h6.get("enabled", False):
+        low_bands = h6.get("low_bands") or ["tx_2_4", "tx_5_19"]
+        high_band = str(h6.get("high_band", "tx_20_plus"))
+        low_cond = " OR ".join(f"{band_expr} = {band!r}" for band in low_bands)
+        cv_val = "f.log1p_cv_delta_t_all"
+        low_low = (
+            f"({low_cond}) AND {cv_val} IS NOT NULL AND isfinite({cv_val}) "
+            f"AND {cv_val} >= {float(h6.get('low_cutoff', 1.0))!r}"
+        )
+        high_high = (
+            f"{band_expr} = {high_band!r} AND {cv_val} IS NOT NULL "
+            f"AND isfinite({cv_val}) AND {cv_val} <= {float(h6.get('high_cutoff', 0.8))!r}"
+        )
+        h6_hit = f"(CASE WHEN {low_low} OR {high_high} THEN 1.0 ELSE 0.0 END)"
+        h6_weight = float(h6.get("weight", 0.0))
+    else:
+        h6_hit = "0.0"
+        h6_weight = 0.0
+
+    logit = (
+        f"({float(config.get('intercept', 0.0))!r} + {activity_case} "
+        f"+ {h1_weight!r} * {h1_hit} + {h3_weight_expr} "
+        f"+ {h2b_weight!r} * {h2b_hit} + {h2lt_weight!r} * {h2lt_hit} "
+        f"+ {h4_weight!r} * {h4_hit} + {h6_weight!r} * {h6_hit})"
+    )
+    raw_prob = f"(1.0 / (1.0 + exp(-least(greatest({logit}, -30.0), 30.0))))"
+    p_clip = f"least(greatest({raw_prob}, 1e-6), 1.0 - 1e-6)"
+    cal = config.get("platt_calibration") or {}
+    cal_logit = (
+        f"({float(cal.get('slope', 1.0))!r} * ln({p_clip} / (1.0 - {p_clip})) "
+        f"+ {float(cal.get('intercept', 0.0))!r})"
+    )
+    p_expr = f"(1.0 / (1.0 + exp(-least(greatest({cal_logit}, -30.0), 30.0))))"
+
+    points = config.get("operating_points") or {}
+    high = float((points.get("high") or {}).get("threshold", 1.0))
+    medium = float((points.get("medium") or {}).get("threshold", 1.0))
+    low = float((points.get("low") or {}).get("threshold", 1.0))
+    tier_expr = (
+        f"(CASE WHEN {p_expr} >= {high!r} THEN 'high' "
+        f"WHEN {p_expr} >= {medium!r} THEN 'medium' "
+        f"WHEN {p_expr} >= {low!r} THEN 'low' ELSE 'none' END)"
+    )
+
+    return {
+        "band": band_expr,
+        "h1_hit": h1_hit,
+        "h3_hit": h3_hit,
+        "h2_burst_hit": h2b_hit,
+        "h2_short_lifetime_hit": h2lt_hit,
+        "h4_hit": h4_hit,
+        "h6_hit": h6_hit,
+        "risk_score": p_expr,
+        "risk_tier": tier_expr,
+    }
+
+
 def build_wallet_serving_select_sql(
     features_path: Path,
     cohort_path: Path,
     snapshot_id: str,
-    rule_config: dict[str, Any] | None,
+    combined_config: dict[str, Any] | None,
+    *,
+    h1_hold_time_path: Path | None = None,
+    h5_distance_path: Path | None = None,
 ) -> str:
     """Return the DuckDB SELECT query that assembles ``wallet_serving``."""
-    risk_expr = (
-        build_risk_score_sql(rule_config)
-        if rule_config is not None
-        else "CAST(NULL AS DOUBLE)"
+    h1_value_expr = "h.avg_hold_time_prop" if h1_hold_time_path is not None else "f.avg_hold_time_prop"
+    h5_expr = (
+        "d.graph_distance_hops" if h5_distance_path is not None else "CAST(NULL AS INTEGER)"
     )
+    h5_cutoff = 2
+    if combined_config is not None:
+        h5_cutoff = int(((combined_config.get("components") or {}).get("h5") or {}).get("cutoff_hops", 2))
+        exprs = build_combined_score_sql(combined_config, h1_value_expr=h1_value_expr)
+        risk_score_expr = exprs["risk_score"]
+        risk_tier_expr = exprs["risk_tier"]
+        h1_flag_expr = f"({exprs['h1_hit']} = 1.0)"
+        h3_flag_expr = f"({exprs['h3_hit']} = 1.0)"
+        h2b_flag_expr = f"({exprs['h2_burst_hit']} = 1.0)"
+        h2lt_flag_expr = f"({exprs['h2_short_lifetime_hit']} = 1.0)"
+        h4_flag_expr = f"({exprs['h4_hit']} = 1.0)"
+        h6_flag_expr = f"({exprs['h6_hit']} = 1.0)"
+    else:
+        risk_score_expr = "CAST(NULL AS DOUBLE)"
+        risk_tier_expr = "CAST(NULL AS VARCHAR)"
+        h1_flag_expr = "CAST(NULL AS BOOLEAN)"
+        h3_flag_expr = "CAST(NULL AS BOOLEAN)"
+        h2b_flag_expr = "CAST(NULL AS BOOLEAN)"
+        h2lt_flag_expr = "CAST(NULL AS BOOLEAN)"
+        h4_flag_expr = "CAST(NULL AS BOOLEAN)"
+        h6_flag_expr = "CAST(NULL AS BOOLEAN)"
+
+    if h5_distance_path is not None:
+        h5_flag_expr = (
+            f"(CASE WHEN {h5_expr} IS NULL THEN NULL "
+            f"WHEN {h5_expr} <= {h5_cutoff} THEN TRUE ELSE FALSE END)"
+        )
+    else:
+        h5_flag_expr = "CAST(NULL AS BOOLEAN)"
+
+    joins = [
+        f"FROM read_parquet({_sql_literal(str(features_path))}) f",
+        f"JOIN read_parquet({_sql_literal(str(cohort_path))}) c USING (wallet_address)",
+    ]
+    if h1_hold_time_path is not None:
+        joins.append(
+            f"LEFT JOIN read_parquet({_sql_literal(str(h1_hold_time_path))}) h "
+            "ON h.wallet_address = f.wallet_address"
+        )
+    if h5_distance_path is not None:
+        joins.append(
+            f"LEFT JOIN read_parquet({_sql_literal(str(h5_distance_path))}) d "
+            "ON d.wallet_address = f.wallet_address"
+        )
+    from_clause = "\n".join(joins)
+
     return f"""\
 SELECT
     f.wallet_address AS address,
@@ -242,6 +497,7 @@ SELECT
     f.usdt_volume,
     f.tx_lifetime_days,
     f.min_passthrough_sec_usdt,
+    {h1_value_expr} AS avg_hold_time_prop,
     f.in_out_vol_ratio_usdt,
     f.burst_ratio_usdt,
     f.burst_ratio_usdt_any,
@@ -272,12 +528,19 @@ SELECT
         ELSE 0.0
     END AS s5_score,
     CASE WHEN f.elig_h6_all THEN (f.h6_pass_all = 1) END AS s6_pass,
-    {risk_expr} AS risk_score,
+    {risk_score_expr} AS risk_score,
+    {risk_tier_expr} AS risk_tier,
+    {h2b_flag_expr} AS combined_h2_burst_pass,
+    {h2lt_flag_expr} AS combined_h2_short_lifetime_pass,
+    {h4_flag_expr} AS combined_h4_gas_overlap_pass,
+    {h6_flag_expr} AS combined_h6_band_cv_pass,
+    {h1_flag_expr} AS hong_h1_long_hold_pass,
+    {h3_flag_expr} AS hong_h3_lifetime_proxy,
+    {h5_expr} AS graph_distance_hops,
+    {h5_flag_expr} AS h5_proximity_le2,
     {_sql_literal(snapshot_id)} AS snapshot_id,
     NOW() AS updated_at
-FROM read_parquet({_sql_literal(str(features_path))}) f
-JOIN read_parquet({_sql_literal(str(cohort_path))}) c
-  USING (wallet_address)
+{from_clause}
 """
 
 
@@ -337,7 +600,7 @@ def _write_bundle_readme(
         f"- **Source snapshot:** `{snapshot_id}`\n"
         f"- **Wallets:** `{row_count:,}`\n"
         f"- **Files:**\n"
-        f"  - `{wallet_filename}`: Ready-to-load `wallet_serving` table (`*_exact` and raw tx excluded, `s1`–`s6` & `risk_score` precomputed).\n"
+        f"  - `{wallet_filename}`: Ready-to-load `wallet_serving` table (`*_exact` and raw tx excluded, combined Phase-1 `risk_score`/`risk_tier` and component flags precomputed).\n"
         f"{hop_line}"
         f"  - `wallet_serving.sql`: `CREATE TABLE`, `\\copy` command, and post-load `PRIMARY KEY` / indexes.\n"
         f"  - `manifest.json`: Row counts and SHA-256 checksums.\n\n"
@@ -358,7 +621,9 @@ def export_webapp_bundle(
     snapshot_dir: Path,
     out_dir: Path,
     *,
-    rule_config_path: Path | None = DEFAULT_RULE_CONFIG,
+    combined_config_path: Path | None = DEFAULT_COMBINED_CONFIG,
+    h1_hold_time_path: Path | None = DEFAULT_H1_HOLD_TIME,
+    h5_distance_path: Path | None = None,
     file_format: str = "csv",
     include_hops: bool = False,
     force: bool = False,
@@ -374,12 +639,29 @@ def export_webapp_bundle(
         if include_hops
         else None
     )
+    has_native_h1 = "avg_hold_time_prop" in _parquet_columns(features_path)
+    h1_hold_time_path = Path(h1_hold_time_path) if h1_hold_time_path else None
+    h5_distance_path = Path(h5_distance_path) if h5_distance_path else None
 
-    rule_config: dict[str, Any] | None = None
-    if rule_config_path is not None:
-        if not rule_config_path.is_file():
-            raise FileNotFoundError(f"Rule config not found: {rule_config_path}")
-        rule_config = json.loads(rule_config_path.read_text(encoding="utf-8"))
+    if has_native_h1:
+        # ETL L3 has promoted avg_hold_time_prop; do not require/join the legacy artifact.
+        h1_hold_time_path = None
+    else:
+        if h1_hold_time_path is None:
+            raise FileNotFoundError(
+                "Snapshot wallet_features lacks avg_hold_time_prop; pass --h1-hold-time "
+                "with the legacy H1 hold-time parquet."
+            )
+        if not h1_hold_time_path.is_file():
+            raise FileNotFoundError(f"H1 hold-time parquet not found: {h1_hold_time_path}")
+    if h5_distance_path is not None and not h5_distance_path.is_file():
+        raise FileNotFoundError(f"H5 distance parquet not found: {h5_distance_path}")
+
+    combined_config: dict[str, Any] | None = None
+    if combined_config_path is not None:
+        if not combined_config_path.is_file():
+            raise FileNotFoundError(f"Combined score config not found: {combined_config_path}")
+        combined_config = json.loads(combined_config_path.read_text(encoding="utf-8"))
 
     if out_dir.exists():
         if not force:
@@ -397,7 +679,9 @@ def export_webapp_bundle(
         features_path=features_path,
         cohort_path=cohort_path,
         snapshot_id=snapshot_dir.name,
-        rule_config=rule_config,
+        combined_config=combined_config,
+        h1_hold_time_path=h1_hold_time_path,
+        h5_distance_path=h5_distance_path,
     )
 
     copy_opts = "(HEADER, FORMAT CSV)" if file_format == "csv" else "(FORMAT PARQUET, COMPRESSION ZSTD)"
@@ -461,7 +745,10 @@ def export_webapp_bundle(
     manifest = {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source_snapshot": snapshot_dir.name,
-        "rule_config": rule_config_path.name if rule_config_path else None,
+        "combined_config": combined_config_path.name if combined_config_path else None,
+        "h1_source": "wallet_features.avg_hold_time_prop" if has_native_h1 else (h1_hold_time_path.name if h1_hold_time_path else None),
+        "h1_hold_time": h1_hold_time_path.name if h1_hold_time_path else None,
+        "h5_distance": h5_distance_path.name if h5_distance_path else None,
         "format": file_format,
         "files": files_meta,
     }
@@ -482,15 +769,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help=f"Source transformed Parquet snapshot directory (default: {DEFAULT_SNAPSHOT_DIR})",
     )
     parser.add_argument(
-        "--rule-config",
+        "--combined-config",
         type=Path,
-        default=DEFAULT_RULE_CONFIG,
-        help="Path to rule_config.json for precomputing risk_score (default: latest full export).",
+        default=DEFAULT_COMBINED_CONFIG,
+        help="Path to combined_score_config.json for precomputing the final risk score (default: latest combined full config).",
+    )
+    parser.add_argument(
+        "--h1-hold-time",
+        type=Path,
+        default=DEFAULT_H1_HOLD_TIME,
+        help="Legacy H1 hold-time parquet fallback (ignored when wallet_features already has avg_hold_time_prop).",
+    )
+    parser.add_argument(
+        "--h5-distance",
+        type=Path,
+        default=None,
+        help="Optional parquet with wallet_address and graph_distance_hops for the separate h5_proximity_le2 flag.",
     )
     parser.add_argument(
         "--no-risk-score",
         action="store_true",
-        help="Leave risk_score as NULL instead of precomputing from rule_config.json.",
+        help="Leave combined risk_score/risk_tier/flags as NULL instead of precomputing from combined_score_config.json.",
     )
     parser.add_argument(
         "--out-dir",
@@ -522,11 +821,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir = args.out_dir or (DEFAULT_OUT_ROOT / f"webapp_serving_{stamp}")
-    rule_cfg = None if args.no_risk_score else args.rule_config
+    combined_cfg = None if args.no_risk_score else args.combined_config
     manifest = export_webapp_bundle(
         snapshot_dir=args.snapshot_dir,
         out_dir=out_dir,
-        rule_config_path=rule_cfg,
+        combined_config_path=combined_cfg,
+        h1_hold_time_path=args.h1_hold_time,
+        h5_distance_path=args.h5_distance,
         file_format=args.format,
         include_hops=args.include_hops,
         force=args.force,
