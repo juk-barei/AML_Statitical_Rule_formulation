@@ -1,0 +1,59 @@
+name: Bug / Cleanup Task
+description: Fix a bug, data/SQL anomaly, plot issue, stale file, or dependency issue.
+title: "[BUG-subcategory]: "
+labels: ["BUG"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Stage
+      options:
+        - "ETL"
+        - "EDA"
+        - "HP_TEST"
+        - "STL"
+        - "benchmark"
+        - "viz"
+        - "general"
+    validations:
+      required: true
+
+  - type: input
+    id: subcategory
+    attributes:
+      label: Subcategory (lowercase)
+      placeholder: "univariate"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is broken & how to reproduce
+      description: Include command/script, file path & line number, and snapshot ID if data-related.
+      value: |
+        Observed:
+        ...
+
+        Expected:
+        ...
+
+        Reproduce:
+        ```bash
+        # command or test
+        ```
+        Snapshot / Data source:
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Root cause fixed inside one subcategory without unrelated refactors.
+        - [ ] Regression test added/updated in owning `<stage>/tests/` and `uv run pytest` passes.
+        - [ ] Cohort/terminology invariants preserved (`unlabeled` never pooled into `licit`, no crossed `wallet_class × hop`).
+        - [ ] Commit uses `[BUG-<subcategory>]: <short imperative description>` on `author/<stage>`.
+    validations:
+      required: true

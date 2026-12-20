@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Collaboration Convention
+    url: ../blob/main/docs/dev/github_convention.md
+    about: Area, subcategory, label, branch, and commit rules.
+  - name: Project Contract (AGENTS.md)
+    url: ../blob/main/AGENTS.md
+    about: Data authority, SQL-first, cohort, and repository layout rules.
+  - name: Project Glossary
+    url: ../blob/main/docs/context/glossary.md
+    about: Canonical terminology (S1–S6, H1–H6, cohort levels).
