@@ -22,10 +22,9 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from psycopg2.extras import execute_values
 
-from src.scripts.etl.db import get_local_engine, validate_schema_name
 from src.scripts.eda._shared.hold_time import HoldEvent, compute_wallet_hold_time
+from src.scripts.etl.db import get_local_engine, validate_schema_name
 
 STAGING_TABLE = "_stg_feat_hold_time"
 
@@ -160,12 +159,13 @@ def write_hold_time_staging(
     try:
         cur = raw.cursor()
         cur.execute(ddl)
+        placeholders = ", ".join(["%s"] * len(STAGING_COLUMNS))
         insert_sql = (
             f"INSERT INTO {schema}.{STAGING_TABLE} ("
             + ", ".join(STAGING_COLUMNS)
-            + ") VALUES %s"
+            + f") VALUES ({placeholders})"
         )
-        execute_values(cur, insert_sql, rows, page_size=5000)
+        cur.executemany(insert_sql, rows)
         raw.commit()
     finally:
         raw.close()
