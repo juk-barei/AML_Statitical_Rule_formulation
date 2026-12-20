@@ -3,34 +3,11 @@ description: Fix a bug, data/SQL anomaly, plot issue, stale file, or dependency 
 title: "[BUG-subcategory]: "
 labels: ["BUG"]
 body:
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area / Stage
-      options:
-        - "ETL"
-        - "EDA"
-        - "HP_TEST"
-        - "STL"
-        - "benchmark"
-        - "viz"
-        - "general"
-    validations:
-      required: true
-
-  - type: input
-    id: subcategory
-    attributes:
-      label: Subcategory (lowercase)
-      placeholder: "univariate"
-    validations:
-      required: true
-
   - type: textarea
-    id: problem
+    id: description
     attributes:
-      label: What is broken & how to reproduce
-      description: Include command/script, file path & line number, and snapshot ID if data-related.
+      label: Description
+      description: Include observed vs. expected behavior, command/script, file path & line number, and snapshot ID if data-related.
       value: |
         Observed:
         ...

@@ -3,7 +3,7 @@
 
 > **Snapshot baseline:** `phase1_transformed_transform_20261127T224625Z` (`9,876,867` wallets: `17,046` `illicit`, `3,959,525` `suspicious`, `5,180,495` `licit`, `719,801` `unlabeled`).  
 > **Matched cohort baseline (`after_resampling/shared/`):** `91,667` wallets (`17,046` `illicit` 100% census, `17,046` 2D-CEM `licit` controls, `57,575` `suspicious` across `500 / 15,598` whole seeds with `max_cluster_size = 10,000`).  
-> **Canonical terminology:** See [GLOSSARY.md](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/docs/context/GLOSSARY.md). Research questions are `H1`–`H6`; AML rules are `S1`–`S6`; null/alternative hypotheses are `H0`/`Ha` (never `H1`).
+> **Canonical terminology:** See [GLOSSARY.md](context/GLOSSARY.md). Research questions are `H1`–`H6`; AML rules are `S1`–`S6`; null/alternative hypotheses are `H0`/`Ha` (never `H1`).
 
 ---
 
@@ -247,7 +247,7 @@ flowchart TD
 
 Sources: [strata.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/hypothesis_testing/resampling/strata.py), [design.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/hypothesis_testing/resampling/design.py), [draw.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/hypothesis_testing/resampling/draw.py), [balance.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/hypothesis_testing/resampling/balance.py).
 
-**Why resampling exists:** In the raw population (`before_resampling`), `illicit` and `licit` have drastically different transaction-volume and token-mix distributions. Comparing them directly suffers from **Simpson's Paradox** (for example, continuous `H2` lifetime flips from $\delta = +0.466$ before matching to $\delta = -0.239$ after 2D CEM matching per [current_progress_and_gaps.md](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/docs/context/current_progress_and_gaps.md#L16)).
+**Why resampling exists:** In the raw population (`before_resampling`), `illicit` and `licit` have drastically different transaction-volume and token-mix distributions. Comparing them directly suffers from **Simpson's Paradox** (for example, continuous `H2` lifetime flips from $\delta = +0.466$ before matching to $\delta = -0.239$ after 2D CEM matching per [final_report.md](context/final_report.md)).
 
 #### 2D Coarsened Exact Matching (CEM) & Whole-Seed Cluster Design
 
@@ -359,6 +359,6 @@ During the Phase 1 read-only audit of the codebase, two minor documentation/alig
 1. **Activity band granularity differs between Resampling and STL (now documented in `GLOSSARY.md`):**
    - [resampling/strata.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/hypothesis_testing/resampling/strata.py#L14-L20) uses **5 bands** (`tx_0_1`, `tx_2_4`, `tx_5_19`, `tx_20_99`, `tx_100_plus`).
    - [statistical_learning/shared/preprocessing.py](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/src/scripts/statistical_learning/shared/preprocessing.py#L35-L62) collapses the upper two into **4 bands** (`tx_0_1`, `tx_2_4`, `tx_5_19`, `tx_20_plus`).
-   - Documented under `Activity Bands (5-band vs. 4-band)` in [GLOSSARY.md](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/docs/context/GLOSSARY.md).
+   - Documented under `Activity Bands (5-band vs. 4-band)` in [GLOSSARY.md](context/GLOSSARY.md).
 2. **Branch naming wording drift (aligned):**
    - [AGENTS.md](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/AGENTS.md) §2 is now aligned with [github_convention.md](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/docs/dev/github_convention.md#L21-L30) (`author/{etl,eda,hp_test,stl,benchmark,general}`).

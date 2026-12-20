@@ -3,7 +3,7 @@
 
 - **Scope:** Tables, columns, compute/indexing rules, `H1`–`H6` readiness, statistical inference constraints, and ML anti-leakage guardrails for working with the frozen Phase-1 transformed Parquet snapshot.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
-- **Related:** [`handoff-webapp-team.md`](handoff-webapp-team.md), [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/context/glossary.md`](../../../context/glossary.md), [`docs/dev/software_concepts/10-sql-rules.md`](../../software_concepts/10-sql-rules.md).
+- **Related:** [`handoff-webapp-team.md`](handoff-webapp-team.md), [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/context/GLOSSARY.md`](../../../context/GLOSSARY.md), [`docs/dev/software_concepts/10-sql-rules.md`](../../software_concepts/10-sql-rules.md).
 
 > [!NOTE]
 > `manifest.json` sets `"partial": true` and `"status": "unknown"` only because the derived PostgreSQL `transform` schema has no `_etl_progress` table. All 5 exported tables are **100% row-complete** and reconciled (`0` row diff between `cohort_wallet` and `wallet_features`, `110/116` exact raw-vs-transformed parity, `6/116` expected H1 deterministic tie-break improvement).

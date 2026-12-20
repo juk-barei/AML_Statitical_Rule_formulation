@@ -5,7 +5,7 @@
 - **Primary references:** 
   - Textbooks: Lind et al. (*Basic Statistics for Business & Economics*, Ch 8 & 12), Bluman (*Elementary Statistics*, Ch 1 & 14), James et al. (*An Introduction to Statistical Learning - ISLR*, Ch 5).
   - Primary Literature: Bellei et al. (*Elliptic2: Subgraph Representation Learning for AML*, 2024), Meiklejohn et al. (*A Fistful of Bitcoins*, 2013).
-  - Internal: `docs/context/assumptions.md`, `docs/context/sampling_evaluation.md`, `docs/dev/hypothesis_testing/general/workflow-and-hypothesis-boundary.md`.
+  - Internal: `docs/dev/hypothesis_testing/general/workflow-and-hypothesis-boundary.md`, `docs/dev/hypothesis_testing/resampling/tripartite-matched-cohort.md`.
 
 ---
 

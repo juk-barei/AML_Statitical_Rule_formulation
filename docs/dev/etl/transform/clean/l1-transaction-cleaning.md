@@ -3,7 +3,6 @@
 
 - **Code:** `src/scripts/etl/transform/clean/{rules.py,01_clean_transactions.sql,02_clean_wallet_hops.sql,03_clean_indexes.sql,main.py}`
 - **Tests:** `src/scripts/etl/transform/clean/tests/test_clean.py`
-- **Evidence:** `docs/context/transform_phase_recommendations.md`, `docs/context/ingestion_anomaly_validation.md`
 
 ## Mechanism
 
