@@ -1,3 +1,5 @@
 timestamp,username,wallet_class,n_wallets,n_naive_smurf,n_window_smurf,pct_naive_smurf,pct_window_smurf,overwritten
-2026-12-04_13-08-45,layhok14,illicit,10889,1,337,0.01,3.09,False
-2026-12-04_13-08-45,layhok14,licit,1500,0,29,0.0,1.93,False
+2026-12-04_13-08-45,layhok14,illicit,10889,1,337,0.01,3.09,True
+2026-12-04_13-08-45,layhok14,licit,1500,0,29,0.0,1.93,True
+2026-12-20_14-22-22,layhok14,illicit,10889,1,337,0.01,3.09,False
+2026-12-20_14-22-22,layhok14,licit,1500,0,29,0.0,1.93,False
