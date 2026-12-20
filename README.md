@@ -7,7 +7,7 @@
 
 ## Overview
 
-This repository provides the end-to-end data engineering, exploratory data analysis, hypothesis testing, and statistical learning pipeline for formulating anti-money laundering (AML) detection rules on cryptocurrency wallets. Research hypotheses are partitioned by owner:
+This repository provides the end-to-end data engineering, exploratory data analysis, hypothesis testing, and statistical learning pipeline for formulating anti-money laundering (AML) detection rules on USDT wallets in TRON chain. Research hypotheses are partitioned by owner:
 
 | Owner | Hypotheses |
 | --- | --- |
