@@ -1,8 +1,8 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-17 | Edit count: 17 -->
+<!-- Last updated: 2026-12-20 | Edit count: 18 -->
 
 This file is the short, enforceable contract for agents working in this repo.
-Detailed evidence and decisions live in `docs/context/step_1_profiling_samples.md`.
+Durable contracts and results live in `docs/context/` (`GLOSSARY.md`, `cohort_contract.md`, `export_contract.md`, `final_report.md`).
 
 ## Task execution
 
@@ -38,7 +38,7 @@ The user commits, creates the branch, or approves the plan first.
 Every stall and phase report names the location (directories/files), scope (area / subcategory / label), and the exact next action for the user.
 
 ## Data authority
-- Terminology is canonical in `docs/context/glossary.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
+- Terminology is canonical in `docs/context/GLOSSARY.md`: rules are `S1`–`S6`, research questions `H1`–`H6`, null/alternative `H0`/`Ha` (never `H1`), and the four implemented cohort levels in `cohort_wallet` are `illicit`, `suspicious`, `licit`, and `unlabeled` (never `background`, and never pool `unlabeled` into `licit`).
 - **PostgreSQL mirror** is the analysis dataset. `src/scripts/etl/extract/main.py` is the only writer of the local mirror; `src/scripts/etl/load/main.py` is the designated writer for shared exports.
 - `datasets/*.csv` is a **stale, partial export**. Never mix CSV and mirror counts in one table or conclusion.
 - State the snapshot and row counts beside any quantitative claim.

@@ -5,7 +5,6 @@
 - **Primary references:**
   - [`train-fold-scaling-and-model-gate.md`](train-fold-scaling-and-model-gate.md)
   - [`docs/context/final_report.md`](../../context/final_report.md)
-  - [`docs/context/current_progress_and_gaps.md`](../../context/current_progress_and_gaps.md)
   - [`docs/dev/hypothesis_testing/general/seed-cluster-resampling.md`](../hypothesis_testing/general/seed-cluster-resampling.md)
   - [`docs/dev/hypothesis_testing/general/workflow-and-hypothesis-boundary.md`](../hypothesis_testing/general/workflow-and-hypothesis-boundary.md)
 

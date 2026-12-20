@@ -3,13 +3,13 @@
 
 - **Scope:** Defines the updated analytical findings, data boundaries, and exact procedural stopping point for teammates working on hypothesis testing (`H1`–`H6`).
 - **Key Directive:** Teammates must execute **only up to the 8-Step Hypothesis Testing workflow** (Steps 1–8). **DO NOT proceed to threshold fine-tuning (ROC/PR curve optimization) or weight estimation yet.**
-- **Primary References:** [`all_hypothesis.md`](all_hypothesis.md), [`overall_flow.md`](../overall_flow.md), [`docs/context/final_report.md`](../../../context/final_report.md), [`docs/context/sampling_evaluation.md`](../../../context/sampling_evaluation.md), [`docs/dev/etl/load/handoff-ds-hypothesis-team.md`](../../etl/load/handoff-ds-hypothesis-team.md).
+- **Primary References:** [`all_hypothesis.md`](all_hypothesis.md), [`docs/context/final_report.md`](../../../context/final_report.md), [`docs/dev/etl/load/handoff-ds-hypothesis-team.md`](../../etl/load/handoff-ds-hypothesis-team.md).
 
 ---
 
 ## 1. Background: Why the Original Literature Heuristics Failed
 
-The initial AML heuristics in [`all_hypothesis.md`](all_hypothesis.md) were formulated from early Bitcoin literature (*e.g., Meiklejohn et al., 2013; Möser et al., 2014*). When tested against real-world TRON USDT mainnet data in [`final_report.md`](file:///home/annoy/projects/team/capstone-1/dev/data_analysis/docs/context/final_report.md), empirical tests surfaced major domain realities:
+The initial AML heuristics in [`all_hypothesis.md`](all_hypothesis.md) were formulated from early Bitcoin literature (*e.g., Meiklejohn et al., 2013; Möser et al., 2014*). When tested against real-world TRON USDT mainnet data in [`final_report.md`](../../../context/final_report.md), empirical tests surfaced major domain realities:
 
 ```
 ┌─────────────────────────────────┐      ┌─────────────────────────────────┐      ┌─────────────────────────────────┐
@@ -87,7 +87,7 @@ Teammates must complete **Phase 1 Hypothesis Testing (Steps 1–8)**, but **MUST
 ```
 
 ### A. What the Teammate MUST Do (The 8-Step ANOVA Workflow)
-For each assigned hypothesis (`H1`–`H6`), follow [`docs/context/test_plan.md`](../../../context/test_plan.md):
+For each assigned hypothesis (`H1`–`H6`), follow the 8-step ANOVA workflow and per-hypothesis design docs under `docs/dev/hypothesis_testing/`:
 
 1. **Step 1 (Response & Factor):** Define the continuous response metric (*e.g., `log1p_tx_lifetime_days`*) and factor `wallet_class` (`illicit` vs. `licit` clean contrast; `suspicious` nested).
 2. **Step 2 (Hypotheses & $\alpha$):** State $H_0$ (no difference) and $H_a$ (directional difference); set $\alpha = 0.05$.

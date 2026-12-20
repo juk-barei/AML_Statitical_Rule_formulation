@@ -1,18 +1,17 @@
-# Transformation Execution, Export & Audit Runbook (Proposal)
-<!-- Created: 2026-11-27 | Last updated: 2026-11-27 | Edit count: 2 -->
+# Transformation Execution, Export & Audit Runbook
+<!-- Created: 2026-11-27 | Last updated: 2026-12-20 | Edit count: 3 -->
 
 Step-by-step runbook for manually reviewing, executing, exporting, and auditing the L1–L3 transformation pipeline without touching L0 raw tables (`illicit.*`, `licit.*`). All `.sql` files are directly executable in `psql` / DBeaver (no template placeholders).
 
 ## 1. Branch Review & Merge Order
 
-Each phase sits on its own narrow branch for review before merging into `main`:
+Historical merge order used for the initial L1–L3 transform:
 
-1. `layhok/general-docs` — decision & forensic validation docs (`docs/context/{transform_phase_recommendations,ingestion_anomaly_validation}.md`)
-2. `layhok/etl-load` — `default_out_dir()` fix pointing to `outputs/etl/load/` (`src/scripts/etl/load/`)
-3. `layhok/etl-clean` — L1 cleaning (`src/scripts/etl/transform/clean/`)
-4. `layhok/etl-cohort` — L2 cohort priority (`src/scripts/etl/transform/cohort/`)
-5. `layhok/etl-features` — L3 H1–H6 features (`src/scripts/etl/transform/features/`)
-6. `layhok/etl-transform-audit` — verification/cleanup SQL, stage comparator, and execution runbook (`90_verify_transform_counts.sql`, `99_drop_transform_schema.sql`, `compare_stages.py`, `tasks/etl/`)
+1. `layhok/etl-load` — `default_out_dir()` fix pointing to `outputs/etl/load/` (`src/scripts/etl/load/`)
+2. `layhok/etl-clean` — L1 cleaning (`src/scripts/etl/transform/clean/`)
+3. `layhok/etl-cohort` — L2 cohort priority (`src/scripts/etl/transform/cohort/`)
+4. `layhok/etl-features` — L3 H1–H6 features (`src/scripts/etl/transform/features/`)
+5. `layhok/etl-transform-audit` — verification/cleanup SQL, stage comparator, and execution runbook (`90_verify_transform_counts.sql`, `99_drop_transform_schema.sql`, `compare_stages.py`, `tasks/etl/`)
 
 ## 2. Offline Verification (Zero PostgreSQL Writes)
 
@@ -86,4 +85,4 @@ python -m src.scripts.etl.transform.profile.compare_stages
 ## 5. End-of-Project Cleanup & Documentation Freshness
 
 - After the frozen transformed Parquet snapshot is verified and archived, run `src/scripts/etl/transform/99_drop_transform_schema.sql` (`DROP SCHEMA IF EXISTS transform CASCADE;`) to reclaim local PostgreSQL disk space cleanly without touching L0 (`illicit.*`, `licit.*`).
-- Refresh stale pre-ingestion counts in `docs/context/cohort_contract.md`, `docs/context/sampling_evaluation.md`, and `docs/context/glossary.md` once the transformed snapshot is frozen.
+- Refresh counts in `docs/context/cohort_contract.md` and `docs/context/GLOSSARY.md` whenever a new transformed snapshot is frozen.
