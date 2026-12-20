@@ -1,11 +1,10 @@
 # Technical Documentation (`docs/dev/`)
-<!-- Last updated: 2026-12-20 | Edit count: 2 -->
+<!-- Last updated: 2026-12-20 | Edit count: 3 -->
 
 > Enforceable rules live in [`AGENTS.md`](../../AGENTS.md) (`docs/dev/` notes). This file is a quick index.
 
 `docs/dev/` mirrors `src/scripts/` and `outputs/` so mechanism notes sit beside the areas they describe:
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — high-level repository layout.
 - [`github_convention.md`](github_convention.md) — branch, label, and commit rules.
 - [`DEP_guides.md`](DEP_guides.md) / [`WA_guides.md`](WA_guides.md) — team handoff & setup guides.
 - `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `viz/` — post-implementation mechanism notes (why a design was chosen, its limits, and how to verify it).

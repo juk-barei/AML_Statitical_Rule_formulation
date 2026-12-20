@@ -37,5 +37,4 @@ Run everything from `dev/data_analysis`:
 
 ## DEP Handoff & Upstream References
 
-- **Online DB Data Engineering Feedback:** [`docs/dev/etl/extract/online-db-data-engineering-feedback.md`](etl/extract/online-db-data-engineering-feedback.md) — verified upstream ingestion bugs (`4444.444444` TRX conversion artifact, TRC-20 `Approval` sentinels, pre-mainnet timestamps, asymmetric `fee_trx`, cross-schema `tx_hash` conflicts), unused tables/columns to drop (`hex_address`, `pipeline_crawl_state`, 96–100% NULL account timestamps), 1-SUN dust hop-crawl fixes, and pre-freeze SQL verification checks.
 - **DS / Hypothesis Testing Handoff (`H1`–`H6` / ML):** [`docs/dev/etl/load/handoff-ds-hypothesis-team.md`](etl/load/handoff-ds-hypothesis-team.md) — frozen transformed Parquet inventory, DuckDB query patterns, `H1`–`H6` readiness, and anti-leakage guardrails.
