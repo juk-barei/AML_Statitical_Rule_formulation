@@ -1,97 +1,129 @@
-# Data and Statistical Analysis for Rule formulation for AML in Crypto
-<!-- Last updated: 2026-12-15 | Edit count: 6 -->
-## Description
-Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
+# Data and Statistical Analysis for AML Rule Formulation in Cryptocurrency
+<!-- Last updated: 2026-12-20 | Edit count: 7 -->
 
-> **Contributors & AI Agents:** Read [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/README.md`](docs/dev/README.md) before making changes.
+[![CI](https://github.com/juk-barei/AML_Statitical_Rule_formulation/actions/workflows/ci.yml/badge.svg)](https://github.com/juk-barei/AML_Statitical_Rule_formulation/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-%3E%3D3.14-3776AB?logo=python&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+## Overview
+
+This repository provides the end-to-end data engineering, exploratory data analysis, hypothesis testing, and statistical learning pipeline for formulating anti-money laundering (AML) detection rules on cryptocurrency wallets. Research hypotheses are partitioned by owner:
+
+| Owner | Hypotheses |
+| --- | --- |
+| Hong | **H1, H3, H5** |
+| Hok | **H2, H4, H6** |
+
+> **Note for Contributors & AI Agents:** Review [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/README.md`](docs/dev/README.md) prior to modifying code or documentation.
 
 ## Prerequisites
 
-You can adopt the project to your development workflow. As of mine, I use `uv` as the package manager. Here is the list of prerequisites:
+- **Python:** `>= 3.14`
+- **Package manager:** [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (recommended; standard virtual environments are also compatible)
 
-- `uv`: [install here only if you want](https://docs.astral.sh/uv/getting-started/installation/)
-- minimum `python-version`: 3.14
+## Quick Start
 
-## QuickStart (for new comers and DPA teammate)
+Execute all commands below from the repository root (`data_analysis`).
 
-Run everything from the repo root (`data_analysis`).
+### 1. Install Dependencies
 
-1. Sync the packages:
+Synchronize locked dependencies and install the package in editable mode:
 
-   ```bash
-   uv sync
-   ```
+```bash
+uv sync
+uv pip install -e .
+```
 
-2. Install the project in editable mode:
+### 2. Configure Local User Scope
 
-   ```bash
-   uv pip install -e .
-   ```
+Initialize your local username (persisted to the gitignored `.user_config.toml`) for user-scoped output naming:
 
-3. Initialize your local username (saved to gitignored `.user_config.toml` for user-scoped outputs):
+```bash
+uv run init-env
+```
 
-   ```bash
-   uv run init-env
-   ```
+### 3. Stage Provided Data Artifacts
 
-3. Place the author-provided data folders into the default directories the
-   pipeline reads from (no online DB or ETL run required):
+Place the author-provided data exports into their default input directories. This enables running the analysis pipeline without connecting to the upstream database or re-running ETL.
 
-   - **Transformed Parquet snapshot** (`phase1_transformed_*` folder) -> `outputs/etl/load/`
-   - **Resampled cohort export** (`shared/` folder containing `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv`) -> `outputs/hypothesis_testing/after_resampling/shared/`
+| Artifact | Target Directory |
+| --- | --- |
+| Transformed Parquet snapshot (`phase1_transformed_*`) | `outputs/etl/load/` |
+| Resampled cohort export (`shared/` containing `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv`) | `outputs/hypothesis_testing/after_resampling/shared/` |
 
-   **Linux / macOS:**
-   Given you download the folder and got zip format downloaded to your laptop:
-   ```bash
-   mkdir -p outputs/etl/load outputs/hypothesis_testing/after_resampling/shared
-   unzip -q path/to/phase1_transformed_snapshot.zip -d outputs/etl/load/
-   unzip -q path/to/after_resampling_shared.zip -d outputs/hypothesis_testing/after_resampling/shared/
-   ```
-   **Windows (PowerShell):**
-   Given you download the folder and got zip format downloaded to your laptop:
+If the exports are distributed as `.zip` archives:
 
-   ```powershell
-   New-Item -ItemType Directory -Force -Path outputs/etl/load, outputs/hypothesis_testing/after_resampling/shared | Out-Null
-   Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
-   Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
-   ```
-4. Run the unified pipeline from `main.py` (`--stages ht` automatically refreshes `after_resampling/shared/` via `run_resampling_pipeline()` before running H2/H4/H6; pass `--include-etl` to extract `illicit` & `licit` from `online_db`, run `clean`/`cohort`/`features`, and export `--schema transform --stage transformed`)
+**Linux / macOS:**
 
-   ```bash
-   # Start from EDA (no ETL) -> Hypothesis Testing (before & after resampling) -> Statistical Learning
+```bash
+mkdir -p outputs/etl/load outputs/hypothesis_testing/after_resampling/shared
+unzip -q path/to/phase1_transformed_snapshot.zip -d outputs/etl/load/
+unzip -q path/to/after_resampling_shared.zip -d outputs/hypothesis_testing/after_resampling/shared/
+```
 
-   # 1.1. Default (if available compute is limited):
-   python main.py --mode capped
+**Windows (PowerShell):**
 
-   # 1.2. Full-frame (for high compute, keeps 2D CEM for after_resampling):
-   python main.py --mode full
+```powershell
+New-Item -ItemType Directory -Force -Path outputs/etl/load, outputs/hypothesis_testing/after_resampling/shared | Out-Null
+Expand-Archive -Path path\to\phase1_transformed_snapshot.zip -DestinationPath outputs/etl/load/ -Force
+Expand-Archive -Path path\to\after_resampling_shared.zip -DestinationPath outputs/hypothesis_testing/after_resampling/shared/ -Force
+```
 
-   # 1.3. Parallel ML CV + benchmark recording options (see src/scripts/benchmark/README.md):
-   python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
+### 4. Execute the Pipeline
 
-   # 1.4. Overwrite prior user artifacts & mark matching CSV rows as overwritten:
-   python main.py --mode capped --overwrite True
-   ```
+Run the unified entry point `main.py`. Passing `--stages ht` automatically refreshes `after_resampling/shared/` via `run_resampling_pipeline()` before running H2, H4, and H6. Pass `--include-etl` to extract `illicit` and `licit` schemas from `online_db`, execute `clean`/`cohort`/`features`, and export with `--schema transform --stage transformed`.
 
-   - **Overwrite vs. Append (default):** By default (without `--overwrite`), non-appendable artifacts (PNG, PDF, JSON, MD) are written as new timestamped files alongside old ones, and appendable CSVs append new rows (`overwritten=False`). With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts for your user are deleted before writing the new timestamped file, and matching prior rows in appendable CSVs are marked `overwritten=True`.
-   - **Generated plot images are gitignored (`outputs/**/*.png`, `outputs/**/*.pdf`):** Only tabular CSV/JSON/MD outputs are tracked to keep the repository lightweight. Regenerate all analytical and publication figures locally with:
-     - `python main.py --mode capped` (or `--mode full`) — regenerates `eda/{univariate,bivariate,multivariate,additional}`, `hypothesis_testing/`, `statistical_learning/`, `viz/`, and single-mode `benchmark/` plots.
-     - `python main.py --stages viz --overwrite` (or `python -m src.scripts.viz.main --mode all --overwrite`) — regenerates `outputs/viz/{engineering,internal}/` directly from tracked CSVs.
-     - `python -m src.scripts.benchmark.main` — regenerates multi-mode `outputs/benchmark/plots/*_compare.png`.
-     - `python -m src.scripts.eda.profile.main` — regenerates `outputs/eda/profile/` figures (requires local DB / profiling inputs).
-   - **Check module options:** Run `python main.py --help` (or `python -m <module> --help`) to see all available flags before running a script.
+```bash
+# Default pipeline (EDA -> Hypothesis Testing [before & after resampling] -> Statistical Learning)
 
-## DEP, WA, or reviewer setup.
-- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/team_guides.md`](docs/dev/team_guides.md).
-- **For WA team**: use [`docs/dev/team_guides.md`](docs/dev/team_guides.md) and [`docs/dev/handoff_webapp.md`](docs/dev/handoff_webapp.md).
+# Capped mode (recommended for constrained compute environments):
+python main.py --mode capped
 
-## Into development of this project? Start here:
-- [`docs/dev/README.md`](docs/dev/README.md): technical docs index and organization.
-- [`AGENTS.md`](AGENTS.md): project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
-- [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
-- [`GLOSSARY.md`](./docs/context/GLOSSARY.md): Terminologies used in this repository.
-- [`Benchmark_performance`](./src/scripts/benchmark/README.md): Run benchmarking comparison produced from performance tracking json file produced from running `main.py` at the root of this project. Notable flag for this module is `--compare`.
-## LICENSE
-The Repository is under the MIT LICENSE.
+# Full-frame mode (for high-compute environments; retains 2D CEM for after_resampling):
+python main.py --mode full
 
-## Author: Layhok Leng
+# Parallel ML cross-validation with benchmark reporting (see src/scripts/benchmark/README.md):
+python main.py --mode full --n-jobs max --stl-mode ml --benchmark_report True
+
+# Overwrite prior user artifacts and mark matching CSV rows as overwritten:
+python main.py --mode capped --overwrite True
+```
+
+Inspect all available CLI flags before running any entry point:
+
+```bash
+python main.py --help
+python -m <module> --help
+```
+
+### Output Behavior & Figure Regeneration
+
+- **Append vs. Overwrite:** By default (without `--overwrite`), non-appendable artifacts (`.png`, `.pdf`, `.json`, `.md`) are written as new timestamped files alongside existing ones, and appendable CSVs receive new rows with `overwritten=False`. With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts belonging to your user are removed before writing the replacement file, and matching prior CSV rows are marked `overwritten=True`.
+- **Plot Artifacts:** Generated images (`outputs/**/*.png`, `outputs/**/*.pdf`) are gitignored to keep the repository lightweight; only tabular CSV, JSON, and Markdown outputs are tracked. Regenerate figures locally with:
+  - `python main.py --mode capped` (or `--mode full`) — regenerates `eda/{univariate,bivariate,multivariate,additional}`, `hypothesis_testing/`, `statistical_learning/`, `viz/`, and single-mode `benchmark/` figures.
+  - `python main.py --stages viz --overwrite` (or `python -m src.scripts.viz.main --mode all --overwrite`) — regenerates `outputs/viz/{engineering,internal}/` directly from tracked CSVs.
+  - `python -m src.scripts.benchmark.main` — regenerates multi-mode `outputs/benchmark/plots/*_compare.png`.
+  - `python -m src.scripts.eda.profile.main` — regenerates `outputs/eda/profile/` figures (requires local database / profiling inputs).
+
+## Team & Reviewer Setup
+
+- **DEP Team & Reviewers:** Full end-to-end setup from the online database is documented in [`docs/dev/team_guides.md`](docs/dev/team_guides.md).
+- **WA Team:** Refer to [`docs/dev/team_guides.md`](docs/dev/team_guides.md) and [`docs/dev/handoff_webapp.md`](docs/dev/handoff_webapp.md).
+
+## Documentation
+
+| Resource | Description |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | Project contract covering data authority, cohort definitions, inference rules, workflow, and output layout. |
+| [`docs/dev/README.md`](docs/dev/README.md) | Technical documentation index and organization. |
+| [`src/scripts/README.md`](src/scripts/README.md) | Codebase index: module areas, shared helpers, and writer conventions. |
+| [`docs/context/GLOSSARY.md`](docs/context/GLOSSARY.md) | Canonical terminology used across this repository. |
+| [`src/scripts/benchmark/README.md`](src/scripts/benchmark/README.md) | Performance benchmarking comparison workflow (`--compare`) using JSON traces generated by `main.py`. |
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Author
+
+Layhok Leng
