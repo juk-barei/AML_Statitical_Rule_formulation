@@ -13,7 +13,10 @@ import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 from src.scripts.hypothesis_testing.h5.data import load_h5_frames, s5_score
-from src.scripts.hypothesis_testing.h5.trend import cochran_armitage_trend, spearman_trend
+from src.scripts.hypothesis_testing.h5.trend import (
+    cochran_armitage_trend,
+    spearman_trend,
+)
 
 SNAPSHOT_ID = "phase1_transformed_transform_20261127T224625Z"
 

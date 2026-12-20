@@ -12,19 +12,21 @@ from src.scripts.eda._shared.export import (
     resolve_eda_section_output_dir,
     write_section_manifest,
 )
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 from src.scripts.eda._shared.snapshot_io import (
     VALID_RUN_MODES,
     load_transformed_snapshot,
     sample_wallets_for_mode,
 )
 from src.scripts.eda.univariate.metrics import PLOT_GRID_COLUMNS
-from src.scripts.eda.univariate.plots_categorical import plot_univariate_categorical_overview
+from src.scripts.eda.univariate.plots_categorical import (
+    plot_univariate_categorical_overview,
+)
 from src.scripts.eda.univariate.plots_numerical import (
     plot_monthly_tx_timeseries,
     plot_univariate_numerical_grid,
     plot_univariate_skew_and_outliers,
 )
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 
 def run_univariate_eda(
@@ -68,7 +70,7 @@ def run_univariate_eda(
             {
                 "figure": out_path.name,
                 "table": get_tabular_output_path(out_dir, stem).name,
-                "summary_rows": int(len(summary)),
+                "summary_rows": len(summary),
             }
         )
 

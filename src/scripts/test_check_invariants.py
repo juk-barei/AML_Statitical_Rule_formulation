@@ -45,6 +45,8 @@ class TestCheckInvariants(unittest.TestCase):
                 "# AGENTS\n"
                 "<!-- Last updated: 2026-12-20 | Edit count: 1 -->\n"
                 "- real: `src/scripts/real.py`\n"
+                "- untracked runtime ignored: `outputs/etl/load/`\n"
+                "- untracked archive ignored: `tasks/_archive/`\n"
                 "- wildcard ignored: `outputs/etl/load/phase*`\n"
                 "- placeholder ignored: `docs/dev/<name>.md`\n"
                 "- brace ignored: `src/scripts/{etl,eda}`\n"

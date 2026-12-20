@@ -8,7 +8,9 @@ from src.scripts.eda.univariate.metrics import (
     compute_numerical_summary,
     compute_sturges_bins,
 )
-from src.scripts.eda.univariate.plots_categorical import plot_univariate_categorical_overview
+from src.scripts.eda.univariate.plots_categorical import (
+    plot_univariate_categorical_overview,
+)
 from src.scripts.eda.univariate.plots_numerical import (
     plot_monthly_tx_timeseries,
     plot_univariate_numerical_grid,
@@ -23,8 +25,8 @@ __all__ = [
     "compute_monthly_tx_timeseries",
     "compute_numerical_summary",
     "compute_sturges_bins",
-    "plot_univariate_categorical_overview",
     "plot_monthly_tx_timeseries",
+    "plot_univariate_categorical_overview",
     "plot_univariate_numerical_grid",
     "plot_univariate_skew_and_outliers",
 ]

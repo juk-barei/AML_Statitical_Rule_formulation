@@ -21,7 +21,11 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from src.scripts.config import COHORT_ORDER, S1_HOLD_TIME_METHODS, S1_PRIMARY_HOLD_TIME_METHOD
+from src.scripts.config import (
+    COHORT_ORDER,
+    S1_HOLD_TIME_METHODS,
+    S1_PRIMARY_HOLD_TIME_METHOD,
+)
 from src.scripts.eda._shared.export import resolve_eda_section_output_dir
 from src.scripts.eda._shared.hold_time import HoldEvent, compute_wallet_hold_time
 from src.scripts.eda._shared.snapshot_io import (
@@ -296,7 +300,7 @@ def write_hold_time_artifact(
             "phase": snapshot.phase,
             "methods": list(S1_HOLD_TIME_METHODS),
             "primary_method": S1_PRIMARY_HOLD_TIME_METHOD,
-            "n_wallets": int(len(frame)),
+            "n_wallets": len(frame),
             "cohort_counts": cohort_counts,
             "columns": list(HOLD_TIME_COLUMNS),
             "note": "Eligible wallets only (usdt_in_volume>0 AND usdt_out_volume>0); USDT events; same-second IN/OUT = hold 0.",
@@ -313,7 +317,7 @@ def write_hold_time_artifact(
     return {
         "artifact_path": str(artifact_path),
         "manifest_path": str(manifest_path),
-        "n_wallets": int(len(frame)),
+        "n_wallets": len(frame),
         "snapshot_id": snapshot.snapshot_id,
     }
 

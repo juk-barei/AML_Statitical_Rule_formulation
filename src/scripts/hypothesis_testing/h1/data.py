@@ -19,7 +19,10 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.config import OUTPUT, RULE_THRESHOLDS
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, open_snapshot_duckdb
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    open_snapshot_duckdb,
+)
 from src.scripts.hypothesis_testing.resampling import SamplingDesign, matched_sampler
 from src.scripts.hypothesis_testing.shared.sampling import SampleRequest
 
@@ -187,7 +190,7 @@ def seed_dependence_from_frame(frame: pd.DataFrame) -> dict[str, float]:
     means = grouped.mean().to_numpy(dtype=float)
     variances = grouped.var(ddof=1).to_numpy(dtype=float)
     return {
-        "n_seeds": int(len(sizes)),
+        "n_seeds": len(sizes),
         "n_wallets": int(sizes.sum()),
         "icc_oneway": oneway_icc(sizes, means, variances),
         "cluster_n_max": int(sizes.max()),

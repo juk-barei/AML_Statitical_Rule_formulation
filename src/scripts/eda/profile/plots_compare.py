@@ -144,8 +144,8 @@ def plot_raw_vs_transformed_shift(
         ax2.barh(y2 - 0.17, cm["count_raw"].clip(lower=0.5), height=0.32, color=STATUS_COLORS["error"], alpha=0.82, label="raw")
         ax2.barh(y2 + 0.17, cm["count_tr"].clip(lower=0.5), height=0.32, color=STATUS_COLORS["retained"], alpha=0.92, label="transformed")
         for yi, row in zip(y2, cm.itertuples(index=False), strict=True):
-            raw_c = int(round(row.count_raw))
-            tr_c = int(round(row.count_tr))
+            raw_c = round(row.count_raw)
+            tr_c = round(row.count_tr)
             note_txt = f"{format_compact(raw_c)} → 0" if tr_c == 0 and raw_c > 0 else f"{format_compact(raw_c)} → {format_compact(tr_c)}"
             ax2.text(
                 max(row.count_raw, row.count_tr, 1.0) * 1.18,

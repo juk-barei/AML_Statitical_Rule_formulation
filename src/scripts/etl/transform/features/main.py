@@ -16,6 +16,7 @@ Usage (execute step-by-step or end-to-end):
 from __future__ import annotations
 
 import argparse
+import importlib
 import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -27,7 +28,6 @@ from sqlalchemy.engine import Engine
 
 from src.scripts.config import ETL_OUTPUT_DIR
 from src.scripts.etl.db import get_local_engine, validate_schema_name
-import importlib
 
 _HOLD_STEP = importlib.import_module(
     "src.scripts.etl.transform.features.06_feat_hold_time"

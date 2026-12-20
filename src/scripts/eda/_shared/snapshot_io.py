@@ -16,14 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import duckdb
+import numpy as np
 import pandas as pd
 
 from src.scripts.config import (
     BANNED_ANALYSIS_COLUMNS,
     COHORT_ORDER,
-    DEFAULT_WALLET_SAMPLE_ROWS,
+    DEFAULT_WALLET_SAMPLE_ROWS,  # noqa: F401 — re-exported for _shared callers
     LOAD_EXPORT_DIR,
     MAX_WALLET_SAMPLE_ROWS,
 )

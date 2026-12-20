@@ -34,14 +34,8 @@ jobs:
       - name: Test invariant checker
         run: uv run pytest src/scripts/test_check_invariants.py -v
 
-      # Advisory until existing backlog is cleared; tighten to hard gates once green:
-      # - 221 pre-existing ruff findings repo-wide
-      # - test_main_cli.py::test_default_parse_args expects ['eda', 'ht', 'stl'] (now includes 'viz')
-      # - transform/features/tests/test_features.py imports psycopg2 (not in pyproject.toml)
-      - name: Lint (advisory — baseline backlog)
-        continue-on-error: true
-        run: uv run ruff check . --statistics
+      - name: Lint src/scripts
+        run: uv run ruff check src/scripts/
 
-      - name: Full pure-rule & unit test suite (advisory — baseline backlog)
-        continue-on-error: true
-        run: uv run pytest --ignore=src/scripts/etl/transform/features/tests/test_features.py -q
+      - name: Full pure-rule & unit test suite
+        run: uv run pytest -q

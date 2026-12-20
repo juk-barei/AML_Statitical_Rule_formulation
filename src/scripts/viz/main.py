@@ -9,7 +9,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.scripts.config import EDA_OUTPUT_DIR, HYPOTHESIS_TESTING_OUTPUT_DIR, VIZ_OUTPUT_DIR
+from src.scripts.config import (
+    EDA_OUTPUT_DIR,
+    HYPOTHESIS_TESTING_OUTPUT_DIR,
+    VIZ_OUTPUT_DIR,
+)
 from src.scripts.output_utils import get_tabular_output_path, set_overwrite_outputs
 from src.scripts.viz.viz_modes import (
     DISPLAY_LABELS,

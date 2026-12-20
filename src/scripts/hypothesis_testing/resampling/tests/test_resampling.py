@@ -27,7 +27,6 @@ from src.scripts.hypothesis_testing.resampling import (
     sql_has_usdt_expr,
     sql_stratum_key_expr,
     validate_sample_budget,
-    write_matched_cohort,
 )
 from src.scripts.hypothesis_testing.resampling.main import main
 from src.scripts.hypothesis_testing.shared import SampleRequest
@@ -326,7 +325,9 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
                 sampler.draw(other_snap, SampleRequest(columns=("total_tx_count",)))
 
     def test_before_after_contrast_reads_mode_subdirs_and_omega_squared(self) -> None:
-        from src.scripts.hypothesis_testing.resampling.balance import build_before_after_contrast
+        from src.scripts.hypothesis_testing.resampling.balance import (
+            build_before_after_contrast,
+        )
         from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -371,8 +372,14 @@ class TestMatchedCohortFixtureAndSampler(unittest.TestCase):
 
     def test_mega_seed_rank_order_row_weights_dedup_contrast_and_empty_csv(self) -> None:
         import math
-        from src.scripts.hypothesis_testing.resampling.balance import build_before_after_contrast
-        from src.scripts.hypothesis_testing.shared.proportions import two_proportion_contrast, write_ht_csv
+
+        from src.scripts.hypothesis_testing.resampling.balance import (
+            build_before_after_contrast,
+        )
+        from src.scripts.hypothesis_testing.shared.proportions import (
+            two_proportion_contrast,
+            write_ht_csv,
+        )
         from src.scripts.output_utils import append_csv_rows, get_tabular_output_path
 
         with tempfile.TemporaryDirectory() as tmp:

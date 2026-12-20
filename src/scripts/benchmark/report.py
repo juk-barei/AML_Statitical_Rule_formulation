@@ -1,7 +1,6 @@
 """Report and visualization generator for capped vs. full & parallelism benchmarks."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 from typing import Any
 
@@ -247,7 +246,7 @@ def _snapshot_dtype_summary(snapshot_dir: Path | None = None) -> tuple[int, list
             by_dtype[dt_str][1] += est_mb
         rows = sorted(((k, int(v[0]), v[1]) for k, v in by_dtype.items()), key=lambda x: x[2], reverse=True)
         return n_rows, rows
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional diagnostic summary; never fail benchmark report
         return None
 
 
@@ -508,7 +507,10 @@ def generate_reports(
     env_meta: dict[str, Any] | None = None,
     overwrite: bool = False,
 ) -> dict[str, Path]:
-    from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
+    from src.scripts.output_utils import (
+        get_artifact_output_path,
+        get_tabular_output_path,
+    )
 
     subpart_rows, stage_rows, overview = build_comparison_rows(records)
     suffix = "_compare" if compare else ""

@@ -37,7 +37,7 @@ from src.scripts.hypothesis_testing.resampling.strata import (
     sql_stratum_key_expr,
 )
 from src.scripts.hypothesis_testing.shared.proportions import resolve_ht_output_dir
-from src.scripts.hypothesis_testing.shared.sampling import SampleRequest, Sampler
+from src.scripts.hypothesis_testing.shared.sampling import Sampler, SampleRequest
 
 RESAMPLING_EXTRA_COLUMNS: tuple[str, ...] = (
     "activity_band",
@@ -87,11 +87,13 @@ def _analytical_wallet_columns(
 
 def build_matched_cohort(
     snapshot: TransformedSnapshot,
-    design: SamplingDesign = SamplingDesign(),
+    design: SamplingDesign | None = None,
     *,
     threads: int | None = None,
 ) -> MatchedCohort:
     """Construct the tripartite matched cohort from a frozen transformed snapshot."""
+    if design is None:
+        design = SamplingDesign()
     band_sql = sql_activity_band_case("total_tx_count")
     usdt_sql = sql_has_usdt_expr("usdt_tx_count")
     key_sql = sql_stratum_key_expr("total_tx_count", "usdt_tx_count")
@@ -366,7 +368,7 @@ def build_matched_cohort(
             "cluster_sampling_weight": susp_weight,
         },
         "strata_counts": {q.stratum_key: q.to_manifest_entry() for q in quotas},
-        "total_sample_size": int(len(wallets_df)),
+        "total_sample_size": len(wallets_df),
         "created_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -521,7 +523,11 @@ def write_matched_cohort(
 ) -> dict[str, Path]:
     """Write ``matched_cohort.parquet``, ``sampling_manifest.json``, and ``nflow.csv``."""
     from src.scripts.hypothesis_testing.shared.proportions import write_ht_csv
-    from src.scripts.output_utils import get_artifact_output_path, get_timestamp_str, with_user_metadata
+    from src.scripts.output_utils import (
+        get_artifact_output_path,
+        get_timestamp_str,
+        with_user_metadata,
+    )
 
     target = (
         Path(out_dir)
@@ -576,7 +582,7 @@ def _manifest_matches_design(manifest: Mapping[str, Any], design: SamplingDesign
 
 def matched_sampler(
     *,
-    design: SamplingDesign = SamplingDesign(),
+    design: SamplingDesign | None = None,
     cohort_dir: Path | None = None,
 ) -> Sampler:
     """Return a ``Sampler`` that serves ``SampleRequest`` draws from the matched cohort.
@@ -589,6 +595,8 @@ def matched_sampler(
       and design parameters match; otherwise materializes ``build_matched_cohort``
       in memory so synthetic fixtures and custom seeds work without side effects.
     """
+    if design is None:
+        design = SamplingDesign()
     cached_cohort: dict[str, MatchedCohort] = {}
 
     def _draw(snapshot: TransformedSnapshot, request: SampleRequest) -> WalletSample:

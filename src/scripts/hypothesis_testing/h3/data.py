@@ -32,7 +32,10 @@ from src.scripts.config import (
     H3_FANOUT_DEGREE,
     H3_WINDOW_SEC,
 )
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, open_snapshot_duckdb
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    open_snapshot_duckdb,
+)
 from src.scripts.hypothesis_testing.shared.sampling import SampleRequest
 
 ARMS_3: tuple[str, ...] = ("illicit", "suspicious", "licit")
@@ -68,8 +71,7 @@ def _sample_cv(count: int, total: float, total_sq: float) -> float:
     if not np.isfinite(mean) or mean <= 0.0:
         return float("nan")
     var = (total_sq - total * total / count) / (count - 1)
-    if var < 0.0:
-        var = 0.0
+    var = max(var, 0.0)
     return float(np.sqrt(var) / mean)
 
 
@@ -129,9 +131,8 @@ def window_pass(
             if degree > max_degree:
                 max_degree = degree
                 min_cv_at_max = cv
-            elif degree == max_degree and np.isfinite(cv):
-                if not np.isfinite(min_cv_at_max) or cv < min_cv_at_max:
-                    min_cv_at_max = cv
+            elif degree == max_degree and np.isfinite(cv) and (not np.isfinite(min_cv_at_max) or cv < min_cv_at_max):
+                min_cv_at_max = cv
             if degree >= degree_threshold and np.isfinite(cv) and cv < cv_threshold:
                 passed = True
 

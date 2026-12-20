@@ -26,6 +26,12 @@ from src.scripts.eda._shared.style import (
     apply_theme,
     stamp_figure,
 )
+from src.scripts.output_utils import (
+    append_csv_rows,
+    get_artifact_output_path,
+    get_tabular_output_path,
+    with_user_metadata,
+)
 from src.scripts.statistical_learning.ml.model import (
     PlattCalibrator,
     WeightedGBDT,
@@ -36,12 +42,6 @@ from src.scripts.statistical_learning.ml.model import (
     export_ml_model,
     out_of_fold_platt_calibrate,
     outer_holdout_split,
-)
-from src.scripts.output_utils import (
-    append_csv_rows,
-    get_artifact_output_path,
-    get_tabular_output_path,
-    with_user_metadata,
 )
 from src.scripts.statistical_learning.shared.preprocessing import (
     ALL_MODEL_FEATURES,
@@ -241,8 +241,8 @@ def run_statistical_learning(
     gbdt_metrics = compute_pr_and_roc_auc(y, oof_gbdt_platt, sample_weight=weights)
 
     extra_rows = [
-        {"fold": "oof_overall_platt", "n_val": int(len(df)), **oof_metrics},
-        {"fold": "oof_gbdt", "n_val": int(len(df)), **gbdt_metrics},
+        {"fold": "oof_overall_platt", "n_val": len(df), **oof_metrics},
+        {"fold": "oof_gbdt", "n_val": len(df), **gbdt_metrics},
     ]
     if "activity_band" in df.columns:
         strat = compute_stratified_metrics(y, oof_platt, df["activity_band"].to_numpy(), sample_weight=weights)
@@ -314,7 +314,7 @@ def run_statistical_learning(
     coef_csv = get_tabular_output_path(out_dir, "coefficients")
     append_csv_rows(coef_csv, coef_df.to_dict(orient="records"))
 
-    n_rows_total = int(len(df))
+    n_rows_total = len(df)
     full_pre = FoldPreprocessor()
     X_full = full_pre.fit_transform(df, sample_weight=weights)
     full_glm = WeightedLogisticRegression(l2_reg=l2_reg).fit(X_full, y, sample_weight=weights)
@@ -383,7 +383,7 @@ def run_statistical_learning(
             )
             del X_susp, s_scores
         del susp_df
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional suspicious monotonicity check
         suspicious_mono = None
     gc.collect()
 

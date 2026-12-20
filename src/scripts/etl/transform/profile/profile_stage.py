@@ -1294,7 +1294,7 @@ def _build_transformed_db_overview(
             if sub.empty:
                 continue
             total_rows = int(sub["rows"].iloc[0])
-            n_cols = int(len(sub))
+            n_cols = len(sub)
             null_cells = int(pd.to_numeric(sub["nulls"], errors="coerce").fillna(0).sum())
             denom = total_rows * n_cols
             mins = [str(v) for v in sub["min"].dropna().tolist() if str(v)]

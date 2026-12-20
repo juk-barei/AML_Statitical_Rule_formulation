@@ -17,7 +17,6 @@ from src.scripts.statistical_learning.ml.model import (
     compute_pr_and_roc_auc,
 )
 from src.scripts.statistical_learning.shared.preprocessing import (
-    ALL_MODEL_FEATURES,
     CONTINUOUS_FEATURES,
     ELIGIBILITY_FLAGS,
     FoldPreprocessor,
@@ -79,7 +78,9 @@ def _write_synthetic_stl_snapshot(base_dir: Path) -> Path:
 
 class TestStatisticalLearning(unittest.TestCase):
     def test_derive_stl_stratification_columns(self) -> None:
-        from src.scripts.statistical_learning.shared.preprocessing import derive_stl_stratification_columns
+        from src.scripts.statistical_learning.shared.preprocessing import (
+            derive_stl_stratification_columns,
+        )
 
         df_in = pd.DataFrame({"total_tx_count": [0, 1, 2, 4, 5, 19, 20, 150], "usdt_tx_count": [0, 1, 0, 2, 5, 0, 10, 50]})
         out = derive_stl_stratification_columns(df_in)
@@ -92,7 +93,9 @@ class TestStatisticalLearning(unittest.TestCase):
             derive_stl_stratification_columns(pd.DataFrame({"usdt_tx_count": [1]}))
 
     def test_fold_preprocessor_zero_leakage(self) -> None:
-        from src.scripts.statistical_learning.shared.preprocessing import DERIVED_FEATURES
+        from src.scripts.statistical_learning.shared.preprocessing import (
+            DERIVED_FEATURES,
+        )
 
         self.assertNotIn("band_tx_2_4_x_log1p_cv_delta_t_all", DERIVED_FEATURES)
         train_df = pd.DataFrame(
@@ -202,7 +205,10 @@ class TestStatisticalLearning(unittest.TestCase):
             out_of_fold_platt_calibrate,
             outer_holdout_split,
         )
-        from src.scripts.statistical_learning.rule_based import RuleBasedScorer, evaluate_rule_based
+        from src.scripts.statistical_learning.rule_based import (
+            RuleBasedScorer,
+            evaluate_rule_based,
+        )
         from src.scripts.statistical_learning.shared.preprocessing import (
             stratified_group_kfold_indices,
             temporal_era_split,
@@ -261,7 +267,10 @@ class TestStatisticalLearning(unittest.TestCase):
         self.assertEqual(mono["is_monotone_nonincreasing"], 1.0)
 
     def test_rule_based_theory_alignment_and_runner(self) -> None:
-        from src.scripts.statistical_learning.rule_based import RuleBasedScorer, run_rule_based
+        from src.scripts.statistical_learning.rule_based import (
+            RuleBasedScorer,
+            run_rule_based,
+        )
 
         # Verify H2 (burst + ge5 short lifetime) and H6 sign flip (high cv in tx_2_4/tx_5_19, low cv in tx_20_plus; NULL never fires)
         df_rules = pd.DataFrame(
@@ -315,7 +324,9 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertEqual(len(rule_cfg_files), 1)
             self.assertTrue(any((out_dir / "capped").glob("*_manifest.json")))
 
-            from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+            from src.scripts.statistical_learning.rule_based.model import (
+                predict_wallet_from_rule_config,
+            )
 
             rule_cfg = json.loads(rule_cfg_files[0].read_text(encoding="utf-8"))
             self.assertIn("rule_h2_burst", rule_cfg["weights"])
@@ -337,7 +348,9 @@ class TestStatisticalLearning(unittest.TestCase):
             self.assertAlmostEqual(p_null_cv, p_high_cv, places=12)
 
     def test_ml_model_json_export_and_predict(self) -> None:
-        from src.scripts.statistical_learning.ml.model import predict_wallet_from_ml_model
+        from src.scripts.statistical_learning.ml.model import (
+            predict_wallet_from_ml_model,
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -411,7 +424,9 @@ class TestStatisticalLearning(unittest.TestCase):
 
         ml_main_mod = importlib.import_module("src.scripts.statistical_learning.ml.main")
         from src.scripts.statistical_learning.ml.model import WeightedGBDT
-        from src.scripts.statistical_learning.shared.preprocessing import stratified_group_kfold_indices
+        from src.scripts.statistical_learning.shared.preprocessing import (
+            stratified_group_kfold_indices,
+        )
 
         # 1. FoldPreprocessor.fit_transform must match fit().transform() exactly
         rng = np.random.default_rng(11)
@@ -482,7 +497,9 @@ class TestStatisticalLearning(unittest.TestCase):
             predict_wallet_from_ml_model,
         )
         from src.scripts.statistical_learning.rule_based import run_rule_based
-        from src.scripts.statistical_learning.rule_based.model import predict_wallet_from_rule_config
+        from src.scripts.statistical_learning.rule_based.model import (
+            predict_wallet_from_rule_config,
+        )
 
         # 1. Tie-averaged Spearman in check_suspicious_monotonicity
         hops = np.repeat([1.0, 2.0, 3.0, 4.0, 5.0], 4)

@@ -21,8 +21,13 @@ from src.scripts.eda._shared.snapshot_io import (
     load_transformed_snapshot,
     query_full_frame,
 )
-from src.scripts.eda._shared.style import COHORT_COLORS, INK_PRIMARY, apply_theme, stamp_figure
-from src.scripts.hypothesis_testing.h3.data import H3_REQUEST, load_h3_window_frame
+from src.scripts.eda._shared.style import (
+    COHORT_COLORS,
+    INK_PRIMARY,
+    apply_theme,
+    stamp_figure,
+)
+from src.scripts.hypothesis_testing.h3.data import load_h3_window_frame
 from src.scripts.hypothesis_testing.shared import (
     Sampler,
     capped_sampler,
@@ -33,7 +38,10 @@ from src.scripts.hypothesis_testing.shared import (
     write_ht_csv,
     write_ht_manifest,
 )
-from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+from src.scripts.hypothesis_testing.shared.cli import (
+    add_sampler_args,
+    sampler_from_args,
+)
 from src.scripts.output_utils import get_artifact_output_path, set_overwrite_outputs
 
 ARMS_2: tuple[str, ...] = ("illicit", "licit")
@@ -76,7 +84,7 @@ def _seed_icc_from_frame(frame: pd.DataFrame, value_col: str = "out_max_degree")
     agg = sub.groupby("primary_seed_address")[value_col].agg(["count", "mean", "var", "max"]).reset_index(drop=True)
     n = agg["count"].to_numpy(dtype=float)
     return {
-        "n_seeds": int(len(agg)),
+        "n_seeds": len(agg),
         "n_wallets": int(n.sum()),
         "icc_oneway": _oneway_icc(n, agg["mean"].to_numpy(dtype=float), agg["var"].to_numpy(dtype=float)),
         "cluster_n_max": int(agg["count"].max()),
@@ -103,7 +111,7 @@ def _nflow(frame: pd.DataFrame) -> pd.DataFrame:
     rows: list[dict[str, Any]] = []
     for arm in RULE_CLASSES:
         sub = frame[frame["wallet_class"] == arm]
-        n = int(len(sub))
+        n = len(sub)
         rows.append(
             {
                 "wallet_class": arm,
@@ -128,8 +136,8 @@ def _proportion_rows(frame: pd.DataFrame, scope: str) -> list[dict[str, Any]]:
     for col, rule_name in PROP_LABELS:
         rows.append(
             two_proportion_contrast(
-                int(il[col].sum()), int(len(il)),
-                int(li[col].sum()), int(len(li)),
+                int(il[col].sum()), len(il),
+                int(li[col].sum()), len(li),
                 rule_name=rule_name, scope=scope,
             )
         )

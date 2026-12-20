@@ -20,8 +20,6 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path, with_user_metadata
-
 from src.scripts.eda.profile.io import (
     VALID_EDA_STAGES,
     ProfileBundle,
@@ -45,6 +43,11 @@ from src.scripts.eda.profile.plots_schema_quality import (
     plot_quality_and_cleaning_anomalies,
     plot_table_overview_coverage,
     plot_tx_volume_by_year,
+)
+from src.scripts.output_utils import (
+    get_artifact_output_path,
+    get_tabular_output_path,
+    with_user_metadata,
 )
 
 PlotSpec = tuple[str, str, tuple[str, ...], Callable[..., Any]]
@@ -124,7 +127,7 @@ def run_stage_plots(
                 "group": "compare",
                 "figure": out_path.name,
                 "table": get_tabular_output_path(out_dir, stem).name,
-                "summary_rows": int(len(summary)),
+                "summary_rows": len(summary),
             }
         )
         manifest = {
@@ -158,7 +161,7 @@ def run_stage_plots(
                     "group": group,
                     "figure": out_path.name,
                     "table": get_tabular_output_path(out_dir, stem).name,
-                    "summary_rows": int(len(summary)),
+                    "summary_rows": len(summary),
                 }
             )
         meta = bundle.metadata

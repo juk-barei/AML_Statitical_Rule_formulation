@@ -24,8 +24,8 @@ from src.scripts.eda._shared.style import (
 )
 from src.scripts.eda.additional.metrics import compute_trx_and_h4_dust_sensitivities
 from src.scripts.hypothesis_testing.shared import (
-    SampleRequest,
     Sampler,
+    SampleRequest,
     arm_values,
     audit_seed_cluster_dependence,
     capped_sampler,
@@ -36,7 +36,10 @@ from src.scripts.hypothesis_testing.shared import (
     write_ht_csv,
     write_ht_manifest,
 )
-from src.scripts.hypothesis_testing.shared.cli import add_sampler_args, sampler_from_args
+from src.scripts.hypothesis_testing.shared.cli import (
+    add_sampler_args,
+    sampler_from_args,
+)
 from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 ARMS_2: tuple[str, ...] = ("illicit", "licit")

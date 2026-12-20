@@ -25,7 +25,11 @@ from src.scripts.statistical_learning.ml.model import (
     compute_stratified_metrics,
     out_of_fold_platt_calibrate,
 )
-from src.scripts.statistical_learning.rule_based.model import RULE_NAMES, RuleBasedScorer, export_rule_config
+from src.scripts.statistical_learning.rule_based.model import (
+    RULE_NAMES,
+    RuleBasedScorer,
+    export_rule_config,
+)
 from src.scripts.statistical_learning.shared.preprocessing import (
     STL_METADATA_COLUMNS,
     attach_first_tx_ts,
@@ -97,7 +101,7 @@ def run_rule_based(
 
     oof_platt = out_of_fold_platt_calibrate(oof_probs, y, folds, sample_weight=weights)
     oof_metrics = compute_pr_and_roc_auc(y, oof_platt, sample_weight=weights)
-    extra_rows = [{"fold": "oof_overall_platt", "n_val": int(len(df)), **oof_metrics}]
+    extra_rows = [{"fold": "oof_overall_platt", "n_val": len(df), **oof_metrics}]
 
     if "activity_band" in df.columns:
         strat = compute_stratified_metrics(y, oof_platt, df["activity_band"].to_numpy(), sample_weight=weights)

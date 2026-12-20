@@ -24,9 +24,9 @@ __all__ = [
     "compute_h4_hurdle_summary",
     "compute_hop_numeric_summary",
     "compute_rule_pass_crosstabs",
-    "wilson_ci",
-    "plot_bivariate_cat_cat_rule_passes",
     "plot_bivariate_4arm_comparison",
+    "plot_bivariate_cat_cat_rule_passes",
     "plot_bivariate_h4_hurdle_and_hops",
     "plot_bivariate_num_num_relationships",
+    "wilson_ci",
 ]

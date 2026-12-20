@@ -220,12 +220,12 @@ def _fifo(ordered: Sequence[HoldEvent]) -> HoldTimeResult:
             holds.append(math.nan)
             continue
 
-        matched = amount if amount < pool_amount else pool_amount
+        matched = min(pool_amount, amount)
         remaining = matched
         weighted = 0.0
         while remaining > _EPS and queue:
             head = queue[0]
-            take = remaining if remaining < head[1] else head[1]
+            take = min(head[1], remaining)
             weighted += take * (ts - head[0])
             head[1] -= take
             remaining -= take

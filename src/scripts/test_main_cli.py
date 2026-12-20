@@ -14,7 +14,7 @@ class TestMainCli(unittest.TestCase):
         args = root_main.parse_args([])
         self.assertEqual(args.mode, "capped")
         self.assertFalse(args.include_etl)
-        self.assertEqual(args.stages, ["eda", "ht", "stl"])
+        self.assertEqual(args.stages, ["eda", "ht", "stl", "viz"])
         self.assertEqual(args.stl_mode, "both")
         self.assertFalse(args.skip_after_resampling)
         self.assertEqual(args.n_boot, 1_000)
@@ -24,7 +24,7 @@ class TestMainCli(unittest.TestCase):
             out = Path(tmp)
             with (
                 patch.object(root_main, "run_etl_pipeline", autospec=True) as m_etl,
-                patch.object(root_main, "load_transformed_snapshot", autospec=True, return_value=object()) as m_snap,
+                patch.object(root_main, "load_transformed_snapshot", autospec=True, return_value=object()),
                 patch.object(root_main, "run_univariate_eda", autospec=True, return_value={"ok": 1}) as m_uni,
                 patch.object(root_main, "run_bivariate_eda", autospec=True, return_value={"ok": 1}),
                 patch.object(root_main, "run_multivariate_eda", autospec=True, return_value={"ok": 1}),
@@ -99,6 +99,7 @@ class TestMainCli(unittest.TestCase):
 
     def test_overwrite_artifact_and_csv_rows(self) -> None:
         import csv
+
         from src.scripts.output_utils import append_csv_rows, get_artifact_output_path
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,7 +127,9 @@ class TestMainCli(unittest.TestCase):
 
     def test_benchmark_overwrite_passthrough_and_output_utils_edge_cases(self) -> None:
         import csv
+
         import pandas as pd
+
         from src.scripts.output_utils import (
             append_csv_rows,
             append_dataframe_csv,
@@ -166,7 +169,9 @@ class TestMainCli(unittest.TestCase):
 
     def test_ragged_legacy_csv_normalization_and_overwrite(self) -> None:
         import csv
+
         import pandas as pd
+
         from src.scripts.output_utils import (
             append_csv_rows,
             append_dataframe_csv,

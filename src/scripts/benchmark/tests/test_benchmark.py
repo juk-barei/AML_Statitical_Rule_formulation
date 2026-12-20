@@ -67,16 +67,18 @@ class TestBenchmark(unittest.TestCase):
             bench_dir = Path(tmp) / "benchmark"
 
             # 1. Partial run: EDA capped with n_jobs=1
-            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w:
-                with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-01"):
-                    run_benchmark(
-                        stages=("eda",),
-                        modes=("capped",),
-                        n_jobs=1,
-                        benchmark_dir=bench_dir,
-                        quiet=True,
-                    )
-                    self.assertEqual(mock_w.call_count, 4)
+            with (
+                patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker) as mock_w,
+                patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-01"),
+            ):
+                run_benchmark(
+                    stages=("eda",),
+                    modes=("capped",),
+                    n_jobs=1,
+                    benchmark_dir=bench_dir,
+                    quiet=True,
+                )
+                self.assertEqual(mock_w.call_count, 4)
 
             from src.scripts.output_utils import get_username
 
@@ -107,16 +109,18 @@ class TestBenchmark(unittest.TestCase):
 
             # 3. Second run with n_jobs=2 on stl (if >=2 cores available, else 1)
             jobs_2 = 2 if (os.cpu_count() or 1) >= 2 else 1
-            with patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker):
-                with patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-02"):
-                    run_benchmark(
-                        stages=("stl",),
-                        modes=("capped", "full"),
-                        stl_mode="ml",
-                        n_jobs=jobs_2,
-                        benchmark_dir=bench_dir,
-                        quiet=True,
-                    )
+            with (
+                patch("src.scripts.benchmark.main._run_worker_subprocess", side_effect=_fake_worker),
+                patch("src.scripts.benchmark.main._new_run_id", return_value="2026-12-03_00-00-02"),
+            ):
+                run_benchmark(
+                    stages=("stl",),
+                    modes=("capped", "full"),
+                    stl_mode="ml",
+                    n_jobs=jobs_2,
+                    benchmark_dir=bench_dir,
+                    quiet=True,
+                )
 
             all_records = sorted((bench_dir / "records").glob(f"*_{user}_benchmark_records.json"))
             self.assertEqual(len(all_records), 2)
@@ -192,16 +196,18 @@ class TestBenchmark(unittest.TestCase):
                 "returncode": 1,
                 "error": "boom",
             }
-            with patch("src.scripts.benchmark.main._run_worker_subprocess", return_value=failed_payload):
-                with self.assertRaises(RuntimeError):
-                    run_benchmark(
-                        stages=("stl",),
-                        modes=("capped",),
-                        stl_mode="ml",
-                        n_jobs=1,
-                        benchmark_dir=Path(tmp) / "benchmark_fail",
-                        quiet=True,
-                    )
+            with (
+                patch("src.scripts.benchmark.main._run_worker_subprocess", return_value=failed_payload),
+                self.assertRaises(RuntimeError),
+            ):
+                run_benchmark(
+                    stages=("stl",),
+                    modes=("capped",),
+                    stl_mode="ml",
+                    n_jobs=1,
+                    benchmark_dir=Path(tmp) / "benchmark_fail",
+                    quiet=True,
+                )
 
             # Worker STL routing separates ml and rule_based subdirs
             out_root = Path(tmp) / "pipe_out"

@@ -6,12 +6,16 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from src.scripts.benchmark.report import STAGE_SUBPARTS, generate_reports, record_key
-from src.scripts.benchmark.system_metrics import RESULT_PREFIX, collect_environment_metadata, resolve_n_jobs
+from src.scripts.benchmark.system_metrics import (
+    RESULT_PREFIX,
+    collect_environment_metadata,
+    resolve_n_jobs,
+)
 from src.scripts.output_utils import get_artifact_output_path, get_timestamp_str
 
 DEFAULT_BENCHMARK_DIR = Path(__file__).resolve().parents[3] / "outputs" / "benchmark"
@@ -114,12 +118,12 @@ def _run_worker_subprocess(
             "status": "failed",
             "returncode": returncode,
             "error": "\n".join(captured_lines[-20:]),
-            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "recorded_at": datetime.now(UTC).isoformat(),
         }
 
     if result_payload is not None:
         result_payload["status"] = "ok"
-        result_payload["recorded_at"] = datetime.now(timezone.utc).isoformat()
+        result_payload["recorded_at"] = datetime.now(UTC).isoformat()
         return result_payload
 
     return {
@@ -129,7 +133,7 @@ def _run_worker_subprocess(
         "n_jobs": n_jobs,
         "status": "failed",
         "error": "Worker exited 0 without emitting benchmark result.",
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
     }
 
 

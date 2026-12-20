@@ -14,7 +14,10 @@ from scipy.special import expit
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 from src.scripts.statistical_learning.hong.data import load_hong_frame
-from src.scripts.statistical_learning.hong.main import predict_hong_score, predict_hong_tier
+from src.scripts.statistical_learning.hong.main import (
+    predict_hong_score,
+    predict_hong_tier,
+)
 from src.scripts.statistical_learning.hong.rules import (
     ACTIVITY_BANDS,
     build_design,
@@ -22,7 +25,10 @@ from src.scripts.statistical_learning.hong.rules import (
     select_banded_h3,
     select_sign_cutoff,
 )
-from src.scripts.statistical_learning.hong.score import select_threshold, threshold_metrics
+from src.scripts.statistical_learning.hong.score import (
+    select_threshold,
+    threshold_metrics,
+)
 
 SNAPSHOT_ID = "phase1_transformed_transform_20261127T224625Z"
 

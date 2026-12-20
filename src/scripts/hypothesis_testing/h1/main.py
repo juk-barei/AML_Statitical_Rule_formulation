@@ -11,7 +11,7 @@ Two data paths, no ETL change / re-export / transaction recomputation:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    load_transformed_snapshot,
+)
 from src.scripts.hypothesis_testing.h1.data import (
     load_h1_frame,
     load_h1_matched_frame,
@@ -191,7 +194,7 @@ def _run_analysis(
         direction = "**Opposite the short-lived premise** — illicit wallets have *longer* average hold time than licit."
     else:
         direction = "Illicit wallets have *shorter* average hold time than licit on the matched-eligible frame."
-    n_elig = int(len(frame))
+    n_elig = len(frame)
     n_matched = int(frame["matched"].sum())
     path_label = "artifact-join (matched)" if full_frame is not None else "artifact-join (full frame)"
 
@@ -367,14 +370,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"robustness={not args.no_robustness} overwrite={args.overwrite}"
         )
     runner = run_h1_matched_pipeline if args.matched else run_h1_pipeline
-    kwargs = dict(
-        snapshot=snapshot,
-        artifact_path=args.artifact_path,
-        out_dir=args.out_dir,
-        seed=args.seed,
-        n_boot=args.n_boot,
-        verbose=not args.quiet,
-    )
+    kwargs = {
+        "snapshot": snapshot,
+        "artifact_path": args.artifact_path,
+        "out_dir": args.out_dir,
+        "seed": args.seed,
+        "n_boot": args.n_boot,
+        "verbose": not args.quiet,
+    }
     if args.matched:
         kwargs["cohort_dir"] = args.cohort_dir
         kwargs["robustness"] = not args.no_robustness

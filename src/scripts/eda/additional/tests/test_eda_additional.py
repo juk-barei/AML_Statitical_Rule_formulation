@@ -232,7 +232,7 @@ class TestEdaAdditional(unittest.TestCase):
             for cohort in s2_lt7.index:
                 self.assertAlmostEqual(float(s2_lt7.loc[cohort]), float(s2_b75.loc[cohort]), places=12)
 
-            deg_df, motif_df, time_df = compute_h3_rolling_window_metrics(snapshot)
+            deg_df, motif_df, _time_df = compute_h3_rolling_window_metrics(snapshot)
             self.assertGreater(len(deg_df), 0)
             self.assertGreater(len(motif_df), 0)
 

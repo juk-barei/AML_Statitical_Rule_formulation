@@ -12,7 +12,6 @@ from src.scripts.eda._shared.export import (
     resolve_eda_section_output_dir,
     write_section_manifest,
 )
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 from src.scripts.eda._shared.snapshot_io import (
     VALID_RUN_MODES,
     load_transformed_snapshot,
@@ -25,6 +24,7 @@ from src.scripts.eda.bivariate.plots_num_cat import (
     plot_bivariate_h4_hurdle_and_hops,
 )
 from src.scripts.eda.bivariate.plots_num_num import plot_bivariate_num_num_relationships
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 
 def run_bivariate_eda(
@@ -68,7 +68,7 @@ def run_bivariate_eda(
             {
                 "figure": out_path.name,
                 "table": get_tabular_output_path(out_dir, stem).name,
-                "summary_rows": int(len(summary)),
+                "summary_rows": len(summary),
             }
         )
 

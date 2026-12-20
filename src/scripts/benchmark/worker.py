@@ -12,7 +12,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from src.scripts.benchmark.system_metrics import RESULT_PREFIX, read_swap_mb, read_total_ram_gb
+from src.scripts.benchmark.system_metrics import (
+    RESULT_PREFIX,
+    read_swap_mb,
+    read_total_ram_gb,
+)
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
 from src.scripts.eda.additional.main import run_additional_eda
 from src.scripts.eda.bivariate.main import run_bivariate_eda
@@ -88,7 +92,9 @@ def _run_unit(
             )
         elif subpart == "rule_based":
             try:
-                from src.scripts.statistical_learning.rule_based.main import run_rule_based  # type: ignore
+                from src.scripts.statistical_learning.rule_based.main import (
+                    run_rule_based,  # type: ignore
+                )
             except ImportError as exc:
                 raise NotImplementedError(
                     "rule_based statistical learning is not implemented yet. Use --stl-mode ml."

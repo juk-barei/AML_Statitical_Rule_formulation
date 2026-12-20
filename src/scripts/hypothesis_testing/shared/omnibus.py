@@ -110,7 +110,7 @@ def seed_cluster_bootstrap_diff(
         return {
             "contrast": f"{reference_label}_minus_{clustered_label}",
             "n_reference": int(ref_arr.size),
-            "n_clustered": int(len(valid_cl)),
+            "n_clustered": len(valid_cl),
             "n_clusters": 0,
             "mean_diff": float("nan"),
             "ci_low": float("nan"),
@@ -127,7 +127,7 @@ def seed_cluster_bootstrap_diff(
     )
     cl_counts = cl_agg["count"].to_numpy(dtype=float)
     cl_sums = cl_agg["sum"].to_numpy(dtype=float)
-    n_clusters = int(len(cl_counts))
+    n_clusters = len(cl_counts)
     obs_diff = float(np.mean(ref_arr) - (np.sum(cl_sums) / np.sum(cl_counts)))
 
     rng = np.random.default_rng(seed)

@@ -26,8 +26,6 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path, with_user_metadata
-
 from src.scripts.eda.profile.io import (
     ProfileBundle,
     load_profile_bundle,
@@ -47,6 +45,11 @@ from src.scripts.eda.profile.style import (
     apply_theme,
     save_figure_and_table,
     stamp_figure,
+)
+from src.scripts.output_utils import (
+    get_artifact_output_path,
+    get_tabular_output_path,
+    with_user_metadata,
 )
 
 OVERVIEW_SUBDIR_NAME = "overview"
@@ -374,7 +377,7 @@ def run_side_by_side_overview(
                 "source_plot": filename,
                 "figure": out_path.name,
                 "table": get_tabular_output_path(overview_dir, out_stem).name,
-                "summary_rows": int(len(combined_summary)),
+                "summary_rows": len(combined_summary),
             }
         )
 

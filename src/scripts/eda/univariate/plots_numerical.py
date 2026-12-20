@@ -16,7 +16,6 @@ from src.scripts.eda._shared.snapshot_io import (
 )
 from src.scripts.eda._shared.style import (
     INK_PRIMARY,
-    INK_SECONDARY,
     SCHEMA_COLORS,
     STATUS_COLORS,
     TOKEN_COLORS,

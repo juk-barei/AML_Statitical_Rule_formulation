@@ -12,7 +12,10 @@ from src.scripts.statistical_learning.ml.model import (
     compute_pr_and_roc_auc,
     compute_stratified_metrics,
 )
-from src.scripts.statistical_learning.shared.preprocessing import coerce_finite_float, resolve_activity_band
+from src.scripts.statistical_learning.shared.preprocessing import (
+    coerce_finite_float,
+    resolve_activity_band,
+)
 
 RULE_NAMES: tuple[str, ...] = (
     "rule_h2_burst",
