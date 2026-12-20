@@ -3,33 +3,10 @@ description: Documentation-only updates (zero code changes).
 title: "[DOC-subcategory]: "
 labels: ["DOC"]
 body:
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area / Stage
-      options:
-        - "ETL"
-        - "EDA"
-        - "HP_TEST"
-        - "STL"
-        - "benchmark"
-        - "viz"
-        - "general"
-    validations:
-      required: true
-
-  - type: input
-    id: subcategory
-    attributes:
-      label: Subcategory (lowercase)
-      placeholder: "load"
-    validations:
-      required: true
-
   - type: textarea
     id: description
     attributes:
-      label: Files & Documentation Scope
+      label: Description
       description: Use `[DOC-...]` only when zero code is changed.
       value: |
         Target files:

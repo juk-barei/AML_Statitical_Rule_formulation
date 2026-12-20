@@ -3,31 +3,6 @@ description: Create a new feature, transform, analysis, or integration task foll
 title: "[FEAT-subcategory]: "
 labels: ["FEAT"]
 body:
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area / Stage
-      description: Must match the branch format `author/<stage>` (`docs/dev/github_convention.md`).
-      options:
-        - "ETL"
-        - "EDA"
-        - "HP_TEST"
-        - "STL"
-        - "benchmark"
-        - "viz"
-        - "general"
-    validations:
-      required: true
-
-  - type: input
-    id: subcategory
-    attributes:
-      label: Subcategory (lowercase)
-      description: Folder owning the change (e.g. `extract`, `profile`, `clean`, `cohort`, `features`, `load`, `univariate`, `h2`, `resampling`, `rule_based`, `general`).
-      placeholder: "clean"
-    validations:
-      required: true
-
   - type: textarea
     id: description
     attributes:
@@ -46,18 +21,6 @@ body:
         - ...
     validations:
       required: true
-
-  - type: textarea
-    id: data_scope
-    attributes:
-      label: Data & Cohort Scope
-      description: Required for ETL, EDA, HP_TEST, and STL tasks (write N/A if not applicable).
-      value: |
-        - Source / Snapshot ID: (PostgreSQL mirror or `phase<N>_<stage>_<schema>_<UTC>` — never `datasets/*.csv`)
-        - Arms / Cohorts: (`illicit`, `suspicious`, `licit`, `unlabeled` — blacklist wins at every hop)
-        - Eligibility / n-flow rule:
-    validations:
-      required: false
 
   - type: textarea
     id: acceptance_criteria
