@@ -285,9 +285,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--stl-mode", choices=VALID_STL_MODES, default="both", help="Statistical learning sub-stage (ml, rule_based, or both; default: both).")
     parser.add_argument(
         "--viz-mode",
-        choices=["audit", "publication", "all"],
+        choices=["engineering", "internal", "all"],
         default="all",
-        help="Visualization mode when 'viz' stage runs (audit, publication, or all; default: all).",
+        help="Visualization mode when 'viz' stage runs (engineering, internal, or all; default: all).",
     )
     parser.add_argument("--n-jobs", default="1", help="CPU workers ('1', integer N, or 'max'). Default: 1.")
     parser.add_argument("--no-cpu-margin", action="store_true", help="Use all cores when --n-jobs max is set.")

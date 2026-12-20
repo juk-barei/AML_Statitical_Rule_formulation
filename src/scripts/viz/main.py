@@ -1,4 +1,4 @@
-"""Generate dual-mode ('audit' and 'publication') DPA figures from verified CSV outputs."""
+"""Generate unified-template ('engineering' and 'internal') DPA figures from verified CSV outputs."""
 
 from __future__ import annotations
 
@@ -14,9 +14,16 @@ from src.scripts.output_utils import get_tabular_output_path, set_overwrite_outp
 from src.scripts.viz.viz_modes import (
     DISPLAY_LABELS,
     PALETTE,
+    TYPOGRAPHY_SCALE,
+    UNCERTAINTY_STYLE,
     VisualMode,
+    apply_title_hierarchy,
+    configure_transform_axis,
+    format_axis_label,
     format_p_value,
+    format_sample_n,
     get_rc_theme,
+    place_legend,
     save_figure,
 )
 
@@ -50,9 +57,9 @@ def plot_eda_skew_and_zero(mode: VisualMode, out_dir: Path) -> list[Path]:
 
     feats = ["burst_ratio_usdt", "jaccard_index", "cv_delta_t_all"]
     disp = [
-        "H2: 1h Burst\n$B_{1\\mathrm{h}}$",
-        "H4: Gas Jaccard\n$J(w)$",
-        "H6: Inter-Arrival\n$\\mathrm{CV}_{\\Delta t}$",
+        "H2: 1h Burst Ratio",
+        "H4: Gas Jaccard Index",
+        "H6: Inter-Arrival CV",
     ]
     z_ill, z_lic, s_ill, s_lic = [], [], [], []
     for f in feats:
@@ -63,44 +70,50 @@ def plot_eda_skew_and_zero(mode: VisualMode, out_dir: Path) -> list[Path]:
         s_ill.append(abs(float(r_i["skewness"].iloc[0])) if len(r_i) else 0.0)
         s_lic.append(abs(float(r_l["skewness"].iloc[0])) if len(r_l) else 0.0)
 
-    with plt.rc_context(get_rc_theme(mode)):
+    with plt.rc_context(get_rc_theme(mode, archetype="dual_panel")):
         fig, (ax1, ax2) = plt.subplots(1, 2)
         x = np.arange(len(feats))
         w = 0.34
 
         ax1.bar(x - w / 2, z_ill, width=w, color=PALETTE["illicit"], label="Illicit")
         ax1.bar(x + w / 2, z_lic, width=w, color=PALETTE["licit"], label="Licit")
-        ax1.axhline(70, color=PALETTE["alert"], linestyle=":", linewidth=1.2, label="Hurdle Threshold (70%)")
+        ax1.axhline(70, color=PALETTE["meta"], linestyle=":", linewidth=1.2, label="Hurdle Threshold (70%)")
         ax1.set_xticks(x)
         ax1.set_xticklabels(disp)
-        ax1.set_ylabel("Exact-Zero Proportion (%)")
+        ax1.set_ylabel(format_axis_label("zero_share", mode=mode))
         ax1.set_ylim(0, 112)
-        ax1.set_title("A. Zero-Inflation by Feature", fontsize=10, fontweight="bold")
+        ax1.set_title("A. Zero-Inflation by Feature", **TYPOGRAPHY_SCALE["panel_title"])
         ax1.grid(axis="y")
-        ax1.legend(frameon=False, loc="upper left")
+        place_legend(ax1, loc="upper left")
         for idx, (vi, vl) in enumerate(zip(z_ill, z_lic)):
-            ax1.text(idx - w / 2, vi + 2, f"{vi:.1f}%", ha="center", va="bottom", fontsize=8)
-            ax1.text(idx + w / 2, vl + 2, f"{vl:.1f}%", ha="center", va="bottom", fontsize=8)
+            ax1.text(idx - w / 2, vi + 2, f"{vi:.1f}%", ha="center", va="bottom", **TYPOGRAPHY_SCALE["annotation"])
+            ax1.text(idx + w / 2, vl + 2, f"{vl:.1f}%", ha="center", va="bottom", **TYPOGRAPHY_SCALE["annotation"])
 
         ax2.bar(x - w / 2, s_ill, width=w, color=PALETTE["illicit"], label="Illicit")
         ax2.bar(x + w / 2, s_lic, width=w, color=PALETTE["licit"], label="Licit")
         ax2.set_xticks(x)
         ax2.set_xticklabels(disp)
-        ax2.set_ylabel(r"Absolute Skewness $|\gamma_1|$ (log scale)")
-        ax2.set_yscale("log")
+        ax2.set_ylabel(format_axis_label("Absolute Skewness", transform="log scale", mode=mode))
+        configure_transform_axis(ax2, axis="y", scale="log")
         ax2.set_ylim(0.7, 28)
-        ax2.set_title("B. Distributional Skewness", fontsize=10, fontweight="bold")
+        ax2.set_title("B. Distributional Skewness", **TYPOGRAPHY_SCALE["panel_title"])
         ax2.grid(axis="y")
         for idx, (vi, vl) in enumerate(zip(s_ill, s_lic)):
-            ax2.text(idx - w / 2, vi * 1.15, f"{vi:.1f}", ha="center", va="bottom", fontsize=8)
-            ax2.text(idx + w / 2, vl * 1.15, f"{vl:.1f}", ha="center", va="bottom", fontsize=8)
+            ax2.text(idx - w / 2, vi * 1.15, f"{vi:.1f}", ha="center", va="bottom", **TYPOGRAPHY_SCALE["annotation"])
+            ax2.text(idx + w / 2, vl * 1.15, f"{vl:.1f}", ha="center", va="bottom", **TYPOGRAPHY_SCALE["annotation"])
 
-        fig.suptitle("Zero-Inflation and Skewness Diagnostics Across Feature Arms", fontweight="bold", y=1.02)
+        apply_title_hierarchy(
+            fig,
+            "Zero-Inflation and Skewness Diagnostics Across Feature Arms",
+            subtitle="Transformed snapshot profile — illicit vs. licit wallets",
+            mode=mode,
+        )
         return save_figure(
             fig,
             out_dir,
-            "fig_eda_skew_zero",
+            "eda_skew_zero",
             mode,
+            plot_type="bar",
             audit_footer=f"Source: {csv_path.name}",
         )
 
@@ -122,7 +135,7 @@ def plot_assumption_diagnostics(mode: VisualMode, out_dir: Path) -> list[Path]:
     h2_var = h2[(h2["panel"] == "variance") & (h2["contrast"] == "omnibus_3arm_illicit_suspicious_licit")].iloc[0]
     h6_var = h6[(h6["panel"] == "variance") & (h6["contrast"] == "omnibus_3arm_illicit_suspicious_licit")].iloc[0]
 
-    with plt.rc_context(get_rc_theme(mode)):
+    with plt.rc_context(get_rc_theme(mode, archetype="dual_panel")):
         fig, (ax1, ax2) = plt.subplots(1, 2)
         x = np.arange(2)
         w = 0.25
@@ -131,56 +144,98 @@ def plot_assumption_diagnostics(mode: VisualMode, out_dir: Path) -> list[Path]:
             vals = [float(h2_norm.loc[arm, "shapiro_w"]), float(h6_norm.loc[arm, "shapiro_w"])]
             bars = ax1.bar(x + (idx - 1) * w, vals, width=w, color=col, label=lbl)
             for b, v in zip(bars, vals):
-                ax1.text(b.get_x() + b.get_width() / 2, v + 0.008, f"{v:.3f}", ha="center", va="bottom", fontsize=7.5)
+                ax1.text(
+                    b.get_x() + b.get_width() / 2,
+                    v + 0.008,
+                    f"{v:.3f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.5,
+                    color=PALETTE["ink"],
+                )
 
         ax1.set_xticks(x)
-        ax1.set_xticklabels([r"H2: $\ln(1 + L)$", r"H6: $\ln(1 + \mathrm{CV}_{\Delta t})$"])
-        ax1.set_ylabel("Shapiro–Wilk Statistic $W$ ($n = 5{,}000$/arm)")
+        ax1.set_xticklabels(["H2: Wallet Lifetime\n(log1p, days)", "H6: Inter-Arrival CV\n(log1p, ratio)"])
+        ax1.set_ylabel(format_axis_label("shapiro_w", mode=mode))
         ax1.set_ylim(0.78, 1.05)
         ax1.axhline(1.0, color=PALETTE["meta"], linestyle=":", linewidth=1.0)
-        ax1.set_title("A. Normality Test (All Arms Non-Normal, $p < 0.001$)", fontsize=9.5, fontweight="bold")
+        ax1.set_title("A. Normality Check (All Arms Non-Normal)", **TYPOGRAPHY_SCALE["panel_title"])
         ax1.grid(axis="y")
         handles, labels = ax1.get_legend_handles_labels()
-        fig.legend(handles, labels, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 0.96), ncol=3)
+        place_legend(fig, handles=handles, labels=labels, outside=True, ncol=3, bbox_to_anchor=(0.5, 0.91))
 
         for idx, (arm, lbl, col) in enumerate(zip(arms, arm_labels, arm_colors)):
             vals = [float(h2_norm.loc[arm, "stddev"]), float(h6_norm.loc[arm, "stddev"])]
             bars = ax2.bar(x + (idx - 1) * w, vals, width=w, color=col, label=lbl)
             for b, v in zip(bars, vals):
-                ax2.text(b.get_x() + b.get_width() / 2, v + 0.04, f"{v:.2f}", ha="center", va="bottom", fontsize=7.5)
+                ax2.text(
+                    b.get_x() + b.get_width() / 2,
+                    v + 0.04,
+                    f"{v:.2f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.5,
+                    color=PALETTE["ink"],
+                )
 
-        p_h2 = format_p_value(float(h2_var["brown_forsythe_p"]), mode)
-        p_h6 = format_p_value(float(h6_var["brown_forsythe_p"]), mode)
-        ax2.text(
-            0,
-            2.28,
-            f"BF $F={float(h2_var['brown_forsythe_stat']):.1f}$ ({p_h2})\nVar Ratio = {float(h2_var['variance_ratio_max_min']):.2f}x",
-            ha="center",
-            fontsize=7.5,
-            color=PALETTE["ink"],
-        )
-        ax2.text(
-            1,
-            0.92,
-            f"BF $F={float(h6_var['brown_forsythe_stat']):.1f}$ ({p_h6})\nVar Ratio = {float(h6_var['variance_ratio_max_min']):.2f}x",
-            ha="center",
-            fontsize=7.5,
-            color=PALETTE["ink"],
-        )
+        if mode == "engineering":
+            p_h2 = format_p_value(float(h2_var["brown_forsythe_p"]), mode)
+            p_h6 = format_p_value(float(h6_var["brown_forsythe_p"]), mode)
+            ax2.text(
+                0,
+                2.28,
+                f"BF F = {float(h2_var['brown_forsythe_stat']):.1f} ({p_h2})\nVar Ratio = {float(h2_var['variance_ratio_max_min']):.2f}x",
+                ha="center",
+                fontsize=7.5,
+                color=PALETTE["ink"],
+            )
+            ax2.text(
+                1,
+                0.92,
+                f"BF F = {float(h6_var['brown_forsythe_stat']):.1f} ({p_h6})\nVar Ratio = {float(h6_var['variance_ratio_max_min']):.2f}x",
+                ha="center",
+                fontsize=7.5,
+                color=PALETTE["ink"],
+            )
+        else:
+            p_h2 = format_p_value(float(h2_var["brown_forsythe_p"]), mode)
+            p_h6 = format_p_value(float(h6_var["brown_forsythe_p"]), mode)
+            ax2.text(
+                0,
+                2.28,
+                f"Unequal variance ({p_h2})",
+                ha="center",
+                fontsize=7.5,
+                color=PALETTE["meta"],
+            )
+            ax2.text(
+                1,
+                0.92,
+                f"Unequal variance ({p_h6})",
+                ha="center",
+                fontsize=7.5,
+                color=PALETTE["meta"],
+            )
 
         ax2.set_xticks(x)
-        ax2.set_xticklabels([r"H2: $\ln(1 + L)$", r"H6: $\ln(1 + \mathrm{CV}_{\Delta t})$"])
-        ax2.set_ylabel("Group Standard Deviation ($s$)")
+        ax2.set_xticklabels(["H2: Wallet Lifetime\n(log1p, days)", "H6: Inter-Arrival CV\n(log1p, ratio)"])
+        ax2.set_ylabel(format_axis_label("stddev", mode=mode))
         ax2.set_ylim(0, 2.65)
-        ax2.set_title("B. Variance Homogeneity (Brown–Forsythe Test)", fontsize=9.5, fontweight="bold")
+        ax2.set_title("B. Variance Homogeneity (Brown–Forsythe)", **TYPOGRAPHY_SCALE["panel_title"])
         ax2.grid(axis="y")
 
-        fig.suptitle("Three-Arm Normality and Variance Assumption Diagnostics", fontweight="bold", y=1.04)
+        apply_title_hierarchy(
+            fig,
+            "Three-Arm Normality and Variance Assumption Diagnostics",
+            subtitle=f"2D-CEM matched cohort ({format_sample_n(5_000)} per arm)",
+            mode=mode,
+        )
         return save_figure(
             fig,
             out_dir,
-            "fig_assumption_diagnostics",
+            "assumption_diagnostics",
             mode,
+            plot_type="bar",
             audit_footer=f"Source: {h2_path.name} & {h6_path.name} | Welch ANOVA required for unequal variances",
         )
 
@@ -198,7 +253,7 @@ def plot_h2_simpsons_paradox(mode: VisualMode, out_dir: Path) -> list[Path]:
         & (contrast["metric"].str.contains("licit_clean"))
     ].iloc[0]
 
-    with plt.rc_context(get_rc_theme(mode)):
+    with plt.rc_context(get_rc_theme(mode, archetype="dual_panel")):
         fig, (ax1, ax2) = plt.subplots(1, 2)
 
         cats = ["Unstratified\n(Full Frame)", "2D-CEM Matched\n(Active Controls)"]
@@ -207,12 +262,20 @@ def plot_h2_simpsons_paradox(mode: VisualMode, out_dir: Path) -> list[Path]:
         bars = ax1.bar(cats, vals, width=0.48, color=colors, edgecolor=PALETTE["ink"], linewidth=0.8)
         ax1.axhline(0, color=PALETTE["ink"], linewidth=1.0)
         ax1.set_ylim(-0.40, 0.62)
-        ax1.set_ylabel("Cliff's $\\delta$ (Illicit vs. Licit $\\ln(1+L)$)")
-        ax1.set_title("A. Unstratified vs. Matched Effect", fontsize=10, fontweight="bold")
+        ax1.set_ylabel(format_axis_label("cliffs_delta", mode=mode))
+        ax1.set_title("A. Unstratified vs. Matched Effect", **TYPOGRAPHY_SCALE["panel_title"])
         ax1.grid(axis="y")
         for b, v in zip(bars, vals):
-            offset = 0.035 if v >= 0 else -0.055
-            ax1.text(b.get_x() + b.get_width() / 2, v + offset, f"$\\delta = {v:+.3f}$", ha="center", va="center", fontweight="bold")
+            offset = 0.04 if v >= 0 else -0.055
+            ax1.text(
+                b.get_x() + b.get_width() / 2,
+                v + offset,
+                f"δ = {v:+.3f}",
+                ha="center",
+                va="center",
+                fontweight="bold",
+                fontsize=TYPOGRAPHY_SCALE["annotation"]["fontsize"],
+            )
 
         bands = [DISPLAY_LABELS.get(b, b) for b in strat["activity_band"]]
         deltas = strat["cliffs_delta"].astype(float).values
@@ -223,8 +286,8 @@ def plot_h2_simpsons_paradox(mode: VisualMode, out_dir: Path) -> list[Path]:
         ax2.set_yticklabels(bands)
         ax2.invert_yaxis()
         ax2.set_xlim(-0.62, 0.08)
-        ax2.set_xlabel("Cliff's $\\delta$ ($\\delta < 0$ Indicates Shorter Illicit Lifetime)")
-        ax2.set_title("B. Activity-Band Stratified Effects", fontsize=10, fontweight="bold")
+        ax2.set_xlabel(format_axis_label("cliffs_delta", mode=mode))
+        ax2.set_title("B. Activity-Band Stratified Effects", **TYPOGRAPHY_SCALE["panel_title"])
         ax2.grid(axis="x")
         for i, v in enumerate(deltas):
             if v < -0.18:
@@ -233,13 +296,19 @@ def plot_h2_simpsons_paradox(mode: VisualMode, out_dir: Path) -> list[Path]:
                 ax2.text(v - 0.015, i, f"{v:+.3f}", ha="right", va="center", color=PALETTE["ink"], fontweight="bold", fontsize=8.5)
 
         n_strat = int(strat["n_illicit"].sum() + strat["n_licit"].sum())
-        fig.suptitle(r"H2 Wallet Lifetime $\ln(1+L)$: Simpson's Paradox and 2D-CEM Stratification", fontweight="bold", y=1.02)
+        apply_title_hierarchy(
+            fig,
+            "H2 Wallet Lifetime (log1p, days): Simpson's Paradox and Stratification",
+            subtitle=f"Illicit vs. licit wallets — δ < 0 indicates shorter illicit lifetime ({format_sample_n(n_strat)} stratified)",
+            mode=mode,
+        )
         return save_figure(
             fig,
             out_dir,
-            "fig_h2_simpsons_paradox",
+            "h2_simpsons_paradox",
             mode,
-            audit_footer=f"Source: {strat_path.name} & {contrast_path.name} | n={n_strat:,} stratified",
+            plot_type="bar",
+            audit_footer=f"Source: {strat_path.name} & {contrast_path.name} | {format_sample_n(n_strat)} stratified",
         )
 
 
@@ -259,10 +328,10 @@ def plot_h4_hurdle_contrast(mode: VisualMode, out_dir: Path) -> list[Path]:
     rd_nz = float(r_nz["risk_diff_a_minus_b"]) * 100
     rd_pass = float(r_pass["risk_diff_a_minus_b"]) * 100
 
-    with plt.rc_context(get_rc_theme(mode)):
+    with plt.rc_context(get_rc_theme(mode, archetype="single")):
         fig, ax = plt.subplots()
 
-        groups = ["Non-Zero Overlap\n$P(J > 0)$", "Rigid Literature Rule\n$S_4: J \\geq 0.50$"]
+        groups = ["Non-Zero Overlap\nP(J > 0)", "Rigid Literature Rule\nS4: J ≥ 0.50"]
         ill_rates = [float(r_nz["rate_a"]) * 100, float(r_pass["rate_a"]) * 100]
         lic_rates = [float(r_nz["rate_b"]) * 100, float(r_pass["rate_b"]) * 100]
 
@@ -277,32 +346,56 @@ def plot_h4_hurdle_contrast(mode: VisualMode, out_dir: Path) -> list[Path]:
 
         x = np.arange(len(groups))
         w = 0.34
-        b1 = ax.bar(x - w / 2, ill_rates, yerr=ill_err, capsize=4, width=w, color=PALETTE["illicit"], label=f"Illicit (n = {n_ill:,})")
-        b2 = ax.bar(x + w / 2, lic_rates, yerr=lic_err, capsize=4, width=w, color=PALETTE["licit"], label=f"Matched Licit (n = {n_lic:,})")
+        b1 = ax.bar(
+            x - w / 2,
+            ill_rates,
+            yerr=ill_err,
+            capsize=UNCERTAINTY_STYLE["capsize"],
+            error_kw=UNCERTAINTY_STYLE["error_kw"],
+            width=w,
+            color=PALETTE["illicit"],
+            label=f"Illicit ({format_sample_n(n_ill)})",
+        )
+        b2 = ax.bar(
+            x + w / 2,
+            lic_rates,
+            yerr=lic_err,
+            capsize=UNCERTAINTY_STYLE["capsize"],
+            error_kw=UNCERTAINTY_STYLE["error_kw"],
+            width=w,
+            color=PALETTE["licit"],
+            label=f"Matched Licit ({format_sample_n(n_lic)})",
+        )
 
         ax.set_xticks(x)
         ax.set_xticklabels(groups)
-        ax.set_ylabel("Proportion (%) with 95% CI")
+        ax.set_ylabel(format_axis_label("Wallet Proportion", unit="%", mode=mode))
         ax.set_ylim(0, 31)
         ax.grid(axis="y")
-        ax.legend(frameon=False, loc="upper right")
+        place_legend(ax, loc="upper right")
 
         for bar, val in zip(b1, ill_rates):
-            ax.text(bar.get_x() + bar.get_width() / 2, val + 1.1, f"{val:.2f}%", ha="center", va="bottom", fontweight="bold")
+            ax.text(bar.get_x() + bar.get_width() / 2, val + 1.1, f"{val:.2f}%", ha="center", va="bottom", fontweight="bold", fontsize=8.5)
         for bar, val in zip(b2, lic_rates):
-            ax.text(bar.get_x() + bar.get_width() / 2, val + 1.1, f"{val:.2f}%", ha="center", va="bottom", fontweight="bold")
+            ax.text(bar.get_x() + bar.get_width() / 2, val + 1.1, f"{val:.2f}%", ha="center", va="bottom", fontweight="bold", fontsize=8.5)
 
         p1 = format_p_value(float(r_nz["p_value_fisher"]), mode)
         p2 = format_p_value(float(r_pass["p_value_fisher"]), mode)
         ax.text(0, max(ill_rates[0], lic_rates[0]) + 3.0, f"RD = {rd_nz:+.2f} pp ({p1})", ha="center", fontsize=8.5, color=PALETTE["ink"])
         ax.text(1, max(ill_rates[1], lic_rates[1]) + 3.8, f"RD = {rd_pass:+.2f} pp ({p2})", ha="center", fontsize=8.5, color=PALETTE["ink"])
 
-        ax.set_title(r"H4 TRX–USDT Gas Co-Occurrence: Hurdle ($J > 0$) vs. Rigid Rule ($J \geq 0.50$)", fontweight="bold", pad=12)
+        apply_title_hierarchy(
+            fig,
+            "H4 TRX–USDT Gas Co-Occurrence: Hurdle vs. Rigid Rule",
+            subtitle=f"2D-CEM matched comparison with {UNCERTAINTY_STYLE['ci_label']} error bars",
+            mode=mode,
+        )
         return save_figure(
             fig,
             out_dir,
-            "fig_h4_hurdle_contrast",
+            "h4_hurdle_contrast",
             mode,
+            plot_type="bar",
             audit_footer=f"Source: {csv_path.name} | scope=matched",
         )
 
@@ -315,13 +408,13 @@ def plot_effect_size_summary(mode: VisualMode, out_dir: Path) -> list[Path]:
     )
     df = read_active_csv(csv_path)
     rows = [
-        ("H2: Lifetime\n$\\ln(1+L)$", df[(df["hypothesis"] == "H2") & (df["before_mode"] == "full") & (df["metric"].str.contains("licit_clean"))].iloc[0]),
-        ("H4: Cond. Positive\nGas Jaccard $(J > 0)$", df[(df["hypothesis"] == "H4") & (df["before_mode"] == "full")].iloc[0]),
-        ("H6: Inter-Arrival CV\n(All-tx)", df[(df["hypothesis"] == "H6") & (df["before_mode"] == "full") & (df["metric"].str.contains("all_tx"))].iloc[0]),
-        ("H6: Inter-Arrival CV\n(OUT-only)", df[(df["hypothesis"] == "H6") & (df["before_mode"] == "full") & (df["metric"].str.contains("out_only"))].iloc[0]),
+        ("H2: Wallet Lifetime\n(log1p, days)", df[(df["hypothesis"] == "H2") & (df["before_mode"] == "full") & (df["metric"].str.contains("licit_clean"))].iloc[0]),
+        ("H4: Gas Jaccard\n(J > 0 conditional)", df[(df["hypothesis"] == "H4") & (df["before_mode"] == "full")].iloc[0]),
+        ("H6: Inter-Arrival CV\n(All Tx)", df[(df["hypothesis"] == "H6") & (df["before_mode"] == "full") & (df["metric"].str.contains("all_tx"))].iloc[0]),
+        ("H6: Inter-Arrival CV\n(OUT-Only)", df[(df["hypothesis"] == "H6") & (df["before_mode"] == "full") & (df["metric"].str.contains("out_only"))].iloc[0]),
     ]
 
-    with plt.rc_context(get_rc_theme(mode)):
+    with plt.rc_context(get_rc_theme(mode, archetype="wide")):
         fig, ax = plt.subplots()
         y = np.arange(len(rows))
         before = [float(r[1]["cliffs_delta_before"]) for r in rows]
@@ -329,7 +422,7 @@ def plot_effect_size_summary(mode: VisualMode, out_dir: Path) -> list[Path]:
         labels = [r[0] for r in rows]
 
         for i, (b, a) in enumerate(zip(before, after)):
-            ax.plot([b, a], [i, i], color="#94A3B8", linewidth=2.0, zorder=1)
+            ax.plot([b, a], [i, i], color=PALETTE["missing"], linewidth=2.0, zorder=1)
         ax.scatter(before, y, color=PALETTE["before"], marker="o", s=75, label="Before Resampling (Unstratified)", zorder=3)
         ax.scatter(after, y, color=PALETTE["after"], marker="s", s=70, label="After 2D-CEM Matching (Active Controls)", zorder=4)
 
@@ -338,32 +431,38 @@ def plot_effect_size_summary(mode: VisualMode, out_dir: Path) -> list[Path]:
         ax.set_yticklabels(labels)
         ax.invert_yaxis()
         ax.set_xlim(-0.98, 0.78)
-        ax.set_xlabel("Cliff's $\\delta$ Effect Size (Illicit vs. Licit)")
+        ax.set_xlabel(format_axis_label("cliffs_delta", mode=mode))
         ax.grid(axis="x")
-        ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2)
+        place_legend(ax, outside=True, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.01))
 
         for i, (b, a) in enumerate(zip(before, after)):
             ax.text(b, i - 0.18, f"{b:+.2f}", ha="center", va="bottom", fontsize=8, color=PALETTE["before"], fontweight="bold")
             ax.text(a, i + 0.22, f"{a:+.2f}", ha="center", va="top", fontsize=8, color=PALETTE["ink"], fontweight="bold")
 
-        fig.suptitle("Before-vs.-After Resampling Effect-Size Shifts (H2, H4, H6)", fontweight="bold", y=1.06)
+        apply_title_hierarchy(
+            fig,
+            "Before-vs.-After Resampling Effect-Size Shifts (H2, H4, H6)",
+            subtitle="Illicit vs. licit wallets — full unstratified frame vs. 2D-CEM matched controls",
+            mode=mode,
+        )
         return save_figure(
             fig,
             out_dir,
-            "fig_effect_size_summary",
+            "effect_size_summary",
             mode,
+            plot_type="dumbbell",
             audit_footer=f"Source: {csv_path.name} | before_mode=full",
         )
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the CLI argument parser for adaptive DPA figure generation."""
-    parser = argparse.ArgumentParser(description="Generate adaptive DPA visualizations.")
+    """Build the CLI argument parser for unified-template DPA figure generation."""
+    parser = argparse.ArgumentParser(description="Generate unified-template DPA visualizations.")
     parser.add_argument(
         "--mode",
-        choices=["audit", "publication", "all"],
-        default="publication",
-        help="Visualization output mode: 'audit' (180 DPI PNG + footer), 'publication' (300 DPI PNG + vector PDF), or 'all'.",
+        choices=["engineering", "internal", "all"],
+        default="internal",
+        help="Visualization mode: 'engineering' (300 DPI PNG + diagnostics/footer), 'internal' (300 DPI PNG + vector PDF), or 'all'.",
     )
     parser.add_argument(
         "--out-dir",
@@ -391,10 +490,10 @@ def run_viz(
     overwrite: bool = False,
     verbose: bool = True,
 ) -> dict[str, list[Path]]:
-    """Generate audit and/or publication figures and return paths keyed by mode."""
+    """Generate engineering and/or internal figures and return paths keyed by mode."""
     set_overwrite_outputs(overwrite)
     target_dir = out_dir if out_dir is not None else VIZ_OUTPUT_DIR
-    modes: list[VisualMode] = ["audit", "publication"] if mode == "all" else [mode]  # type: ignore[list-item]
+    modes: list[VisualMode] = ["engineering", "internal"] if mode == "all" else [mode]  # type: ignore[list-item]
     generated: dict[str, list[Path]] = {}
     for m in modes:
         mode_paths: list[Path] = []
@@ -415,7 +514,7 @@ def run_viz(
 
 
 def main() -> None:
-    """CLI entry point for generating audit and publication DPA figures."""
+    """CLI entry point for generating engineering and internal DPA figures."""
     args = build_parser().parse_args()
     if not args.quiet:
         print(

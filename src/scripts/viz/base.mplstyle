@@ -1,0 +1,53 @@
+# Base Matplotlib stylesheet — single source of truth for engineering & internal modes.
+# Mode presets in src/scripts/viz/viz_modes.py override only diagnostic chrome,
+# never core colors, fonts, or label conventions.
+
+# Typography (single sans-serif family, fixed relative scale)
+font.family: sans-serif
+font.sans-serif: DejaVu Sans, Arial, Helvetica
+font.size: 9.5
+axes.titlesize: 10.5
+axes.titleweight: bold
+axes.labelsize: 10.0
+axes.labelweight: normal
+xtick.labelsize: 9.0
+ytick.labelsize: 9.0
+legend.fontsize: 8.5
+figure.titlesize: 12.0
+figure.titleweight: bold
+
+# Colors & contrast (mirrors src/scripts/eda/_shared/style.py)
+figure.facecolor: FFFFFF
+axes.facecolor: FFFFFF
+axes.edgecolor: CBD2D9
+axes.labelcolor: 1F2933
+axes.titlecolor: 1F2933
+text.color: 1F2933
+xtick.color: 52606D
+ytick.color: 52606D
+axes.unicode_minus: False
+
+# Spines & subtle gridlines
+axes.linewidth: 0.8
+axes.spines.top: False
+axes.spines.right: False
+axes.axisbelow: True
+grid.color: E5E9EF
+grid.linestyle: --
+grid.linewidth: 0.6
+grid.alpha: 0.7
+
+# Lines, markers & legends
+lines.linewidth: 1.5
+lines.markersize: 5.5
+legend.frameon: False
+legend.facecolor: FFFFFF
+legend.edgecolor: E5E9EF
+
+# Vector & raster export contract
+savefig.facecolor: FFFFFF
+savefig.dpi: 300
+savefig.bbox: tight
+pdf.fonttype: 42
+ps.fonttype: 42
+svg.fonttype: none
