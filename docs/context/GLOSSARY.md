@@ -9,7 +9,7 @@ Authoritative reference for keywords, abbreviations, software terms, and mathema
 ### Rules, Hypotheses & Verdicts
 | Keyword | Canonical Form | Meaning |
 | --- | --- | --- |
-| **Rule** | `S1`–`S6` | AML decision function and thresholds defined in `docs/dev/hypothesis_testing/general/all_hypothesis.md` (never write "rule H2"). |
+| **Rule** | `S1`–`S6` | AML decision function and thresholds defined in `docs/dev/hypothesis_testing.md` (never write "rule H2"). |
 | **Research Question** | `H1`–`H6` | Empirical claim a rule assumes; `Hn` ↔ `Sn` (`H2, H4, H6` for Hok; `H1, H3, H5` for Hong). |
 | **Null Hypothesis** | `H0(Hn)` | Population parameter is equal across groups. |
 | **Alternative Hypothesis** | `Ha(Hn)` | The rule's predicted direction. Never write `H1` for alternative hypothesis (`H1` is research question 1). |
@@ -38,7 +38,7 @@ Authoritative reference for keywords, abbreviations, software terms, and mathema
 | **CLI** | Command-Line Interface | Pipeline execution via `main.py` / `uv run`. |
 | **CV** | Cross-Validation | Model evaluation in statistical learning (`--stl-mode ml`). |
 | **DB** | Database | External/online database source for ETL. |
-| **DEP** | Data Engineering Pipeline | Team/workflow responsible for full-stack extraction from online DB (`DEP_guides.md`). |
+| **DEP** | Data Engineering Pipeline | Team/workflow responsible for full-stack extraction from online DB (`team_guides.md`). |
 | **DPA** | Data & Statistical Analysis | Analysis team/workflow (`README.md`). |
 | **ECE** | Expected Calibration Error | Probability calibration metric in statistical learning. |
 | **EDA** | Exploratory Data Analysis | Univariate, bivariate, multivariate, and profile analysis. |
@@ -51,7 +51,7 @@ Authoritative reference for keywords, abbreviations, software terms, and mathema
 | **PR** | Precision-Recall | Evaluation curve/metric for imbalanced classification. |
 | **ROC** | Receiver Operating Characteristic | Evaluation curve/metric (`AUC-ROC`). |
 | **STL** | Statistical Learning | Pipeline stage (`--stl-mode`). |
-| **WA** | Web Application | Downstream web app team (`WA_guides.md`). |
+| **WA** | Web Application | Downstream web app team (`team_guides.md`, `handoff_webapp.md`). |
 
 ---
 

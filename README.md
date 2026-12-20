@@ -3,7 +3,7 @@
 ## Description
 Formulate rules by testing whether rule-derived features separate illicit from licit crypto wallets. **H2, H4, H6** are for Hok; and  **H1, H3, H5** are for Hong.
 
-> **Contributors & AI Agents:** Read [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) before making changes.
+> **Contributors & AI Agents:** Read [`AGENTS.md`](AGENTS.md) (project contract) and [`docs/dev/README.md`](docs/dev/README.md) before making changes.
 
 ## Prerequisites
 
@@ -82,16 +82,15 @@ Run everything from the repo root (`data_analysis`).
    - **Check module options:** Run `python main.py --help` (or `python -m <module> --help`) to see all available flags before running a script.
 
 ## DEP, WA, or reviewer setup.
-- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).
-- **For WA team**: use [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md).
+- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/team_guides.md`](docs/dev/team_guides.md).
+- **For WA team**: use [`docs/dev/team_guides.md`](docs/dev/team_guides.md) and [`docs/dev/handoff_webapp.md`](docs/dev/handoff_webapp.md).
 
 ## Into development of this project? Start here:
-- [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md): organization of this project.
+- [`docs/dev/README.md`](docs/dev/README.md): technical docs index and organization.
 - [`AGENTS.md`](AGENTS.md): project contract: data authority, cohort definitions, inference rules, workflow, output layout. Read this first.
 - [`src/scripts/README.md`](src/scripts/README.md): code index: module areas, shared helpers, writer rule.
 - [`GLOSSARY.md`](./docs/context/GLOSSARY.md): Terminologies used in this repository.
 - [`Benchmark_performance`](./src/scripts/benchmark/README.md): Run benchmarking comparison produced from performance tracking json file produced from running `main.py` at the root of this project. Notable flag for this module is `--compare`.
-- [`scrum.md`](./docs/scrum.md): how we create our scrum project management for github project, how to create issue correctly. 
 ## LICENSE
 The Repository is under the MIT LICENSE.
 

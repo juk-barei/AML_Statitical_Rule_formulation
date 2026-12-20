@@ -1,15 +1,25 @@
 # Technical Documentation (`docs/dev/`)
-<!-- Last updated: 2026-12-20 | Edit count: 2 -->
+<!-- Last updated: 2026-12-20 | Edit count: 4 -->
 
-> Enforceable rules live in [`AGENTS.md`](../../AGENTS.md) (`docs/dev/` notes). This file is a quick index.
+> Enforceable rules live in [`AGENTS.md`](../../AGENTS.md). `docs/dev/` is intentionally flat — one main-concept file per pipeline stage, plus `software_concepts/` (`01`–`10` accepted normative baseline).
 
-`docs/dev/` mirrors `src/scripts/` and `outputs/` so mechanism notes sit beside the areas they describe:
+## Index
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — high-level repository layout.
-- [`github_convention.md`](github_convention.md) — branch, label, and commit rules.
-- [`DEP_guides.md`](DEP_guides.md) / [`WA_guides.md`](WA_guides.md) — team handoff & setup guides.
-- `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `viz/` — post-implementation mechanism notes (why a design was chosen, its limits, and how to verify it).
-- [`software_concepts/`](software_concepts/README.md) — accepted pre-implementation design baseline (`01`–`10`).
+- **Conventions & Onboarding**
+  - [`github_convention.md`](github_convention.md) — branch, label, and commit rules.
+  - [`team_guides.md`](team_guides.md) — DEP full-stack setup & WA serving quickstart.
+  - [`handoff_webapp.md`](handoff_webapp.md) — full `wallet_serving` schema & web-app integration contract.
+- **Pipeline Mechanism Notes**
+  - [`etl_extract.md`](etl_extract.md) — Parquet source adapter & online DB process model.
+  - [`etl_transform.md`](etl_transform.md) — DuckDB stage profiling, L1–L3 rules, and execution runbook.
+  - [`etl_load.md`](etl_load.md) — DuckDB export path & DS/HT transformed handoff guide.
+  - [`eda.md`](eda.md) — profile plots, colorblind-safe palette, Lecture 02 stages, and sensitivities.
+  - [`hypothesis_testing.md`](hypothesis_testing.md) — shared engine, pluggable sampler, resampling, and `H1`–`H6`.
+  - [`statistical_learning.md`](statistical_learning.md) — two-track modeling, CV/anti-leakage, and safeguards.
+  - [`scoring_contracts.md`](scoring_contracts.md) — combined Phase-1 score & standalone Hong `H1`/`H3`/`H5` arm.
+  - [`viz.md`](viz.md) — `audit` vs. `publication` visualization modes.
+- **Normative Design Baseline**
+  - [`software_concepts/`](software_concepts/README.md) — accepted pre-implementation specs (`01`–`10`).
 
 ## Output Naming Convention
 

@@ -14,7 +14,7 @@ Each file has the same shape: **Status → Scenario → Code → Rule → Debate
 
 **Only the user changes `Status:` to `approved`.** Agents must not edit the status line. An unapproved file cannot be cited as a project rule. When approved, add `Approved by:` and `Approved on:`.
 
-Accepted by the user: `01`, `02`, `03`, `04`, `05`, `07`, `09`, `10`. Still proposed: `06`, `08`. The index below is the source of truth.
+Accepted by the user: `01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`. The index below is the source of truth.
 
 ## Index
 
@@ -25,9 +25,9 @@ Accepted by the user: `01`, `02`, `03`, `04`, `05`, `07`, `09`, `10`. Still prop
 | [`03-profiling-and-comparison.md`](03-profiling-and-comparison.md) | raw→clean→eligible→feature comparison, manifests | Accepted |
 | [`04-abstraction-and-dry.md`](04-abstraction-and-dry.md) | Clean Code, SOLID, DRY, wrong abstraction | Accepted |
 | [`05-naming-and-comments.md`](05-naming-and-comments.md) | exact naming rules, comments, rename policy | Accepted |
-| [`06-testing.md`](06-testing.md) | fixture, property, n-flow, golden, data-quality tests | proposed |
+| [`06-testing.md`](06-testing.md) | fixture, property, n-flow, golden, data-quality tests | accepted |
 | [`07-performance-and-observability.md`](07-performance-and-observability.md) | 16–23 GB bounds, SQL-first, benchmarks, manifests | Accepted |
-| [`08-migration-checklist.md`](08-migration-checklist.md) | ordered implementation checklist | proposed |
+| [`08-migration-checklist.md`](08-migration-checklist.md) | ordered implementation checklist | accepted |
 | [`09-references.md`](09-references.md) | sources and full research link | Accepted |
 | [`10-sql-rules.md`](10-sql-rules.md) | NULL-safe anti-joins, fan-out, constraints, PostgreSQL composition | accepted |
 

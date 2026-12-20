@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-20 | Edit count: 18 -->
+<!-- Last updated: 2026-12-20 | Edit count: 20 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Durable contracts and results live in `docs/context/` (`GLOSSARY.md`, `cohort_contract.md`, `export_contract.md`, `final_report.md`).
@@ -84,7 +84,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
     - **Appendable tabular outputs** (e.g., CSV): write to `<area>/<username>_<name>.csv` via `get_tabular_output_path(...)` and `append_csv_rows(...)`, injecting `timestamp` (`YYYY-MM-DD_HH-MM-SS`), `username`, and `overwritten` (`False` on new rows) columns so each teammate appends to their own file (avoiding Git merge conflicts) and rows are ready for future DB foreign-key migration. With `--overwrite`, matching prior rows are marked `overwritten=True`.
     - **Non-appendable artifacts** (e.g., PNG, PDF, JSON): write to `<area>/<YYYY-MM-DD_HH-MM-SS>_<username>_<name>.<ext>` via `get_artifact_output_path(...)`, and include `timestamp` + `username` in JSON/manifest payloads via `with_user_metadata(...)`. With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts for the current user are deleted before writing the new timestamped file.
   - Existing legacy files in `outputs/` do not need to be moved or renamed until the next migration step.
-- Software-design baseline: start at `docs/dev/software_concepts/README.md`. Files with user-set `Status: Accept`, `accepted`, `Accepted`, or `approved` are normative; `proposed`/`draft` are reference only. Current accepted baseline: `01`, `02`, `03`, `04`, `05`, `07`, `09`, `10`. Agents must not change a status; only the user approves. `docs/dev/software_concepts/research/` is evidence, not policy.
+- Software-design baseline: start at `docs/dev/software_concepts/README.md`. Files with user-set `Status: Accept`, `accepted`, `Accepted`, or `approved` are normative; `proposed`/`draft` are reference only. Current accepted baseline: `01`–`10`. Agents must not change a status; only the user approves. `docs/dev/software_concepts/research/` is evidence, not policy.
 - Variable/function names are provisional. Renaming is allowed when a name becomes ambiguous or the project grows; update Python, SQL, tests, docs, and output columns in one change, and do not keep aliases.
 
 ## Cohort contract
@@ -132,14 +132,9 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - if there is a new terminology or abbreviations introduced in this project, please updated to `docs/context/GLOSSARY.md`
 ## `docs/dev/` notes
 
-`docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is not an API reference, a usage guide, or a copy of the code.
+`docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is intentionally flat — one main-concept file per stage (`etl_extract.md`, `etl_transform.md`, `etl_load.md`, `handoff_webapp.md`, `eda.md`, `hypothesis_testing.md`, `statistical_learning.md`, `scoring_contracts.md`, `viz.md`, `team_guides.md`, `github_convention.md`), plus `software_concepts/` (`01`–`10` accepted normative design baseline). Index: `docs/dev/README.md`.
 
-- **Area mirrors production.** The top level mirrors the `src/scripts/` areas: `etl/`, `eda/`, `hypothesis_testing/`, `statistical_learning/`, `viz/`.
-- **Unit names the owner.** The next level is the script or module that owns the mechanism (`etl/extract/`, `etl/load/`, `etl/transform/profile/`, `hypothesis_testing/shared/`). When no script owns it, use the analysis or output stage (`eda/univariate/`, `etl/transform/`). When both exist, the script wins: export notes live in `etl/load/`, not `etl/export/`. Do not create one directory per source file.
-- **File names the concept.** Name the file for the mechanism, not for the folder: `etl/load/duckdb-and-reproducible-exports.md`, not `etl/load/load.md`.
-- **Two deliberate exceptions.** `software_concepts/` is the only pre-implementation space; it holds user-approved design blueprints. `hypothesis_testing/general/` holds concepts shared across H1–H6; per-hypothesis notes go in `h1/`, `h2/`, `h3/`, `h4/`, `h5/`, `h6/`.
-- **Ship with the code.** Write the note after the implementation settles. A note that only restates the implementation is not a note.
-- **Empty units are placeholders.** A directory may exist before its first note; do not create a file only to fill it.
+- **Ship with the code.** Update the owning stage file after an implementation settles; do not spawn new nested subdirectories or tiny single-file folders.
 
 **Boundary with code.** The split is scope and lifetime, not topic.
 
@@ -158,11 +153,11 @@ Details and code patterns: `src/scripts/etl/README.md`.
 ## Task tracking
 
 - `tasks/` is the live tracker for the 8-step workflow; start at `tasks/hypothesis_testing/README.md`.
-- Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md` (`H1`, `H3`, and `H5` have no tracker yet; their status lives in `docs/dev/hypothesis_testing/{h1,h3,h5}/`).
+- Each step directory has `main.md` (objective + shared task table) and shared task files. Active hypotheses have one tracker each: `tasks/hypothesis_testing/H2.md`, `H4.md`, `H6.md` (`H1`, `H3`, and `H5` have no tracker yet; their status lives in `docs/dev/hypothesis_testing.md`).
 - Phase-1 active **hypothesis-testing** scope is **H1–H6**; ETL `transform/` prepares all features prior to export. **H1** uses the artifact-join interim (local EDA hold-time artifact; ETL L3 promotion pending). **H3** computes same-window fan-out/fan-in degree + amount CV from `clean_transactions` for sampled wallets. **H5** builds the normalized proximity score, a within-`suspicious` gradient, and the transaction-graph specificity/holdout audit (1–2 hop separation; 4-hop saturation).
 - Do not create per-step `H1/H2/H3/H4/H5/H6` folders; update the hypothesis tracker instead.
 - Every other `.md` file at the step root is one shared subtask or helper task.
-- After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`; `H1`/`H3`/`H5` update `docs/dev/hypothesis_testing/{h1,h3,h5}/`), and task files: status, blocked by, blocks, output, updated.
+- After every run, update the touched step `main.md`, hypothesis tracker (`H2.md`, `H4.md`, or `H6.md`; `H1`/`H3`/`H5` update `docs/dev/hypothesis_testing.md`), and task files: status, blocked by, blocks, output, updated.
 - Each task records resources/context, file actions (`create` / `update` / `delete` / `rename`), and implementation points.
 - Status vocabulary: `todo` / `in_progress` / `blocked` / `done`.
 - Move `done` task files to `tasks/_archive/hypothesis_testing/<step>/`; keep the step `main.md` table pointing to the archived file. Do not delete done tasks.
@@ -176,8 +171,8 @@ Details and code patterns: `src/scripts/etl/README.md`.
 
 ## Open items
 
-- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/statistical_learning/hong-score-h1-h3-h5.md`. The **combined Phase-1 all-rule score** (`statistical_learning/combined/`, outputs `combined/{capped,full}/`) merges H1/H3 with H2/H4/H6 rule indicators for the web app's `risk_score`/`risk_tier`; H5 remains separate and Hok Phase-2 ML is excluded. Contract: `docs/dev/statistical_learning/combined-all-rules-score.md` and `docs/dev/etl/load/handoff-webapp-team.md` §6.3.
-- Web-app handoff only (outside analytical Parquet scope): `load/main.py` exports `--format parquet|csv`; `wallet_serving` PostgreSQL loading remains owned by the WA/DEP handoff (`docs/dev/etl/load/handoff-webapp-team.md`).
+- Statistical Learning (`src/scripts/statistical_learning/{shared,rule_based,ml}/`) is implemented and verified; run `python main.py --mode capped --stl-mode both` and `--mode full --stl-mode both` to populate `rule_based/{capped,full}` (including `rule_config.json`) alongside `ml/`. The **Hong H1/H3/H5 arm** (`statistical_learning/hong/`) is a separate provisional score; H3 is a labeled lifetime topology proxy (not S3) and H5 is a separate `d ≤ 2` rule. Contract: `docs/dev/scoring_contracts.md`. The **combined Phase-1 all-rule score** (`statistical_learning/combined/`, outputs `combined/{capped,full}/`) merges H1/H3 with H2/H4/H6 rule indicators for the web app's `risk_score`/`risk_tier`; H5 remains separate and Hok Phase-2 ML is excluded. Contract: `docs/dev/scoring_contracts.md` and `docs/dev/handoff_webapp.md` §6.3.
+- Web-app handoff only (outside analytical Parquet scope): `load/main.py` exports `--format parquet|csv`; `wallet_serving` PostgreSQL loading remains owned by the WA/DEP handoff (`docs/dev/handoff_webapp.md`).
 ## Terminology
 - Hedgehog analogy: Hedgehog mode is about organization of files and directory that reflects each other in `src/scripts/` and `outputs/`. It is about having clear separation in each section clearly like ETL has Extract, load, and transform. Inside Extract there are Extract from parquet, online db. In load there are load to parquet, csv, or online db.
 - When I askeed you to help me with hedgehog situation or mode, I meant to ask you to help find category for that directory I am asking you about, and also consider crating reflected or connecting directory in other parts of the project as well/ Ex: I ask about hedgehog analogy for transform directory in src/scripts/etl/transform. You can try to think of the right way to categorize takss in transform here given the context and info and also  think of what directories to create in outputs/ and tasks and in docs/dev/.

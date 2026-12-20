@@ -63,6 +63,6 @@ def compare_records(before: list[ProfileRecord], after: list[ProfileRecord]) -> 
 - Is `is_partial` enough, or does every row need the failed-shard count?
 -> Keep `ProfileRecord` lean with `is_partial: bool` as the safety flag; `failed_shards` and shard-level details stay normalized once per table in `TableCoverage` / manifest (matching `src/scripts/etl/transform/profile/schema.py`).
 - Should the comparison live in `etl/transform/profile/` or directly in `transform/`?
--> Keep comparison under `etl/transform/profile/compare/` following the Hedgehog flow (mirrored across `outputs/etl/transform/profile/`, `tasks/etl/transform/profile/`, and `docs/dev/etl/transform/profile/` only when 2+ related files justify a subdirectory).
+-> Keep comparison under `etl/transform/profile/compare/` following the Hedgehog flow (mirrored across `outputs/etl/transform/profile/` and `tasks/etl/transform/profile/`).
 - Do we compare raw-to-final only, or every adjacent stage?
 -> Targeted adjacent-stage comparison: compare every adjacent stage for n-flow, row retention, and group movement, and run full column/distribution shifts only at stages that actually transform those columns (e.g., `raw → cleaned`, `eligible → feature-level`).
