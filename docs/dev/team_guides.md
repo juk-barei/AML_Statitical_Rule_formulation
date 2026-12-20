@@ -1,4 +1,4 @@
-<!-- Created: 2026-12-20 | Last updated: 2026-12-20 | Edit count: 1 -->
+<!-- Created: 2026-12-20 | Last updated: 2026-12-20 | Edit count: 2 -->
 # Team Guides (`DEP` & `WA`)
 
 Quick onboarding guides for the Data Engineering & Pipeline (`DEP`) team and Web Application (`WA`) team. Newcomers running analysis from pre-exported Parquet files should use the QuickStart in [`README.md`](../../README.md).
@@ -57,6 +57,11 @@ risk_tier  = low | medium | high | none   (cross-fitted operating thresholds)
 - `s_{i,j}(w) ∈ {0, 1}`: rule indicators (H4 `J(w) > 0` hurdle; H3 labeled lifetime topology proxy, not S3).
 - H5 is separate: `h5_proximity_le2 = (graph_distance_hops <= 2)`; missing distance is `NULL`, never `0`.
 - Do **not** use deprecated draft `s1_pass`, `s3_pass`, or `s5_score`.
+
+### H3 and H5 in this bundle
+
+- **H3:** use `hong_h3_lifetime_proxy`; it is a **lifetime topology proxy, not S3**. `s3_pass` is `NULL`/reserved; do not use it.
+- **H5:** separate `h5_proximity_le2` flag, never part of `risk_score`. In the current bundle, no H5 distance file was supplied, so both `graph_distance_hops` and `h5_proximity_le2` are `NULL`. Display **"H5 unavailable"**, never `FALSE` or `0`. Do not use `s5_score`.
 
 ### Quick Load into PostgreSQL
 

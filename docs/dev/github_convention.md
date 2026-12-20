@@ -1,4 +1,5 @@
 # Guide to do github collaboration
+<!-- Last updated: 2026-12-20 | Edit count: 2 -->
 ## Define categories 
 ### Based on project development
 Following are categories in project development:
