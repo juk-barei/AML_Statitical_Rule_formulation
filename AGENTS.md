@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-20 | Edit count: 21 -->
+<!-- Last updated: 2026-12-20 | Edit count: 22 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Durable contracts and results live in `docs/context/` (`GLOSSARY.md`, `cohort_contract.md`, `export_contract.md`, `final_report.md`).
@@ -75,7 +75,7 @@ Details and code patterns: `src/scripts/etl/README.md`.
   - Hypothesis testing: `outputs/hypothesis_testing/{before_resampling,after_resampling}/{shared,h1,h2,h3,h4,h5,h6}`. `before_resampling` holds the raw four-arm contrasts (`--sampler capped`); `after_resampling` holds the 2D-CEM + seed-cluster matched contrasts (`--sampler matched`, with `matched_cohort.parquet`, `sampling_manifest.json`, and `nflow.csv` under `after_resampling/shared/`). Both stages are populated and verified for `h1`/`h2`/`h3`/`h4`/`h6`; `h1` uses the artifact-join path and `h3` the transaction-window path. `h5` writes `before_resampling/h5/` (proximity score + gradient).
   - Statistical learning: `outputs/statistical_learning/` (`rule_based/`, `ml/`, the separate provisional `hong/` H1/H3/H5 arm, and the combined Phase-1 `combined/` serving score).
   - Benchmark: `outputs/benchmark/`.
-  - Visualization: `outputs/viz/{audit,publication}/` (dual-mode figures built from verified EDA/HT CSVs).
+  - Visualization: `outputs/viz/{engineering,internal}/` (unified-template dual-mode figures built from verified EDA/HT CSVs).
 - Do not create a new top-level output or task folder without updating this contract and `src/scripts/README.md`.
 - `src/scripts/etl/extract/main.py` writes ETL outputs; `src/scripts/etl/load/main.py` writes handoff exports. Notebooks write only under their producer area.
 - **User-scoped output naming & DB-ready metadata (Hybrid rule):**
