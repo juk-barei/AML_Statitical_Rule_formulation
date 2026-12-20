@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "*/general"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  invariants-and-tests:
+    name: Invariants & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python and locked dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Check repo invariants (doc headers, doc paths, snapshot manifests)
+        run: uv run python src/scripts/check_invariants.py
+
+      - name: Test invariant checker
+        run: uv run pytest src/scripts/test_check_invariants.py -v
+
+      # Advisory until existing backlog is cleared; tighten to hard gates once green:
+      # - 221 pre-existing ruff findings repo-wide
+      # - test_main_cli.py::test_default_parse_args expects ['eda', 'ht', 'stl'] (now includes 'viz')
+      # - transform/features/tests/test_features.py imports psycopg2 (not in pyproject.toml)
+      - name: Lint (advisory — baseline backlog)
+        continue-on-error: true
+        run: uv run ruff check . --statistics
+
+      - name: Full pure-rule & unit test suite (advisory — baseline backlog)
+        continue-on-error: true
+        run: uv run pytest --ignore=src/scripts/etl/transform/features/tests/test_features.py -q

@@ -25,7 +25,6 @@ dev = [
     "hypothesis>=6.0.0",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.0.261029",
-    "pytest>=8.0.0",
 ]
 notebooks = ["jupyterlab>=4.6.5"]
 jupyter_vim = ["jupyterlab-vim>=4.1.4"]
@@ -48,6 +47,7 @@ phase = 1
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.0",
 ]
 [tool.pytest.ini_options]
     pythonpath = ["."]
