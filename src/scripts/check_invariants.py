@@ -34,11 +34,12 @@ REQUIRED_MANIFEST_FIELDS: tuple[str, ...] = (
     "schema",
 )
 
+# Only version-controlled roots that exist in a clean CI checkout.
+# Runtime/gitignored directories (`outputs/`, `tasks/`) are intentionally omitted here;
+# snapshot manifests under outputs/etl/load/ are checked by check_snapshot_manifests().
 PATH_ROOT_PREFIXES: tuple[str, ...] = (
     "src/",
     "docs/",
-    "tasks/",
-    "outputs/",
     "AGENTS.md",
     "README.md",
     "pyproject.toml",

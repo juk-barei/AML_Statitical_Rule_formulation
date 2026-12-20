@@ -14,7 +14,7 @@ class TestMainCli(unittest.TestCase):
         args = root_main.parse_args([])
         self.assertEqual(args.mode, "capped")
         self.assertFalse(args.include_etl)
-        self.assertEqual(args.stages, ["eda", "ht", "stl"])
+        self.assertEqual(args.stages, ["eda", "ht", "stl", "viz"])
         self.assertEqual(args.stl_mode, "both")
         self.assertFalse(args.skip_after_resampling)
         self.assertEqual(args.n_boot, 1_000)
