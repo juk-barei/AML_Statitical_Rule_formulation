@@ -88,7 +88,7 @@ def measure_ram_latency_ns(n_elements: int = 4_000_000, n_hops: int = 100_000) -
         if idx < 0:
             return None
         return round(elapsed_ns / n_hops, 2)
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional RAM latency probe
         return None
 
 

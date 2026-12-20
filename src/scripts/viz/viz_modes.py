@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -162,20 +162,20 @@ __all__ = [
     "COHORT_MARKERS",
     "COHORT_ORDER",
     "DISPLAY_LABELS",
-    "ExportFormat",
     "HOP_COLORS",
     "METRIC_SPECS",
     "MISSING_STYLE",
-    "MetricSpec",
     "OUTLIER_STYLE",
     "PALETTE",
-    "PlotArchetype",
     "SCHEMA_COLORS",
     "STATUS_COLORS",
     "TOKEN_COLORS",
     "TYPOGRAPHY_SCALE",
-    "TransformScale",
     "UNCERTAINTY_STYLE",
+    "ExportFormat",
+    "MetricSpec",
+    "PlotArchetype",
+    "TransformScale",
     "VisualMode",
     "annotate_median_label",
     "apply_title_hierarchy",
@@ -558,7 +558,7 @@ def save_figure(
             0.01,
             audit_footer,
             **TYPOGRAPHY_SCALE["footer"],
-            bbox=dict(boxstyle="round,pad=0.25", fc="#FFF7ED", ec="#FDBA74", lw=0.8),
+            bbox={"boxstyle": "round,pad=0.25", "fc": "#FFF7ED", "ec": "#FDBA74", "lw": 0.8},
         )
 
     fig.tight_layout(rect=[0, 0.05, 1, 0.94] if (resolved_mode == "engineering" and audit_footer) else [0, 0, 1, 0.94])

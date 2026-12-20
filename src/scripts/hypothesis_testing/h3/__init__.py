@@ -6,4 +6,4 @@ from src.scripts.hypothesis_testing.h3.data import (
 )
 from src.scripts.hypothesis_testing.h3.main import run_h3_pipeline
 
-__all__ = ["H3_REQUEST", "load_h3_window_frame", "window_pass", "run_h3_pipeline"]
+__all__ = ["H3_REQUEST", "load_h3_window_frame", "run_h3_pipeline", "window_pass"]

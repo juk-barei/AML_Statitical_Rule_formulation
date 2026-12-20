@@ -110,7 +110,7 @@ def allocate_cem_quotas(
         if n_il < 0 or n_li_pop < 0:
             raise ValueError(f"Negative count in stratum {key!r}: illicit={n_il}, licit={n_li_pop}")
 
-        desired_li = int(round(design.matching_ratio * n_il))
+        desired_li = round(design.matching_ratio * n_il)
         target_li = min(desired_li, n_li_pop)
         capped = target_li < desired_li
 

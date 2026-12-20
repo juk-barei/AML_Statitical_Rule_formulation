@@ -19,7 +19,10 @@ import pandas as pd
 from scipy.special import expit
 
 from src.scripts.config import STATISTICAL_LEARNING_OUTPUT_DIR
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    load_transformed_snapshot,
+)
 from src.scripts.output_utils import (
     append_csv_rows,
     get_artifact_output_path,
@@ -343,7 +346,7 @@ def run_combined(
             mask = folds == fold
             m = compute_pr_and_roc_auc(y[mask], calibrated[name][mask], sample_weight=w[mask])
             metric_rows.append({"model": name, "fold": int(fold), "n_val": int(np.sum(mask)), **m})
-        metric_rows.append({"model": name, "fold": "oof_overall", "n_val": int(len(y)), **metrics[name]})
+        metric_rows.append({"model": name, "fold": "oof_overall", "n_val": len(y), **metrics[name]})
     for band, bm in compute_stratified_metrics(y, chosen_oof, df["activity_band"].to_numpy(), sample_weight=w).items():
         if band != "overall":
             metric_rows.append({"model": "combined", "fold": f"band_{band}", "n_val": int(np.sum(df["activity_band"].to_numpy() == band)), **bm})
@@ -384,7 +387,7 @@ def run_combined(
             "mode": mode,
             "seed": int(seed),
             "k_folds": int(k_folds),
-            "n_rows": int(len(df)),
+            "n_rows": len(df),
             "n_illicit": int(y.sum()),
             "n_licit": int((1 - y).sum()),
             "artifact_path": data["artifact"],

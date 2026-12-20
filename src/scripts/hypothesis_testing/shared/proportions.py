@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from scipy import stats
 import pandas as pd
+from scipy import stats
 
 from src.scripts.config import HYPOTHESIS_TESTING_OUTPUT_DIR
 from src.scripts.eda.bivariate.metrics import wilson_ci

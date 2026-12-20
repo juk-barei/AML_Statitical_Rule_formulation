@@ -12,34 +12,37 @@ from src.scripts.eda._shared.export import (
     resolve_eda_section_output_dir,
     write_section_manifest,
 )
-from src.scripts.eda._shared.snapshot_io import VALID_RUN_MODES, load_transformed_snapshot
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
+from src.scripts.eda._shared.snapshot_io import (
+    VALID_RUN_MODES,
+    load_transformed_snapshot,
+)
 from src.scripts.eda.additional.plots_critics import (
     plot_h2_simpson_paradox,
     plot_h3_rolling_windowing,
     plot_h6_sessionization,
-)
-from src.scripts.eda.additional.plots_sensitivities import (
-    plot_activity_band_stratification,
-    plot_artifact_and_dust_sensitivities,
-    plot_phase1_nflow_reconciliation,
-)
-from src.scripts.eda.additional.plots_s1_volume import (
-    plot_s1_volume_composition,
-    plot_s1_volume_wallet_rank_curve,
 )
 from src.scripts.eda.additional.plots_s1_core import (
     plot_s1_hold_time_distribution,
     plot_s1_hold_time_ecdf,
     plot_s1_hold_time_eligibility,
 )
-from src.scripts.eda.additional.plots_s1_ratio import plot_s1_out_in_ratio
 from src.scripts.eda.additional.plots_s1_prep import (
-    plot_s1_hold_time_variants,
-    plot_s1_frames_and_conjunction,
     plot_s1_design_preview,
+    plot_s1_frames_and_conjunction,
+    plot_s1_hold_time_variants,
+)
+from src.scripts.eda.additional.plots_s1_ratio import plot_s1_out_in_ratio
+from src.scripts.eda.additional.plots_s1_volume import (
+    plot_s1_volume_composition,
+    plot_s1_volume_wallet_rank_curve,
+)
+from src.scripts.eda.additional.plots_sensitivities import (
+    plot_activity_band_stratification,
+    plot_artifact_and_dust_sensitivities,
+    plot_phase1_nflow_reconciliation,
 )
 from src.scripts.eda.additional.plots_sweeps import plot_rule_threshold_sweeps
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 
 def run_additional_eda(
@@ -96,7 +99,7 @@ def run_additional_eda(
             {
                 "figure": out_path.name,
                 "table": get_tabular_output_path(out_dir, stem).name,
-                "summary_rows": int(len(summary)),
+                "summary_rows": len(summary),
             }
         )
 

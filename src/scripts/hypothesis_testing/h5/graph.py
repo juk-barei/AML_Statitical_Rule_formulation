@@ -26,7 +26,11 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.config import H5_GRAPH_SEED, H5_LICIT_SAMPLE, H5_MAX_HOP
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot, open_snapshot_duckdb
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    load_transformed_snapshot,
+    open_snapshot_duckdb,
+)
 from src.scripts.eda.bivariate.metrics import wilson_ci
 from src.scripts.hypothesis_testing.shared import (
     resolve_ht_output_dir,
@@ -146,7 +150,7 @@ def _specificity_rows(combined: pd.DataFrame) -> pd.DataFrame:
     rows: list[dict[str, Any]] = []
     for cls in sorted(combined["wallet_class"].unique()):
         sub = combined[combined["wallet_class"] == cls]
-        n = int(len(sub))
+        n = len(sub)
         d = pd.to_numeric(sub["d"], errors="coerce").to_numpy(dtype=float)
         for k in KS:
             reached = int(np.sum(np.isfinite(d) & (d <= k)))
@@ -195,7 +199,7 @@ def _holdout_rows(b_df: pd.DataFrame, l_df: pd.DataFrame, *, n_boot: int, seed: 
         b_reached = int(np.sum(np.isfinite(bd) & (bd <= k)))
         l_reached = int(np.sum(np.isfinite(ld) & (ld <= k)))
         row = two_proportion_contrast(
-            b_reached, int(len(b_df)), l_reached, int(len(l_df)),
+            b_reached, len(b_df), l_reached, len(l_df),
             label_a="held_out_illicit_B", label_b="licit_sample",
             rule_name=f"proximity_le_{k}", scope="seed_holdout",
         )
@@ -286,10 +290,8 @@ def run_h5_graph_pipeline(
     hold_csv = write_ht_csv(out_dir, "holdout_proximity", holdout_df)
 
     licit_k = spec_df[(spec_df["class"] == "licit") & (spec_df["k"] == max_depth)]
-    susp_k = spec_df[(spec_df["class"] == "suspicious") & (spec_df["k"] == max_depth)]
     hold4 = holdout_df[holdout_df["rule_name"] == f"proximity_le_{max_depth}"].iloc[0]
     licit_rate = float(licit_k["rate"].iloc[0]) if not licit_k.empty else float("nan")
-    susp_rate = float(susp_k["rate"].iloc[0]) if not susp_k.empty else float("nan")
     verdict = "descriptive"
     verdict_md = f"""# H5 Graph Audit — Seed Holdout & Licit Specificity
 <!-- Created: 2026-12-13 | Edit count: 1 -->

@@ -21,7 +21,11 @@ from sqlalchemy import Connection, bindparam, text
 
 from src.scripts.config import PROFILING_OUTPUT_DIR
 from src.scripts.etl.db import get_local_engine, validate_schema_name
-from src.scripts.etl.transform.profile.schema import VALID_STAGES, stage_output_dir, utc_snapshot_id
+from src.scripts.etl.transform.profile.schema import (
+    VALID_STAGES,
+    stage_output_dir,
+    utc_snapshot_id,
+)
 
 
 @dataclass(frozen=True)

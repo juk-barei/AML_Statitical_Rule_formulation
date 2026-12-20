@@ -19,10 +19,12 @@ def run_resampling_pipeline(
     *,
     snapshot_dir: Path | None = None,
     output_dir: Path | None = None,
-    design: SamplingDesign = SamplingDesign(),
+    design: SamplingDesign | None = None,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Build and write ``matched_cohort.parquet``, ``sampling_manifest.json``, and ``nflow.csv``."""
+    if design is None:
+        design = SamplingDesign()
     snapshot = load_transformed_snapshot(snapshot_dir)
     cohort = build_matched_cohort(snapshot, design)
     paths = write_matched_cohort(cohort, out_dir=output_dir)

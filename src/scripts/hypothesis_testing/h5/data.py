@@ -25,7 +25,10 @@ from src.scripts.config import (
     H5_SCORE_BASE,
     OUTPUT,
 )
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, open_snapshot_duckdb
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    open_snapshot_duckdb,
+)
 
 ARTIFACT_SUBDIR = Path("eda") / "additional" / "full"
 GRADIENT_COLUMNS: tuple[str, ...] = (
@@ -88,7 +91,7 @@ def _score_distribution(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
                 "SELECT COUNT(DISTINCT wallet_address) FROM clean_wallet_hops WHERE hop_level = 0"
             ).fetchone()[0]
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional hop-0 count table lookup
         hop0 = 0
     rows = [{"hop": 0, "n": hop0, "note": "hop-0 seeds (clean_wallet_hops)"}]
     for r in dist.itertuples(index=False):

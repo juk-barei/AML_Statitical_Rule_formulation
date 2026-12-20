@@ -12,13 +12,11 @@ import pandas as pd
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from src.scripts.config import COHORT_ORDER
 from src.scripts.eda._shared.snapshot_io import TransformedSnapshot
 from src.scripts.eda._shared.style import (
     COHORT_COLORS,
     COHORT_LINESTYLES,
     COHORT_MARKERS,
-    INK_PRIMARY,
     INK_SECONDARY,
     STATUS_COLORS,
     apply_theme,
@@ -82,11 +80,11 @@ def plot_h2_simpson_paradox(
         "Simpson's Reversal (tx_2_4):\nIllicit median: 0.09d (2.1h)\nLicit median: 12.6d (140× longer!)",
         xy=(0, 0.089),
         xytext=(0.25, 1.8),
-        arrowprops=dict(facecolor=COHORT_COLORS["illicit"], shrink=0.08, width=1.2, headwidth=6),
+        arrowprops={"facecolor": COHORT_COLORS["illicit"], "shrink": 0.08, "width": 1.2, "headwidth": 6},
         fontsize=8.2,
         fontweight="bold",
         color=COHORT_COLORS["illicit"],
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="#FFF", edgecolor=COHORT_COLORS["illicit"], alpha=0.9),
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#FFF", "edgecolor": COHORT_COLORS["illicit"], "alpha": 0.9},
     )
 
     # Panel B: Volume vs. Lifetime scatter / boundary clustering
@@ -120,7 +118,7 @@ def plot_h2_simpson_paradox(
         fontsize=8.2,
         fontweight="bold",
         color=COHORT_COLORS["illicit"],
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="#FFF", edgecolor=COHORT_COLORS["illicit"], alpha=0.9),
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#FFF", "edgecolor": COHORT_COLORS["illicit"], "alpha": 0.9},
     )
 
     total_n = int(strat_df["n_wallets"].sum())

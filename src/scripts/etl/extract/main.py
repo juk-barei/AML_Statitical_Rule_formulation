@@ -51,13 +51,7 @@ from sqlalchemy import inspect, text  # pyright: ignore[reportMissingImports]
 from sqlalchemy.engine import Connection, Engine  # pyright: ignore[reportMissingImports]
 
 from src.scripts.etl.db import (
-    ENV_PATH,
-    LOCAL_CONNECT_TIMEOUT_SECONDS,
-    SOURCE_CONNECT_TIMEOUT_SECONDS,
     create_database_engine,
-    force_psycopg_driver,
-    get_illicit_online_db_link,
-    get_licit_online_db_link,
     get_local_db_link,
     get_local_engine,
     get_source_link,

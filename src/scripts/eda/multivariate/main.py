@@ -12,7 +12,6 @@ from src.scripts.eda._shared.export import (
     resolve_eda_section_output_dir,
     write_section_manifest,
 )
-from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 from src.scripts.eda._shared.snapshot_io import (
     VALID_RUN_MODES,
     load_transformed_snapshot,
@@ -23,6 +22,7 @@ from src.scripts.eda.multivariate.plots_preview import (
     plot_multivariate_bubble_and_corr_diff,
     plot_multivariate_pair_grid,
 )
+from src.scripts.output_utils import get_artifact_output_path, get_tabular_output_path
 
 
 def run_multivariate_eda(
@@ -64,7 +64,7 @@ def run_multivariate_eda(
             {
                 "figure": out_path.name,
                 "table": get_tabular_output_path(out_dir, stem).name,
-                "summary_rows": int(len(summary)),
+                "summary_rows": len(summary),
             }
         )
 

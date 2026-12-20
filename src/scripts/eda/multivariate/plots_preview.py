@@ -132,7 +132,7 @@ def plot_multivariate_pair_grid(
                     )
                     if i > j:
                         corr_rows.append(
-                            {"feature_x": x_col, "feature_y": y_col, "sample_n": int(len(valid)), "spearman_rho": float(rho)}
+                            {"feature_x": x_col, "feature_y": y_col, "sample_n": len(valid), "spearman_rho": float(rho)}
                         )
 
             if i == n_feat - 1:

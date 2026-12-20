@@ -122,9 +122,11 @@ class TestEdaShared(unittest.TestCase):
             [
                 sys.executable,
                 "-c",
-                "import sys, src.scripts.config; "
-                "heavy = [m for m in ('matplotlib', 'pandas', 'duckdb', 'numpy') if m in sys.modules]; "
-                "assert not heavy, f'Unexpected heavy imports in config.py: {heavy}'",
+                (
+                    "import sys, src.scripts.config; "
+                    "heavy = [m for m in ('matplotlib', 'pandas', 'duckdb', 'numpy') if m in sys.modules]; "
+                    "assert not heavy, f'Unexpected heavy imports in config.py: {heavy}'"
+                ),
             ],
             check=False,
             capture_output=True,
@@ -316,6 +318,7 @@ class TestEdaShared(unittest.TestCase):
 
         # Vectorized _weighted_midranks must handle ties and matched provenance cleanly
         import numpy as np
+
         from src.scripts.eda._shared.snapshot_io import WalletSample, _weighted_midranks
         from src.scripts.eda._shared.style import save_figure_and_table
 

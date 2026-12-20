@@ -20,7 +20,6 @@ from src.scripts.config import COHORT_ORDER, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import (
     TransformedSnapshot,
     open_snapshot_duckdb,
-    query_full_frame,
 )
 
 HOLD_VARIANTS: tuple[tuple[str, str, str], ...] = (
@@ -326,7 +325,7 @@ def compute_s1_cluster_profile(
     summary = pd.DataFrame(
         [
             {
-                "n_seeds": int(len(sizes)),
+                "n_seeds": len(sizes),
                 "n_wallets": int(sizes.sum()),
                 "cluster_size_p50": float(np.median(sizes)),
                 "cluster_size_p95": float(np.quantile(sizes, 0.95)),

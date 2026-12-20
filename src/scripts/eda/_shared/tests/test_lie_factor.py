@@ -1,6 +1,7 @@
 """Tests for shared lie-factor and geometric-bin helpers."""
 from __future__ import annotations
 
+import itertools
 import math
 import unittest
 
@@ -17,14 +18,14 @@ class TestLieFactor(unittest.TestCase):
         edges = geometric_bin_edges(1.0, 1000.0, ratio=1.10)
         self.assertAlmostEqual(edges[0], 1.0)
         self.assertGreaterEqual(edges[-1], 1000.0)
-        for left, right in zip(edges[:-1], edges[1:], strict=True):
+        for left, right in itertools.pairwise(edges):
             self.assertAlmostEqual(right / left, 1.10, places=10)
 
     def test_geometric_bins_on_log_axis_have_lie_factor_one(self) -> None:
         edges = geometric_bin_edges(0.01, 10000.0, ratio=1.10)
         visual_widths = [
             math.log10(right) - math.log10(left)
-            for left, right in zip(edges[:-1], edges[1:], strict=True)
+            for left, right in itertools.pairwise(edges)
         ]
         factors = bin_width_lie_factors(edges, visual_widths)
         for value in factors:
@@ -34,7 +35,7 @@ class TestLieFactor(unittest.TestCase):
         edges = (1.0, 2.0, 4.0, 16.0)
         visual_widths = [
             math.log10(right) - math.log10(left)
-            for left, right in zip(edges[:-1], edges[1:], strict=True)
+            for left, right in itertools.pairwise(edges)
         ]
         factors = bin_width_lie_factors(edges, visual_widths)
         self.assertTrue(any(abs(value - 1.0) > 1e-9 for value in factors))

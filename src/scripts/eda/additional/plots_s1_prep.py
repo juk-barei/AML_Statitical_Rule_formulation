@@ -7,7 +7,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, MaxNLocator
 
 from src.scripts.config import COHORT_ORDER, RULE_THRESHOLDS
 from src.scripts.eda._shared.snapshot_io import TransformedSnapshot

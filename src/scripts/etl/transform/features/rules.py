@@ -141,6 +141,5 @@ def compute_burst_ratio_1h(
     max_win = 0.0
     for i, (ts_i, _) in enumerate(ordered):
         win_sum = sum(amt for ts_j, amt in ordered[: i + 1] if ts_i - 3600.0 <= ts_j <= ts_i)
-        if win_sum > max_win:
-            max_win = win_sum
+        max_win = max(max_win, win_sum)
     return max_win / total

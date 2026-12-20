@@ -58,7 +58,7 @@ def _cohort_summary(frame: pd.DataFrame, cohort: str) -> pd.DataFrame:
             {
                 "method": method,
                 "wallet_class": cohort,
-                "n_wallets": int(len(arr)),
+                "n_wallets": len(arr),
                 "mean_hold_time": float(np.mean(arr)),
                 "median_hold_time": float(np.median(arr)),
                 "p25": float(np.quantile(arr, 0.25)),
@@ -505,7 +505,9 @@ def plot_s1_hold_time_eligibility(
             hold_time_frame = compute_hold_time_table(snapshot)
     frame = hold_time_frame
 
-    from src.scripts.eda.additional.hold_time_compute import compute_hold_time_eligibility
+    from src.scripts.eda.additional.hold_time_compute import (
+        compute_hold_time_eligibility,
+    )
 
     funnel = compute_hold_time_eligibility(snapshot, frame)
 

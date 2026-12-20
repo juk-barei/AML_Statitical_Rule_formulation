@@ -1,11 +1,12 @@
 """Hong score fitting, calibration, operating points, and seed-cluster deltas."""
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
 from src.scripts.statistical_learning.ml.model import (
-    PlattCalibrator,
     WeightedLogisticRegression,
     compute_pr_and_roc_auc,
     out_of_fold_platt_calibrate,

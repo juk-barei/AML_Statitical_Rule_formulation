@@ -237,7 +237,7 @@ def plot_cross_schema_overlap(
         ov_tx["share"] = pd.to_numeric(ov_tx["share"], errors="coerce").fillna(0.0)
         overlap_hash_rows = ov_tx.loc[ov_tx["category"] == "overlap_tx_hash", "count"]
         if not overlap_hash_rows.empty:
-            shared_tx_count = int(round(float(overlap_hash_rows.iloc[0])))
+            shared_tx_count = round(float(overlap_hash_rows.iloc[0]))
         diffs = ov_tx[ov_tx["category"].isin(["overlap_tx_hash", "diff_amount", "diff_ts", "diff_to", "diff_from", "diff_token"])].copy()
         diffs = diffs.sort_values("count", ascending=True)
         y = np.arange(len(diffs))

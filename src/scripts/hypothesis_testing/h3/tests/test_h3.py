@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,8 +107,8 @@ def _write_fixture(base: Path) -> Path:
     try:
         conn.register("wallet_features", wallets)
         conn.register("clean_transactions", pd.DataFrame(tx))
-        conn.execute(f"COPY wallet_features TO '{str(snap_dir / f'{SNAPSHOT_ID}__wallet_features.parquet')}' (FORMAT PARQUET)")
-        conn.execute(f"COPY clean_transactions TO '{str(snap_dir / f'{SNAPSHOT_ID}__clean_transactions.parquet')}' (FORMAT PARQUET)")
+        conn.execute(f"COPY wallet_features TO '{snap_dir / f'{SNAPSHOT_ID}__wallet_features.parquet'!s}' (FORMAT PARQUET)")
+        conn.execute(f"COPY clean_transactions TO '{snap_dir / f'{SNAPSHOT_ID}__clean_transactions.parquet'!s}' (FORMAT PARQUET)")
     finally:
         conn.close()
 

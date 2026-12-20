@@ -237,7 +237,7 @@ def append_csv_rows(
         {**with_user_metadata(row, username=user, timestamp=ts), "overwritten": False}
         for row in rows
     ]
-    fieldnames = list(dict.fromkeys(k for r in enriched_rows for k in r.keys()))
+    fieldnames = list(dict.fromkeys(k for r in enriched_rows for k in r))
 
     path.parent.mkdir(parents=True, exist_ok=True)
     file_has_content = path.exists() and path.stat().st_size > 0

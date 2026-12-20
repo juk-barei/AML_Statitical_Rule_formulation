@@ -18,11 +18,21 @@ import numpy as np
 import pandas as pd
 
 from src.scripts.config import H5_GRADIENT_SAMPLE_PER_HOP, H5_H3_SAMPLE_PER_HOP
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    load_transformed_snapshot,
+)
 from src.scripts.eda.bivariate.metrics import wilson_ci
 from src.scripts.hypothesis_testing.h5.data import load_h5_frames
-from src.scripts.hypothesis_testing.h5.trend import cochran_armitage_trend, spearman_trend
-from src.scripts.hypothesis_testing.shared import resolve_ht_output_dir, write_ht_csv, write_ht_manifest
+from src.scripts.hypothesis_testing.h5.trend import (
+    cochran_armitage_trend,
+    spearman_trend,
+)
+from src.scripts.hypothesis_testing.shared import (
+    resolve_ht_output_dir,
+    write_ht_csv,
+    write_ht_manifest,
+)
 from src.scripts.output_utils import get_artifact_output_path, set_overwrite_outputs
 
 HOP_LEVELS: tuple[int, ...] = (1, 2, 3, 4, 5)
@@ -45,7 +55,7 @@ def _hop_summary_binary(frame: pd.DataFrame, col: str) -> pd.DataFrame:
     rows = []
     for hop in HOP_LEVELS:
         sub = frame[(frame["min_hop_level"] == hop) & frame[col].notna()]
-        n = int(len(sub))
+        n = len(sub)
         k = int((sub[col] >= 1.0).sum())
         lo, hi = wilson_ci(k, n) if n else (np.nan, np.nan)
         rows.append({"hop": hop, "n": n, "pass": k, "rate": (k / n if n else np.nan), "ci_low": lo, "ci_high": hi})
@@ -100,7 +110,7 @@ def _binary_trend(frame: pd.DataFrame, col: str, *, n_boot: int, seed: int) -> d
     else:
         centered = z_boot - np.mean(z_boot)
         p_boot = float((np.sum(np.abs(centered) >= abs(z_obs)) + 1.0) / (z_boot.size + 1.0))
-    return {"z": z_obs, "p_value": float(obs["p_value"]), "p_boot": p_boot, "n": int(len(sub))}
+    return {"z": z_obs, "p_value": float(obs["p_value"]), "p_boot": p_boot, "n": len(sub)}
 
 
 def _continuous_trend(frame: pd.DataFrame, col: str, *, n_boot: int, seed: int) -> dict[str, float]:
@@ -114,7 +124,7 @@ def _continuous_trend(frame: pd.DataFrame, col: str, *, n_boot: int, seed: int) 
     obs = spearman_trend(x, y)
     groups = [np.asarray(idx, dtype=int) for idx in sub.groupby("primary_seed_address", sort=False).indices.values()]
     if not groups:
-        return {"rho": float(obs["rho"]), "p_value": float(obs["p_value"]), "p_boot": np.nan, "n": int(len(sub))}
+        return {"rho": float(obs["rho"]), "p_value": float(obs["p_value"]), "p_boot": np.nan, "n": len(sub)}
     rng = np.random.default_rng(seed)
     boots = np.full(n_boot, np.nan, dtype=float)
     for b in range(n_boot):
@@ -128,7 +138,7 @@ def _continuous_trend(frame: pd.DataFrame, col: str, *, n_boot: int, seed: int) 
     if boots.size and np.isfinite(rho_obs):
         centered = boots - np.mean(boots)
         p_boot = float((np.sum(np.abs(centered) >= abs(rho_obs)) + 1.0) / (boots.size + 1.0))
-    return {"rho": rho_obs, "p_value": float(obs["p_value"]), "p_boot": p_boot, "n": int(len(sub))}
+    return {"rho": rho_obs, "p_value": float(obs["p_value"]), "p_boot": p_boot, "n": len(sub)}
 
 
 def run_h5_pipeline(

@@ -12,7 +12,12 @@ import duckdb
 import pandas as pd
 
 from src.scripts.eda._shared.snapshot_io import load_transformed_snapshot
-from src.scripts.hypothesis_testing.h2.main import H2_PROP_REQUEST, H2_REQUEST, main, run_h2_pipeline
+from src.scripts.hypothesis_testing.h2.main import (
+    H2_PROP_REQUEST,
+    H2_REQUEST,
+    main,
+    run_h2_pipeline,
+)
 from src.scripts.hypothesis_testing.shared import Sampler, capped_sampler
 
 

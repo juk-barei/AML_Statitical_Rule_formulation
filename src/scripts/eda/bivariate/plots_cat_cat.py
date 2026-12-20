@@ -14,13 +14,15 @@ from src.scripts.eda._shared.style import (
     COHORT_COLORS,
     ELIGIBILITY_CMAP,
     INK_PRIMARY,
-    STATUS_COLORS,
     apply_theme,
     format_compact,
     save_figure_and_table,
     stamp_figure,
 )
-from src.scripts.eda.bivariate.metrics import RULE_PASS_SPECS, compute_rule_pass_crosstabs
+from src.scripts.eda.bivariate.metrics import (
+    RULE_PASS_SPECS,
+    compute_rule_pass_crosstabs,
+)
 
 
 def plot_bivariate_cat_cat_rule_passes(

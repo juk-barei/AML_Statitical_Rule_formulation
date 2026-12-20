@@ -14,7 +14,11 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-from src.scripts.config import COHORT_ORDER, HOP_LEVELS, RULE_THRESHOLDS
+from src.scripts.config import (  # noqa: F401 — re-exported for _shared/profile callers
+    COHORT_ORDER,
+    HOP_LEVELS,
+    RULE_THRESHOLDS,
+)
 
 matplotlib.use("Agg", force=False)
 
@@ -112,7 +116,7 @@ def apply_theme() -> None:
     plt.rcParams.update(base_rc)
 
 
-def format_compact(value: float | int) -> str:
+def format_compact(value: float) -> str:
     """Format large counts compactly for direct data labels."""
     if pd.isna(value):
         return "NA"
@@ -124,7 +128,7 @@ def format_compact(value: float | int) -> str:
     if abs_value >= 10_000:
         return f"{value / 1_000:.1f}K"
     if abs_value >= 1_000:
-        return f"{int(round(value)):,}"
+        return f"{round(value):,}"
     if float(value).is_integer():
         return f"{int(value)}"
     return f"{value:.2f}"
@@ -199,7 +203,11 @@ def save_figure_and_table(
         return None, None
     import re
 
-    from src.scripts.output_utils import append_csv_rows, get_timestamp_str, get_username
+    from src.scripts.output_utils import (
+        append_csv_rows,
+        get_timestamp_str,
+        get_username,
+    )
 
     resolved_path = Path(out_path)
     resolved_path.parent.mkdir(parents=True, exist_ok=True)

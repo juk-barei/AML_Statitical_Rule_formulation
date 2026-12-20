@@ -19,7 +19,10 @@ import pandas as pd
 from scipy.special import expit
 
 from src.scripts.config import OUTPUT, STATISTICAL_LEARNING_OUTPUT_DIR
-from src.scripts.eda._shared.snapshot_io import TransformedSnapshot, load_transformed_snapshot
+from src.scripts.eda._shared.snapshot_io import (
+    TransformedSnapshot,
+    load_transformed_snapshot,
+)
 from src.scripts.output_utils import (
     append_csv_rows,
     get_artifact_output_path,
@@ -158,9 +161,9 @@ def _load_h5_evidence() -> dict[str, Any]:
         spec = pd.read_csv(spec_files[-1])
         hold = pd.read_csv(hold_files[-1])
         if "overwritten" in spec:
-            spec = spec[spec["overwritten"] != True]  # noqa: E712
+            spec = spec[spec["overwritten"] != True]
         if "overwritten" in hold:
-            hold = hold[hold["overwritten"] != True]  # noqa: E712
+            hold = hold[hold["overwritten"] != True]
         spec["k"] = spec["k"].astype(str)
         licit = spec[(spec["class"] == "licit") & (spec["k"] == "2")]
         susp = spec[(spec["class"] == "suspicious") & (spec["k"] == "2")]
@@ -173,7 +176,7 @@ def _load_h5_evidence() -> dict[str, Any]:
                 "holdout_rd_le2": float(h2["risk_diff_a_minus_b"].iloc[0]) if not h2.empty else None,
             }
         )
-    except Exception as exc:  # evidence is optional; never fail the score on it
+    except Exception as exc:  # noqa: BLE001 — evidence is optional; never fail the score on it
         evidence["error"] = str(exc)
     return evidence
 
@@ -412,8 +415,8 @@ def run_hong(
             mask = folds == fold
             m = compute_pr_and_roc_auc(y[mask], calibrated[name][mask], sample_weight=w[mask])
             metric_rows.append({"model": name, "fold": int(fold), "n_val": int(np.sum(mask)), **m})
-        metric_rows.append({"model": name, "fold": "oof_overall", "n_val": int(len(y)), **metrics[name]})
-    metric_rows.append({"model": chosen, "fold": "chosen", "n_val": int(len(y)), "delta_gate": json.dumps({"h1": h1_keep, "h3": h3_keep})})
+        metric_rows.append({"model": name, "fold": "oof_overall", "n_val": len(y), **metrics[name]})
+    metric_rows.append({"model": chosen, "fold": "chosen", "n_val": len(y), "delta_gate": json.dumps({"h1": h1_keep, "h3": h3_keep})})
     for band, bm in compute_stratified_metrics(y, chosen_oof, df["activity_band"].to_numpy(), sample_weight=w).items():
         if band != "overall":
             metric_rows.append({"model": chosen, "fold": f"band_{band}", "n_val": int(np.sum(df["activity_band"].to_numpy() == band)), **bm})
@@ -454,7 +457,7 @@ def run_hong(
             "mode": mode,
             "seed": int(seed),
             "k_folds": int(k_folds),
-            "n_rows": int(len(df)),
+            "n_rows": len(df),
             "n_illicit": int(y.sum()),
             "n_licit": int((1 - y).sum()),
             "artifact_path": data["artifact"],

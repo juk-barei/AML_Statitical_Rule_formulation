@@ -17,7 +17,6 @@ from src.scripts.eda.profile.style import (
     COHORT_ORDER,
     ELIGIBILITY_CMAP,
     INK_PRIMARY,
-    INK_SECONDARY,
     STATUS_COLORS,
     apply_theme,
     format_compact,
@@ -351,15 +350,15 @@ def _format_bucket_label(low: float, high: float, scale: str) -> str:
             if v >= 1e11:
                 return "∞"
             if v >= 2_592_000:
-                return f"{int(round(v / 2_592_000))}mo"
+                return f"{round(v / 2_592_000)}mo"
             if v >= 604_800:
-                return f"{int(round(v / 604_800))}w"
+                return f"{round(v / 604_800)}w"
             if v >= 86_400:
-                return f"{int(round(v / 86_400))}d"
+                return f"{round(v / 86_400)}d"
             if v >= 3_600:
-                return f"{int(round(v / 3_600))}h"
+                return f"{round(v / 3_600)}h"
             if v >= 60:
-                return f"{int(round(v / 60))}m"
+                return f"{round(v / 60)}m"
             return f"{int(v)}s"
         return f"≥{_sec(low)}" if high >= 1e11 else f"{_sec(low)}–{_sec(high)}"
     if scale == "usd_log10_buckets":

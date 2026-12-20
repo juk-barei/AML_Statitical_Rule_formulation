@@ -277,7 +277,9 @@ class WeightedGBDT:
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
     ) -> WeightedGBDT:
-        from src.scripts.statistical_learning.shared.preprocessing import _weighted_quantiles_batch
+        from src.scripts.statistical_learning.shared.preprocessing import (
+            _weighted_quantiles_batch,
+        )
 
         n_samples, n_features = X.shape
         w = np.ones(n_samples, dtype=float) if sample_weight is None else np.asarray(sample_weight, dtype=float)
@@ -393,7 +395,7 @@ def outer_holdout_split(
         if len(uniq) < 2:
             return np.ones(len(groups), dtype=bool), np.zeros(len(groups), dtype=bool)
         perm = rng.permutation(uniq)
-        n_holdout = min(len(uniq) - 1, max(1, int(round(len(uniq) * holdout_frac))))
+        n_holdout = min(len(uniq) - 1, max(1, round(len(uniq) * holdout_frac)))
         holdout_groups = set(perm[:n_holdout].tolist())
     else:
         group_max_y: dict[object, int] = {}
@@ -407,7 +409,7 @@ def outer_holdout_split(
             if cls_groups.size < 2:
                 continue
             perm = rng.permutation(cls_groups)
-            n_h = min(cls_groups.size - 1, max(1, int(round(cls_groups.size * holdout_frac))))
+            n_h = min(cls_groups.size - 1, max(1, round(cls_groups.size * holdout_frac)))
             holdout_groups.update(perm[:n_h].tolist())
     holdout_mask = np.array([g in holdout_groups for g in groups], dtype=bool)
     return ~holdout_mask, holdout_mask
@@ -524,7 +526,10 @@ def predict_wallet_from_ml_model(
     means: list[float] = prep["means"]  # type: ignore[index]
     stds: list[float] = prep["stds"]  # type: ignore[index]
 
-    from src.scripts.statistical_learning.shared.preprocessing import coerce_finite_float, resolve_activity_band
+    from src.scripts.statistical_learning.shared.preprocessing import (
+        coerce_finite_float,
+        resolve_activity_band,
+    )
 
     imputed = np.zeros(len(cont_cols), dtype=float)
     for j, col in enumerate(cont_cols):

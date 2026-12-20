@@ -148,7 +148,7 @@ def plot_bivariate_num_num_relationships(
             {
                 "x_feature": x_col,
                 "y_feature": y_col,
-                "sample_n": int(len(valid)),
+                "sample_n": len(valid),
                 "pearson_r": float(r_val),
                 "spearman_rho": float(rho_val),
             }

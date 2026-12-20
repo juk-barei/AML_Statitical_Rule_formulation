@@ -33,7 +33,7 @@ def geometric_bin_edges(
     log_ratio = math.log10(ratio)
     lo = math.log10(min_value)
     hi = math.log10(max_value)
-    n_bins = max(1, int(math.ceil((hi - lo) / log_ratio)))
+    n_bins = max(1, math.ceil((hi - lo) / log_ratio))
     return tuple(10.0 ** (lo + k * log_ratio) for k in range(n_bins + 1))
 
 
