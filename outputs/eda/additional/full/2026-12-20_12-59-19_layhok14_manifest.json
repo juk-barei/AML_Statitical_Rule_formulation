@@ -1,0 +1,98 @@
+{
+  "timestamp": "2026-12-20_12-59-19",
+  "username": "layhok14",
+  "section": "additional",
+  "stage": "transformed",
+  "snapshot_id": "phase1_transformed_transform_20261127T224625Z",
+  "is_partial": true,
+  "generated_at_utc": "2026-12-20T05:59:19Z",
+  "generated": [
+    {
+      "figure": "2026-12-20_12-58-01_layhok14_01_rule_threshold_sweeps.png",
+      "table": "layhok14_01_rule_threshold_sweeps.csv",
+      "summary_rows": 100
+    },
+    {
+      "figure": "2026-12-20_12-58-03_layhok14_02_artifact_and_dust_sensitivities.png",
+      "table": "layhok14_02_artifact_and_dust_sensitivities.csv",
+      "summary_rows": 8
+    },
+    {
+      "figure": "2026-12-20_12-58-11_layhok14_03_activity_band_stratification.png",
+      "table": "layhok14_03_activity_band_stratification.csv",
+      "summary_rows": 20
+    },
+    {
+      "figure": "2026-12-20_12-58-12_layhok14_04_phase1_nflow_reconciliation.png",
+      "table": "layhok14_04_phase1_nflow_reconciliation.csv",
+      "summary_rows": 28
+    },
+    {
+      "figure": "2026-12-20_12-58-13_layhok14_05_h2_simpson_paradox.png",
+      "table": "layhok14_05_h2_simpson_paradox.csv",
+      "summary_rows": 20
+    },
+    {
+      "figure": "2026-12-20_12-58-15_layhok14_06_h6_sessionization.png",
+      "table": "layhok14_06_h6_sessionization.csv",
+      "summary_rows": 12
+    },
+    {
+      "figure": "2026-12-20_12-58-48_layhok14_07_h3_rolling_windowing.png",
+      "table": "layhok14_07_h3_rolling_windowing.csv",
+      "summary_rows": 2
+    },
+    {
+      "figure": "2026-12-20_12-58-54_layhok14_08_s1_volume_composition.png",
+      "table": "layhok14_08_s1_volume_composition.csv",
+      "summary_rows": 8
+    },
+    {
+      "figure": "2026-12-20_12-58-55_layhok14_09_s1_volume_wallet_rank_curve.png",
+      "table": "layhok14_09_s1_volume_wallet_rank_curve.csv",
+      "summary_rows": 1600
+    },
+    {
+      "figure": "2026-12-20_12-58-59_layhok14_10a_s1_hold_time_distribution_prop.png",
+      "table": "layhok14_10a_s1_hold_time_distribution_prop.csv",
+      "summary_rows": 4
+    },
+    {
+      "figure": "2026-12-20_12-59-01_layhok14_10b_s1_hold_time_distribution_fifo.png",
+      "table": "layhok14_10b_s1_hold_time_distribution_fifo.csv",
+      "summary_rows": 4
+    },
+    {
+      "figure": "2026-12-20_12-59-03_layhok14_11_s1_hold_time_ecdf.png",
+      "table": "layhok14_11_s1_hold_time_ecdf.csv",
+      "summary_rows": 8
+    },
+    {
+      "figure": "2026-12-20_12-59-06_layhok14_12_s1_hold_time_eligibility.png",
+      "table": "layhok14_12_s1_hold_time_eligibility.csv",
+      "summary_rows": 4
+    },
+    {
+      "figure": "2026-12-20_12-59-08_layhok14_13_s1_out_in_ratio.png",
+      "table": "layhok14_13_s1_out_in_ratio.csv",
+      "summary_rows": 4
+    },
+    {
+      "figure": "2026-12-20_12-59-10_layhok14_14_s1_hold_time_variants.png",
+      "table": "layhok14_14_s1_hold_time_variants.csv",
+      "summary_rows": 476
+    },
+    {
+      "figure": "2026-12-20_12-59-12_layhok14_15_s1_frames_conjunction.png",
+      "table": "layhok14_15_s1_frames_conjunction.csv",
+      "summary_rows": 80
+    },
+    {
+      "figure": "2026-12-20_12-59-13_layhok14_16_s1_design_preview.png",
+      "table": "layhok14_16_s1_design_preview.csv",
+      "summary_rows": 38
+    }
+  ],
+  "skipped": [],
+  "mode": "full"
+}
