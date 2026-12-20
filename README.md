@@ -76,7 +76,7 @@ Run everything from the repo root (`data_analysis`).
    - **Overwrite vs. Append (default):** By default (without `--overwrite`), non-appendable artifacts (PNG, PDF, JSON, MD) are written as new timestamped files alongside old ones, and appendable CSVs append new rows (`overwritten=False`). With `--overwrite`, prior `*_<username>_<name>.<ext>` artifacts for your user are deleted before writing the new timestamped file, and matching prior rows in appendable CSVs are marked `overwritten=True`.
    - **Generated plot images are gitignored (`outputs/**/*.png`, `outputs/**/*.pdf`):** Only tabular CSV/JSON/MD outputs are tracked to keep the repository lightweight. Regenerate all analytical and publication figures locally with:
      - `python main.py --mode capped` (or `--mode full`) — regenerates `eda/{univariate,bivariate,multivariate,additional}`, `hypothesis_testing/`, `statistical_learning/`, `viz/`, and single-mode `benchmark/` plots.
-     - `python main.py --stages viz --overwrite` (or `python -m src.scripts.viz.main --mode all --overwrite`) — regenerates `outputs/viz/{audit,publication}/` directly from tracked CSVs.
+     - `python main.py --stages viz --overwrite` (or `python -m src.scripts.viz.main --mode all --overwrite`) — regenerates `outputs/viz/{engineering,internal}/` directly from tracked CSVs.
      - `python -m src.scripts.benchmark.main` — regenerates multi-mode `outputs/benchmark/plots/*_compare.png`.
      - `python -m src.scripts.eda.profile.main` — regenerates `outputs/eda/profile/` figures (requires local DB / profiling inputs).
    - **Check module options:** Run `python main.py --help` (or `python -m <module> --help`) to see all available flags before running a script.

@@ -97,40 +97,19 @@ DELTA_CMAP = mcolors.LinearSegmentedColormap.from_list(
 )
 
 
+BASE_STYLE_PATH: Path = Path(__file__).resolve().parents[2] / "viz" / "base.mplstyle"
+
+
 def apply_theme() -> None:
-    """Apply consistent matplotlib rcParams across EDA figures."""
-    plt.rcParams.update(
+    """Apply the unified base.mplstyle theme across EDA, HT, and STL figures."""
+    base_rc = dict(matplotlib.rc_params_from_file(str(BASE_STYLE_PATH), use_default_template=False))
+    base_rc.update(
         {
-            "figure.facecolor": BG_COLOR,
-            "axes.facecolor": BG_COLOR,
-            "axes.edgecolor": SPINE_COLOR,
-            "axes.linewidth": 0.9,
-            "axes.labelcolor": INK_PRIMARY,
-            "axes.titlecolor": INK_PRIMARY,
-            "axes.titlesize": 11.5,
-            "axes.titleweight": "bold",
-            "axes.labelsize": 9.5,
             "axes.grid": True,
-            "grid.color": GRID_COLOR,
-            "grid.linewidth": 0.7,
-            "grid.linestyle": "-",
             "axes.axisbelow": True,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "xtick.color": INK_SECONDARY,
-            "ytick.color": INK_SECONDARY,
-            "xtick.labelsize": 8.5,
-            "ytick.labelsize": 8.5,
-            "legend.frameon": True,
-            "legend.facecolor": BG_COLOR,
-            "legend.edgecolor": GRID_COLOR,
-            "legend.fontsize": 8.5,
-            "text.color": INK_PRIMARY,
-            "font.family": "DejaVu Sans",
-            "savefig.facecolor": BG_COLOR,
-            "savefig.dpi": 180,
         }
     )
+    plt.rcParams.update(base_rc)
 
 
 def format_compact(value: float | int) -> str:
@@ -213,7 +192,7 @@ def save_figure_and_table(
     summary_table: pd.DataFrame,
     out_path: Path | None,
     *,
-    dpi: int = 180,
+    dpi: int = 300,
 ) -> tuple[Path | None, Path | None]:
     """Save figure PNG and companion supporting CSV beside each other."""
     if out_path is None:

@@ -346,6 +346,19 @@ class TestEdaShared(unittest.TestCase):
             plt.close(fig)
             self.assertEqual(len(pd.read_csv(p_csv)), 1)
 
+    def test_apply_theme_loads_base_mplstyle(self) -> None:
+        from src.scripts.eda._shared.style import BASE_STYLE_PATH, apply_theme
+
+        self.assertTrue(BASE_STYLE_PATH.exists())
+        apply_theme()
+        self.assertEqual(plt.rcParams["savefig.dpi"], 300)
+        self.assertEqual(plt.rcParams["pdf.fonttype"], 42)
+        self.assertEqual(plt.rcParams["svg.fonttype"], "none")
+        self.assertFalse(plt.rcParams["axes.spines.top"])
+        self.assertFalse(plt.rcParams["axes.spines.right"])
+        self.assertTrue(plt.rcParams["axes.grid"])
+        self.assertTrue(plt.rcParams["axes.axisbelow"])
+
 
 if __name__ == "__main__":
     unittest.main()
