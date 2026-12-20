@@ -1,4 +1,4 @@
-<!-- Created: 2026-11-27 | Last updated: 2026-11-27 | Edit count: 1 -->
+<!-- Created: 2026-11-27 | Last updated: 2026-12-20 | Edit count: 2 -->
 ## Scope & Classification
 
 <!-- Must match docs/dev/github_convention.md and AGENTS.md (one narrow scope per PR) -->
@@ -6,7 +6,7 @@
 - **Area:** `ETL` / `EDA` / `HP_TEST` / `STL` / `general`
 - **Subcategory:** *(e.g. `extract`, `clean`, `cohort`, `features`, `load`, `profile`, `univariate`, `h2`, `general`)*
 - **Label:** `FEAT` / `BUG` / `DOC` *(use `DOC` only when zero code is changed)*
-- **Branch:** `<author>/<area>-<subcategory>`
+- **Branch:** `author/<stage>` (`author/{etl,eda,hp_test,stl,benchmark,general}`)
 - **Related task / issue:** *(link to `tasks/...` or `#issue`, or `N/A`)*
 
 ## Summary
@@ -48,7 +48,7 @@
 ## Checklist
 
 ### Git & Scope (`docs/dev/github_convention.md`)
-- [ ] Branch follows `<author>/<area>-<subcategory>` and is based on up-to-date `main`.
+- [ ] Branch follows `author/<stage>` (`author/{etl,eda,hp_test,stl,benchmark,general}`) and is based on up-to-date `main`.
 - [ ] Commit messages follow `[LABEL-subcategory]: <short imperative description>` (lowercase subcategory).
 - [ ] Diff touches **one narrow scope** only (no unrelated refactors or cross-folder edits).
 

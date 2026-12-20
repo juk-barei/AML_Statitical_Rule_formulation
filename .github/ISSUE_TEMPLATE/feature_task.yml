@@ -1,0 +1,75 @@
+name: Feature / Pipeline Task
+description: Create a new feature, transform, analysis, or integration task following repo standards.
+title: "[FEAT-subcategory]: "
+labels: ["FEAT"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Stage
+      description: Must match the branch format `author/<stage>` (`docs/dev/github_convention.md`).
+      options:
+        - "ETL"
+        - "EDA"
+        - "HP_TEST"
+        - "STL"
+        - "benchmark"
+        - "viz"
+        - "general"
+    validations:
+      required: true
+
+  - type: input
+    id: subcategory
+    attributes:
+      label: Subcategory (lowercase)
+      description: Folder owning the change (e.g. `extract`, `profile`, `clean`, `cohort`, `features`, `load`, `univariate`, `h2`, `resampling`, `rule_based`, `general`).
+      placeholder: "clean"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Outline the objective, exact paths to touch (one narrow scope), and constraints.
+      value: |
+        Objective:
+        ...
+
+        Develop:
+        1. Component / file path
+        - Detail 1
+        - Detail 2
+
+        Out of scope:
+        - ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: data_scope
+    attributes:
+      label: Data & Cohort Scope
+      description: Required for ETL, EDA, HP_TEST, and STL tasks (write N/A if not applicable).
+      value: |
+        - Source / Snapshot ID: (PostgreSQL mirror or `phase<N>_<stage>_<schema>_<UTC>` — never `datasets/*.csv`)
+        - Arms / Cohorts: (`illicit`, `suspicious`, `licit`, `unlabeled` — blacklist wins at every hop)
+        - Eligibility / n-flow rule:
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Verifiable conditions required to close this issue.
+      value: |
+        - [ ] Scope stays inside one subcategory, its `<stage>/tests/`, and matching docs.
+        - [ ] Core functionality works and respects layer rules (L0 mirror read-only outside `extract/main.py`; SQL-first; notebooks read-only).
+        - [ ] Tests pass (`uv run pytest <stage>/tests/`), including pure-rule, SQL fixture, and n-flow assertions where applicable.
+        - [ ] Outputs follow Hedgehog layout (`outputs/<area>/...`) using `src/scripts/output_utils.py`.
+        - [ ] Commit uses `[FEAT-<subcategory>]: <short imperative description>` on `author/<stage>`.
+        - [ ] Affected docs (`README.md`, `docs/dev/`, `tasks/`) updated with date and edit count.
+    validations:
+      required: true

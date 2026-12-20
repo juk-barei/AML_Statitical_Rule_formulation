@@ -1,0 +1,54 @@
+name: Documentation Task
+description: Documentation-only updates (zero code changes).
+title: "[DOC-subcategory]: "
+labels: ["DOC"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Stage
+      options:
+        - "ETL"
+        - "EDA"
+        - "HP_TEST"
+        - "STL"
+        - "benchmark"
+        - "viz"
+        - "general"
+    validations:
+      required: true
+
+  - type: input
+    id: subcategory
+    attributes:
+      label: Subcategory (lowercase)
+      placeholder: "load"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Files & Documentation Scope
+      description: Use `[DOC-...]` only when zero code is changed.
+      value: |
+        Target files:
+        - `docs/...` or `README.md`
+
+        What needs updating:
+        - ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Zero code changes included (otherwise re-label as `FEAT` or `BUG`).
+        - [ ] Paths, line numbers, row counts, and snapshot IDs match current repo state.
+        - [ ] New terms/abbreviations added to `docs/context/glossary.md` if introduced.
+        - [ ] Updated date and incremented edit count recorded on edited doc headers.
+        - [ ] Commit uses `[DOC-<subcategory>]: <short imperative description>` on `author/<stage>`.
+    validations:
+      required: true
