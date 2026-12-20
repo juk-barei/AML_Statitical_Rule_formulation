@@ -1,16 +1,16 @@
 # Transformed Data Handoff Guide — Web Application Team
 <!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 14 -->
 
-- **Primary WA entry point:** [`WA_guides.md`](../../WA_guides.md) — short load-and-use guide.
+- **Primary WA entry point:** [`team_guides.md`](team_guides.md) — short load-and-use guide.
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and the combined Phase-1 score (`combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps the score/components to UI/API responses.
 - **Ready-to-load bundles (OneDrive):** Option A wallet-only (`2.5 GB`, `webapp_serving_20261205T153341Z/`) or Option B wallet + hop lineage (`3.7 GB`, `webapp_serving_20261205T153950Z/`). The final combined score is precomputed by `export_webapp.py`; WA only loads `wallet_serving`.
 - **Frozen snapshot:** `phase1_transformed_transform_20261127T224625Z` (`outputs/etl/load/phase1_transformed_transform_20261127T224625Z/`, `4.19 GB` total across 5 Parquet zstd files).
 - **Calibrated model/rule exports (`full` mode):**
   - Rule-based (`4` files): `outputs/statistical_learning/rule_based/full/` (`2026-12-04_12-36-06_layhok14_rule_config.json`, `*_manifest.json`, `layhok14_cv_metrics.csv`, `layhok14_rule_weights.csv`).
   - ML Tier-1 GLM + Tier-2 GBDT (`5` files): `outputs/statistical_learning/ml/full/` (`2026-12-04_12-57-31_layhok14_ml_model.json`, `*_manifest.json`, `layhok14_coefficients.csv`, `layhok14_cv_metrics.csv`, `*_pr_and_calibration.png`).
-  - **Combined Phase-1 all-rule score (`full`):** `outputs/statistical_learning/combined/full/2026-12-16_12-46-14_kimhong_combined_score_config.json` (plus manifest/CV metrics/thresholds/weights/operating points/PR-calibration PNG). Contract: [`combined-all-rules-score.md`](../../statistical_learning/combined-all-rules-score.md).
+  - **Combined Phase-1 all-rule score (`full`):** `outputs/statistical_learning/combined/full/2026-12-16_12-46-14_kimhong_combined_score_config.json` (plus manifest/CV metrics/thresholds/weights/operating points/PR-calibration PNG). Contract: [`scoring_contracts.md`](scoring_contracts.md).
   - *(Matching `capped/` exports live under `outputs/statistical_learning/{rule_based,ml,combined,hong}/capped/` for lightweight reference.)*
-- **Related:** [`WA_guides.md`](../../WA_guides.md), [`duckdb-and-reproducible-exports.md`](duckdb-and-reproducible-exports.md), [`handoff-ds-hypothesis-team.md`](handoff-ds-hypothesis-team.md), [`docs/dev/hypothesis_testing/general/all_hypothesis.md`](../../hypothesis_testing/general/all_hypothesis.md), [`docs/dev/software_concepts/02-layers-and-boundaries.md`](../../software_concepts/02-layers-and-boundaries.md).
+- **Related:** [`team_guides.md`](team_guides.md), [`etl_load.md`](etl_load.md), [`hypothesis_testing.md`](hypothesis_testing.md), [`software_concepts/02-layers-and-boundaries.md`](software_concepts/02-layers-and-boundaries.md).
 
 > [!NOTE]
 > `manifest.json` records `"partial": true` and per-table `"status": "unknown"` solely because the derived PostgreSQL `transform` schema has no `_etl_progress` ingestion tracking table. All 5 exported Parquet tables are **100% row-complete** and SHA-256 verified against the materialized local database.
@@ -132,7 +132,7 @@ The Hong arm is a **standalone component/explainability score**; it does not mod
 `rule_config.json`/`ml_model.json` exports. For the web app's single combined
 Phase-1 `risk_score`, use §6.3 and `combined_score_config.json`; this section
 remains the recipe for the standalone `hong_score`. Decision, artifact schema, and caveats:
-[`docs/dev/statistical_learning/hong-score-h1-h3-h5.md`](../../statistical_learning/hong-score-h1-h3-h5.md).
+[`docs/dev/scoring_contracts.md`](scoring_contracts.md).
 Full narrative: `/home/KIMHONG/Documents/Socket/Y3T1/Capstone/Lab/STL/H1_H3_H5_End_to_End_Interpretation.md`.
 
 - Artifact: `outputs/statistical_learning/hong/{capped,full}/<ts>_<user>_hong_score_config.json`
@@ -410,7 +410,7 @@ h5_le2 = (wallet_row["graph_distance_hops"] <= 2) if wallet_row.get("graph_dista
   - Add `hong_score`, `hong_tier`, `hong_h1_long_hold_pass`,
     `hong_h3_lifetime_proxy`, `h5_proximity_le2`
 - **Formula**
-  - Port `hong-score-h1-h3-h5.md` §6.1 or call
+  - Port `scoring_contracts.md` §2 or call
     `predict_hong_score` / `predict_hong_tier`
 - **Acceptance checks**
   - Test vector: `total_tx_count=150`, `avg_hold_time_prop=10000`,
@@ -429,7 +429,7 @@ h5_le2 = (wallet_row["graph_distance_hops"] <= 2) if wallet_row.get("graph_dista
 Use this section for the web app's single **combined Phase-1 `risk_score`**:
 H1 + H3 + H2 + H4 + H6 rule indicators, with H5 separate. Hok's Phase-2 ML model
 is not included. Full contract and validation:
-[`docs/dev/statistical_learning/combined-all-rules-score.md`](../../statistical_learning/combined-all-rules-score.md).
+[`docs/dev/scoring_contracts.md`](scoring_contracts.md).
 
 - Artifact: `outputs/statistical_learning/combined/{capped,full}/<ts>_<user>_combined_score_config.json`
   (latest full: `2026-12-16_12-46-14_kimhong_combined_score_config.json`).

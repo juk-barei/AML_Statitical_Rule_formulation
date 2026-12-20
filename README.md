@@ -82,8 +82,8 @@ Run everything from the repo root (`data_analysis`).
    - **Check module options:** Run `python main.py --help` (or `python -m <module> --help`) to see all available flags before running a script.
 
 ## DEP, WA, or reviewer setup.
-- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/DEP_guides.md`](docs/dev/DEP_guides.md).
-- **For WA team**: use [`docs/dev/WA_guides.md`](docs/dev/WA_guides.md).
+- **For DEP team or reviewers**, the full stack from scratch(from online db) can be run from [`docs/dev/team_guides.md`](docs/dev/team_guides.md).
+- **For WA team**: use [`docs/dev/team_guides.md`](docs/dev/team_guides.md) and [`docs/dev/handoff_webapp.md`](docs/dev/handoff_webapp.md).
 
 ## Into development of this project? Start here:
 - [`docs/dev/README.md`](docs/dev/README.md): technical docs index and organization.
