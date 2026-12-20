@@ -1,4 +1,5 @@
 # Export contract — frozen snapshot
+<!-- Last updated: 2026-12-20 | Edit count: 2 -->
 
 - **Status:** implemented by `src/scripts/etl/load/main.py`
 - **Updated:** 2026-11-26

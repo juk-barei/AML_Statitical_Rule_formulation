@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-20 | Edit count: 20 -->
+<!-- Last updated: 2026-12-20 | Edit count: 21 -->
 
 This file is the short, enforceable contract for agents working in this repo.
 Durable contracts and results live in `docs/context/` (`GLOSSARY.md`, `cohort_contract.md`, `export_contract.md`, `final_report.md`).
@@ -128,13 +128,29 @@ Details and code patterns: `src/scripts/etl/README.md`.
 - **Mark history as history.** Do not present stale line numbers or pre-refactor behavior as current.
 - **Documentation freshness and drift trigger.** Documentation must never lag behind code state. After any series of updates (e.g., module renames, stage migrations, database ingestion completion, or schema adjustments), the agent triggers an audit state: scan `AGENTS.md`, `README.md`, and `docs/` for stale references and explicitly remind the user to update their documentation to reflect current reality.
 - Have date of edit and write. Has edit count on it as well. Write a new files has edit counts of 1 next time it is 2, and so on.
+## Documentation structure & locations
+
+Uniform layout under `docs/` (one directory per role; do not add extra nested folders or duplicate guides):
+
+| Path | Owns | Start at |
+| --- | --- | --- |
+| `docs/context/` | Durable contracts, glossary, cohort/export rules, final report summary | `docs/context/GLOSSARY.md` |
+| `docs/dev/` | Flat post-implementation stage mechanism notes (`etl_*.md`, `eda.md`, `hypothesis_testing.md`, `statistical_learning.md`, `scoring_contracts.md`, `viz.md`, `handoff_webapp.md`, `team_guides.md`, `github_convention.md`), plus `software_concepts/` (`01`–`10` accepted normative baseline) | `docs/dev/README.md` |
+| `docs/todos/` | Human-readable audit follow-ups and next-phase action items (split into stage-scoped issues/PRs when picked up) | `docs/todos/README.md` |
+| `docs/pipeline_technical_report.md` | End-to-end technical report snapshot | — |
+| `docs/pipeline_evaluation.md` | Detailed historical audit snapshot (live status lives in `docs/todos/next_phase_audit.md`) | — |
+| `tasks/` | Live 8-step hypothesis-testing workflow tracker (`H2`, `H4`, `H6`; done items moved to `tasks/_archive/`) | `tasks/hypothesis_testing/README.md` |
+
+Uniform Markdown header on every authored doc (line 1 or 2, below H1):
+`<!-- Created: YYYY-MM-DD | Last updated: YYYY-MM-DD | Edit count: N -->` (or `<!-- Last updated: YYYY-MM-DD | Edit count: N -->` for pre-existing files). Increment `Edit count` on each edit.
+
 ## `docs/context` notes
-- if there is a new terminology or abbreviations introduced in this project, please updated to `docs/context/GLOSSARY.md`
+- Add new project terminology or abbreviations to `docs/context/GLOSSARY.md`.
 ## `docs/dev/` notes
 
-`docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is intentionally flat — one main-concept file per stage (`etl_extract.md`, `etl_transform.md`, `etl_load.md`, `handoff_webapp.md`, `eda.md`, `hypothesis_testing.md`, `statistical_learning.md`, `scoring_contracts.md`, `viz.md`, `team_guides.md`, `github_convention.md`), plus `software_concepts/` (`01`–`10` accepted normative design baseline). Index: `docs/dev/README.md`.
+`docs/dev/` holds post-implementation technical notes: the mechanism, the reason it was chosen, and its limits. It is intentionally flat — one main-concept file per stage plus `software_concepts/` (`01`–`10` accepted normative design baseline). Index: `docs/dev/README.md`.
 
-- **Ship with the code.** Update the owning stage file after an implementation settles; do not spawn new nested subdirectories or tiny single-file folders.
+- **Ship with the code.** Update the owning stage file after an implementation settles; keep `docs/dev/` flat and merge overlapping onboarding guides into `team_guides.md`.
 
 **Boundary with code.** The split is scope and lifetime, not topic.
 

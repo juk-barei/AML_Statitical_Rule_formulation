@@ -1,7 +1,7 @@
 # Technical Documentation (`docs/dev/`)
-<!-- Last updated: 2026-12-20 | Edit count: 4 -->
+<!-- Last updated: 2026-12-20 | Edit count: 5 -->
 
-> Enforceable rules live in [`AGENTS.md`](../../AGENTS.md). `docs/dev/` is intentionally flat — one main-concept file per pipeline stage, plus `software_concepts/` (`01`–`10` accepted normative baseline).
+> Enforceable rules live in [`AGENTS.md`](../../AGENTS.md). Sibling directories: [`docs/context/`](../context/GLOSSARY.md) (durable contracts & glossary) and [`docs/todos/`](../todos/README.md) (audit follow-ups & next-phase action items). `docs/dev/` is intentionally flat — one main-concept file per pipeline stage, plus `software_concepts/` (`01`–`10` accepted normative baseline).
 
 ## Index
 

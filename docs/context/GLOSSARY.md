@@ -1,4 +1,5 @@
 # Project Glossary
+<!-- Last updated: 2026-12-20 | Edit count: 2 -->
 
 Authoritative reference for keywords, abbreviations, software terms, and mathematical/statistical terms used across the repository.
 
