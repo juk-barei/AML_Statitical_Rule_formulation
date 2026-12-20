@@ -10,12 +10,13 @@ Checks three contract invariants from AGENTS.md:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
 
 DOC_HEADER_RE = re.compile(
     r"<!--\s*(?:Created:\s*\d{4}-\d{2}-\d{2}\s*\|\s*)?"
@@ -23,6 +24,8 @@ DOC_HEADER_RE = re.compile(
 )
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 SNAPSHOT_DIR_RE = re.compile(r"^phase\d+_(?:raw|transformed)_[a-zA-Z0-9_]+_\d{8}T\d{6}Z$")
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+HASH_CHUNK_BYTES = 1024 * 1024
 REQUIRED_MANIFEST_FIELDS: tuple[str, ...] = (
     "snapshot",
     "directory",
@@ -100,7 +103,7 @@ def _is_checkable_repo_path(token: str) -> bool:
         return False
     if any(ch in cleaned for ch in SKIP_TOKENS):
         return False
-    if cleaned.startswith("/") or cleaned.startswith("-"):
+    if cleaned.startswith(("/", "-")):
         return False
     return cleaned.startswith(PATH_ROOT_PREFIXES)
 
@@ -128,7 +131,122 @@ def check_doc_paths(repo_root: Path, doc_files: Iterable[Path] | None = None) ->
     return findings
 
 
-def check_snapshot_manifests(repo_root: Path) -> list[Finding]:
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(HASH_CHUNK_BYTES), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _check_snapshot_tables(
+    entry: Path,
+    rel_manifest: str,
+    tables: object,
+    *,
+    verify_sha256: bool,
+) -> list[Finding]:
+    """Verify table artifacts referenced by manifest.json and reject orphan Parquet files."""
+    findings: list[Finding] = []
+    if not isinstance(tables, dict):
+        findings.append(
+            Finding(
+                check="manifest",
+                location=rel_manifest,
+                message="manifest field 'tables' must be a JSON object",
+            )
+        )
+        return findings
+
+    referenced_files: set[str] = set()
+    for table_name, meta in sorted(tables.items()):
+        if not isinstance(meta, dict):
+            findings.append(
+                Finding(
+                    check="manifest",
+                    location=rel_manifest,
+                    message=f"table entry '{table_name}' must be a JSON object",
+                )
+            )
+            continue
+        file_name = meta.get("file")
+        if not isinstance(file_name, str) or not file_name:
+            findings.append(
+                Finding(
+                    check="manifest",
+                    location=rel_manifest,
+                    message=f"table '{table_name}' missing 'file' name",
+                )
+            )
+            continue
+        referenced_files.add(file_name)
+        artifact = entry / file_name
+        if not artifact.is_file():
+            findings.append(
+                Finding(
+                    check="manifest",
+                    location=rel_manifest,
+                    message=f"table '{table_name}' references missing file: {file_name}",
+                )
+            )
+            continue
+
+        expected_bytes = meta.get("bytes")
+        if isinstance(expected_bytes, int) and not isinstance(expected_bytes, bool):
+            actual_bytes = artifact.stat().st_size
+            if actual_bytes != expected_bytes:
+                findings.append(
+                    Finding(
+                        check="manifest",
+                        location=rel_manifest,
+                        message=(
+                            f"table '{table_name}' byte mismatch for {file_name}: "
+                            f"expected {expected_bytes}, got {actual_bytes}"
+                        ),
+                    )
+                )
+
+        expected_sha = meta.get("sha256")
+        if expected_sha is not None:
+            if not isinstance(expected_sha, str) or not SHA256_RE.match(expected_sha):
+                findings.append(
+                    Finding(
+                        check="manifest",
+                        location=rel_manifest,
+                        message=f"table '{table_name}' has invalid sha256 value: {expected_sha!r}",
+                    )
+                )
+            elif verify_sha256:
+                actual_sha = _sha256_file(artifact)
+                if actual_sha != expected_sha.lower():
+                    findings.append(
+                        Finding(
+                            check="manifest",
+                            location=rel_manifest,
+                            message=(
+                                f"table '{table_name}' sha256 mismatch for {file_name}: "
+                                f"expected {expected_sha.lower()}, got {actual_sha}"
+                            ),
+                        )
+                    )
+
+    for parquet in sorted(entry.glob("*.parquet")):
+        if parquet.name not in referenced_files:
+            findings.append(
+                Finding(
+                    check="manifest",
+                    location=rel_manifest,
+                    message=f"orphaned parquet file not listed in manifest: {parquet.name}",
+                )
+            )
+    return findings
+
+
+def check_snapshot_manifests(
+    repo_root: Path,
+    *,
+    verify_sha256: bool = False,
+) -> list[Finding]:
     """Verify phase<N>_<stage>_<schema>_<UTC> snapshots under outputs/etl/load/."""
     findings: list[Finding] = []
     load_dir = repo_root / "outputs" / "etl" / "load"
@@ -181,6 +299,15 @@ def check_snapshot_manifests(repo_root: Path) -> list[Finding]:
                     message=f"missing required field(s): {', '.join(missing)}",
                 )
             )
+        if "tables" in payload:
+            findings.extend(
+                _check_snapshot_tables(
+                    entry,
+                    rel_manifest,
+                    payload["tables"],
+                    verify_sha256=verify_sha256,
+                )
+            )
     return findings
 
 
@@ -190,6 +317,7 @@ def run_all_checks(
     skip_headers: bool = False,
     skip_paths: bool = False,
     skip_manifests: bool = False,
+    verify_sha256: bool = False,
 ) -> list[Finding]:
     """Run all enabled invariant checks and return collected findings."""
     findings: list[Finding] = []
@@ -198,7 +326,7 @@ def run_all_checks(
     if not skip_paths:
         findings.extend(check_doc_paths(repo_root))
     if not skip_manifests:
-        findings.extend(check_snapshot_manifests(repo_root))
+        findings.extend(check_snapshot_manifests(repo_root, verify_sha256=verify_sha256))
     return findings
 
 
@@ -228,6 +356,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Skip manifest.json checks under outputs/etl/load/.",
     )
     parser.add_argument(
+        "--verify-sha256",
+        action="store_true",
+        help="Stream-hash snapshot parquet files to verify sha256 digests recorded in manifest.json.",
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="Suppress printing resolved CLI options.",
@@ -243,7 +376,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"repo_root={args.repo_root}, "
             f"skip_headers={args.skip_headers}, "
             f"skip_paths={args.skip_paths}, "
-            f"skip_manifests={args.skip_manifests}"
+            f"skip_manifests={args.skip_manifests}, "
+            f"verify_sha256={args.verify_sha256}"
         )
 
     findings = run_all_checks(
@@ -251,6 +385,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         skip_headers=args.skip_headers,
         skip_paths=args.skip_paths,
         skip_manifests=args.skip_manifests,
+        verify_sha256=args.verify_sha256,
     )
     if findings:
         for finding in findings:
