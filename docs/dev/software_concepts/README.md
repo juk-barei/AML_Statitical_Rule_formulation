@@ -30,6 +30,7 @@ Accepted by the user: `01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`
 | [`08-migration-checklist.md`](08-migration-checklist.md) | ordered implementation checklist | accepted |
 | [`09-references.md`](09-references.md) | sources and full research link | Accepted |
 | [`10-sql-rules.md`](10-sql-rules.md) | NULL-safe anti-joins, fan-out, constraints, PostgreSQL composition | accepted |
+| [`11-ci-contracts-and-self-audit.md`](11-ci-contracts-and-self-audit.md) | CI gates, test seams, manifest contract checks, self-audit loop | proposed |
 
 ## Reading order
 

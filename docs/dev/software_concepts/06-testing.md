@@ -169,3 +169,4 @@ Use pytest as the target runner (add `pytest` to `pyproject.toml` dev dependenci
 -> Data-quality failures (duplicate keys, NULL addresses, orphan FKs, invalid `wallet_class`, broken n-flow) fail the run hard. Network/shard timeouts during `extract` stay quarantined as `is_partial=True` so downloads can resume, while downstream export/analysis refuses to treat partial runs as complete.
 - Do we add pytest now, or keep assert-based scripts until the cohort builder exists?
 -> Add `pytest` now to unify existing `profile/tests/test_*.py` with upcoming `extract`/`transform`/`load` tests.
+- Companion draft (not yet normative): [`11-ci-contracts-and-self-audit.md`](11-ci-contracts-and-self-audit.md) proposes CI ratcheting, public test seams, and unit tests for verifier scripts (`src/scripts/test_check_invariants.py`).

@@ -55,4 +55,5 @@ def read_wallet_sample(engine: Engine, limit: int = 50_000) -> pd.DataFrame:
 ## Additional to discuss
 - Should we modify the database modeling to follow snowflake or star schema to improve the performance?
 -> No Star/Snowflake remodeling needed. Keep L0 as a verbatim, unindexed mirror; create `wallet_address` indexes on materialized L1/L2 tables **after** bulk materialization only when PostgreSQL transform joins need them; keep L3 as a flat wallet-grain table exported to Parquet for H1–H6 analytical scans (no B-tree index needed, since `COPY` export and columnar Parquet scans are sequential); and build `address PRIMARY KEY` on `wallet_serving` after bulk load in managed PostgreSQL for concurrent web-app point lookups (with extra API-filter indexes owned by the web app team).
+- Companion draft (not yet normative): [`11-ci-contracts-and-self-audit.md`](11-ci-contracts-and-self-audit.md) proposes codified benchmark acceptance gates (baseline wall time, peak RSS, primary/fallback targets) and streaming `--verify-sha256` checks before handoff.
 

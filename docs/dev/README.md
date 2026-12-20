@@ -1,5 +1,5 @@
 # Technical Documentation (`docs/dev/`)
-<!-- Last updated: 2026-12-20 | Edit count: 5 -->
+<!-- Last updated: 2026-12-20 | Edit count: 6 -->
 
 > Enforceable rules live in [`AGENTS.md`](../../AGENTS.md). Sibling directories: [`docs/context/`](../context/GLOSSARY.md) (durable contracts & glossary) and [`docs/todos/`](../todos/README.md) (audit follow-ups & next-phase action items). `docs/dev/` is intentionally flat — one main-concept file per pipeline stage, plus `software_concepts/` (`01`–`10` accepted normative baseline).
 
@@ -19,7 +19,10 @@
   - [`scoring_contracts.md`](scoring_contracts.md) — combined Phase-1 score & standalone Hong `H1`/`H3`/`H5` arm.
   - [`viz.md`](viz.md) — `audit` vs. `publication` visualization modes.
 - **Normative Design Baseline**
-  - [`software_concepts/`](software_concepts/README.md) — accepted pre-implementation specs (`01`–`10`).
+  - [`software_concepts/`](software_concepts/README.md) — accepted pre-implementation specs (`01`–`10`) plus proposed CI/contract/self-audit companion (`11`).
+- **CI & Automated Invariants**
+  - `.github/workflows/ci.yml` — fast PR/push checks (`uv sync --frozen`, invariant checker, invariant unit tests, advisory lint/suite ratchet).
+  - `src/scripts/check_invariants.py` — validates doc headers, backticked paths, and snapshot manifests (`--verify-sha256` for full digest checks).
 
 ## Output Naming Convention
 
