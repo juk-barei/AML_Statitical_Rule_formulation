@@ -1,5 +1,5 @@
 # AGENTS.md — project contract
-<!-- Last updated: 2026-12-20 | Edit count: 23 -->
+<!-- Last updated: 2026-12-20 | Edit count: 24 -->
 
 Short, enforceable contract for agents working in this repo.
 Durable contracts live in `docs/context/` (`GLOSSARY.md`, `cohort_contract.md`, `export_contract.md`, `final_report.md`). Read only the doc your task branch touches.
@@ -76,11 +76,11 @@ Details and code patterns: `src/scripts/etl/README.md`, `docs/dev/etl_*.md`, `do
 - Every new rule, transform, or feature ships with a pure-rule test, SQL fixture test, and n-flow assertion where applicable. Cite script path + line number for every number taken from code.
 
 ## Documentation & task tracking
-- **One source of truth:** `docs/context/` (durable decisions/glossary), `docs/dev/` (flat stage mechanism notes + `software_concepts/`; index: `docs/dev/README.md`), `docs/todos/` (audit follow-ups), `tasks/hypothesis_testing/` (live 8-step tracker for `H2`/`H4`/`H6`; move `done` tasks to `tasks/_archive/hypothesis_testing/<step>/`).
+- **One source of truth:** `docs/context/` (durable decisions/glossary), `docs/dev/` (flat stage mechanism notes + `software_concepts/`; index: `docs/dev/README.md`), `docs/todos/` (audit follow-ups), `tasks/_archive/` (archived task history).
 - **Doc header:** every authored Markdown doc puts `<!-- Created: YYYY-MM-DD | Last updated: YYYY-MM-DD | Edit count: N -->` (or `Last updated` + `Edit count` for pre-existing docs) on line 1–2 below H1; increment `Edit count` on every edit.
 - **Boundary with code:** comments explain local invariants/why; docstrings state call contracts; `docs/dev/` owns mechanism, trade-offs, limits, verification, and commands. Mark history as history.
 - **Current stage docs (read when touching the stage):** `docs/dev/scoring_contracts.md` (Hong H1/H3/H5 & combined Phase-1 score), `docs/dev/handoff_webapp.md` (`wallet_serving` WA/DEP handoff), `docs/dev/statistical_learning.md`, `docs/dev/viz.md`.
-- **Task updates:** after runs, update touched `tasks/hypothesis_testing/<step>/main.md` and `H2.md`/`H4.md`/`H6.md` (`H1`/`H3`/`H5` update `docs/dev/hypothesis_testing.md`) with status (`todo`/`in_progress`/`blocked`/`done`), blockers, output, and date.
+- **Task updates:** after hypothesis-testing runs, update `docs/dev/hypothesis_testing.md` with status (`todo`/`in_progress`/`blocked`/`done`), blockers, output, and date.
 
 ## Terminology
 - **Hedgehog mode:** mirror directory categorization across `src/scripts/`, `outputs/`, `tasks/`, and `docs/dev/` (e.g., `etl/{extract,transform,load}`).
