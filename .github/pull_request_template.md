@@ -1,44 +1,26 @@
-<!-- Created: 2026-11-27 | Last updated: 2026-12-20 | Edit count: 3 -->
-## Scope
+<!-- Created: 2026-11-27 | Last updated: 2026-12-20 | Edit count: 4 -->
+## Summary *(optional)*
 
-| Field | Value |
-| --- | --- |
-| **Area** | `ETL` / `EDA` / `HP_TEST` / `STL` / `benchmark` / `viz` / `general` |
-| **Subcategory** | <!-- e.g. extract, profile, clean, cohort, features, load, univariate, h2, general --> |
-| **Label** | `FEAT` / `BUG` / `DOC` *(use `DOC` only when zero code changed)* |
-| **Branch** | `author/<stage>` (`etl`, `eda`, `hp_test`, `stl`, `benchmark`, `general`) |
-| **Issue / Task** | <!-- #123 or tasks/... or N/A --> |
+Closes #
 
-## Summary
+## Area Affected
 
-- **What:** 
-- **Why:** 
+- [ ] ETL (`src/scripts/etl/{extract,transform,load}/`)
+- [ ] EDA (`src/scripts/eda/`)
+- [ ] Hypothesis Testing (`src/scripts/hypothesis_testing/`)
+- [ ] Statistical Learning (`src/scripts/statistical_learning/`)
+- [ ] Benchmark / Viz (`src/scripts/{benchmark,viz}/`)
+- [ ] Documentation / Config (`docs/`, `.github/`, `AGENTS.md`, `README.md`)
 
-## Changed Paths
+## Verification & Testing
 
-- **Code:** 
-- **Tests:** 
-- **Outputs:** 
-- **Docs:** 
-
-## Data & Evidence *(N/A for doc-only PRs)*
-
-- **Source / Snapshot ID:** <!-- PostgreSQL mirror or phase<N>_<stage>_<schema>_<UTC> -->
-- **Row counts / n-flow:** 
-- **SQL / memory check:** <!-- if SQL or Parquet changed -->
-
-## Verification
-
-```bash
-uv run pytest <stage>/tests/
-```
-
-- **Result:** 
+- [ ] `uv run ruff check .` passes with zero errors *(if code changed)*
+- [ ] `uv run pytest <stage>/tests/` passes locally *(if code changed)*
+- [ ] Verified against PostgreSQL mirror or frozen snapshot `phase<N>_<stage>_<schema>_<UTC>` *(never `datasets/*.csv`)*
 
 ## Checklist
 
-- [ ] **Scope & Git:** One subcategory only; commits follow `[LABEL-subcategory]: <imperative description>`.
-- [ ] **Data rules:** L0 mirror untouched outside `extract/main.py`; SQL-first; no `datasets/*.csv` mixed in; `blacklist` wins at every hop; `unlabeled` never pooled into `licit`.
-- [ ] **Tests & Outputs:** Tests live in `<stage>/tests/`; outputs follow `outputs/<area>/...` via `output_utils.py`.
-- [ ] **Hygiene & Docs:** No secrets or unintended `hex_address`; affected docs updated with date and edit count.
-
+- [ ] Follows `AGENTS.md` and `docs/dev/github_convention.md` (`author/<stage>`, `[LABEL-subcategory]: ...`)
+- [ ] L0 mirror read-only outside `extract/main.py`; `unlabeled` never pooled into `licit`; `blacklist` wins at every hop
+- [ ] No `src/.env` secrets, credentials, or unintended `hex_address` staged
+- [ ] Updated affected docs with `Last updated` date and incremented `Edit count`
