@@ -24,7 +24,7 @@ body:
       value: |
         - [ ] Zero code changes included (otherwise re-label as `FEAT` or `BUG`).
         - [ ] Paths, line numbers, row counts, and snapshot IDs match current repo state.
-        - [ ] New terms/abbreviations added to `docs/context/glossary.md` if introduced.
+        - [ ] New terms/abbreviations added to `docs/context/GLOSSARY.md` if introduced.
         - [ ] Updated date and incremented edit count recorded on edited doc headers.
         - [ ] Commit uses `[DOC-<subcategory>]: <short imperative description>` on `author/<stage>`.
     validations:

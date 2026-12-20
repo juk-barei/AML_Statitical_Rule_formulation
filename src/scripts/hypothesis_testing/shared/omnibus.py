@@ -55,7 +55,7 @@ def welch_oneway_anova(groups: Mapping[str, np.ndarray]) -> dict[str, Any]:
 
 
 def classic_oneway_anova(groups: Mapping[str, np.ndarray]) -> dict[str, Any]:
-    """Run classic equal-variance one-way ANOVA (reference only per test_plan.md)."""
+    """Run classic equal-variance one-way ANOVA (reference only; Welch is primary)."""
     cleaned = _clean_groups(groups)
     names = list(cleaned.keys())
     arrays = [cleaned[name] for name in names]
