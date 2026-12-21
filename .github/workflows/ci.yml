@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "*/general"]
+    branches: ["main", "*/etl", "*/eda", "*/hp_test", "*/stl", "*/benchmark", "*/general"]
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +25,9 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Verify lockfile matches pyproject.toml
+        run: uv lock --check
+
       - name: Install Python and locked dependencies
         run: uv sync --frozen --group dev
 
@@ -36,6 +39,10 @@ jobs:
 
       - name: Lint src/scripts
         run: uv run ruff check src/scripts/
+
+      - name: Check formatting (non-blocking)
+        continue-on-error: true
+        run: uv run ruff format --check src/scripts/
 
       - name: Full pure-rule & unit test suite
         run: uv run pytest -q
