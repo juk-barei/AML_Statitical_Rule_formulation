@@ -1,5 +1,5 @@
 # Transformed Data Handoff Guide — Web Application Team
-<!-- Created: 2026-11-28 | Last updated: 2026-12-17 | Edit count: 14 -->
+<!-- Created: 2026-11-28 | Last updated: 2026-12-21 | Edit count: 15 -->
 
 - **Primary WA entry point:** [`team_guides.md`](team_guides.md) — short load-and-use guide.
 - **Scope:** How the web application team consumes the frozen Phase-1 transformed Parquet snapshot and the combined Phase-1 score (`combined_score_config.json`), builds and indexes managed PostgreSQL `wallet_serving`, and maps the score/components to UI/API responses.
@@ -168,6 +168,21 @@ Full narrative: `/home/KIMHONG/Documents/Socket/Y3T1/Capstone/Lab/STL/H1_H3_H5_E
 2. **Respect `NULL` eligibility:** A `NULL` in `jaccard_index`, `burst_ratio_usdt`, or `cv_delta_t_all` means **insufficient activity / ineligible**, **not zero risk**. Render `"N/A (insufficient transactions)"` rather than `0.0`.
 3. **Use `trx_tx_count_excl_4444` and `trx_volume_excl_4444` for TRX UI metrics:** `1,017,778` licit TRX rows are upstream vanity address-poisoning spam converted at a hardcoded `0.225` rate (`4444.444444 TRX`); `826,853` licit wallets have no other TRX activity.
 4. **Never expose `fee_trx` or schema-origin flags (`in_illicit_accounts`, `in_licit_accounts`) as risk indicators.** Those are crawl provenance flags, not on-chain behavior.
+
+### Machine-Readable Reason Codes & Cross-Repo Schema Bumps
+
+- **Use codes, not prose:** Downstream API/UI layers (e.g., `fine`) should map stable machine-readable reason/eligibility codes to localized copy rather than matching free-form strings or collapsing `NULL` into `0.0` / `false`:
+
+| Code | Meaning | UI rule |
+| --- | --- | --- |
+| `not_in_snapshot` | Address absent from the frozen `wallet_serving` snapshot | Show unseen-wallet state; never default to `licit` or `low` |
+| `insufficient_activity_0_1_tx` | `0–1` eligible transactions | Show ineligible state; do not zero-fill metrics |
+| `null_metric` | Underlying metric or rule flag is `NULL` (ineligible) | Render `"N/A (insufficient transactions)"`, never `0.0` |
+| `h5_unavailable` | `graph_distance_hops` / `h5_proximity_le2` is `NULL` | Show `"H5 unavailable"`, separate from weighted score |
+| `unlabeled_provisional` | `wallet_class = 'unlabeled'` | Display distinctly as provisional; never label as `licit` / safe |
+
+- **Schema-bump rule (expand → sync → verify):** `src/scripts/check_invariants.py` checks `wallet_serving` and `wallet_hop_serving` `CREATE TABLE` parity between `src/scripts/etl/load/export_webapp.py` and this document (excluding the optional standalone `hong_score` / `hong_tier` columns). Whenever columns change, add them as nullable first, update `fine`'s `apps/server/scripts/load-serving-bundle.ts`, and verify SHA-256 checksums (`--verify-only`) before loading with `--replace`.
+  - *Known cross-repo delta (as of 2026-12-21):* `avg_hold_time_prop` is present in `export_webapp.py` and this DDL, but absent from `fine`'s older `webapp_serving_20261205T153950Z`-era `load-serving-bundle.ts`. Sync that column when cutting the next serving bundle.
 
 ---
 
