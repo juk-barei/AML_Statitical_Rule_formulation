@@ -143,6 +143,53 @@ class TestCheckInvariants(unittest.TestCase):
             deep_messages = "\n".join(f.message for f in deep_findings)
             self.assertIn("sha256 mismatch for", deep_messages)
 
+    def test_serving_schema_drift_accepts_optional_doc_columns_and_flags_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_repo(Path(tmp))
+            export_path = root / "src" / "scripts" / "etl" / "load" / "export_webapp.py"
+            export_path.parent.mkdir(parents=True)
+            export_path.write_text(
+                'DDL = """\n'
+                "CREATE TABLE IF NOT EXISTS wallet_serving (\n"
+                "    address VARCHAR(40) NOT NULL,\n"
+                "    risk_score DOUBLE PRECISION, -- comment\n"
+                "    avg_hold_time_prop DOUBLE PRECISION\n"
+                ");\n"
+                "CREATE TABLE IF NOT EXISTS wallet_hop_serving (\n"
+                "    wallet_address VARCHAR(40) NOT NULL,\n"
+                "    hop_level SMALLINT NOT NULL\n"
+                ");\n"
+                '"""\n',
+                encoding="utf-8",
+            )
+            doc_path = root / "docs" / "dev" / "handoff_webapp.md"
+            doc_path.write_text(
+                "```sql\n"
+                "CREATE TABLE IF NOT EXISTS wallet_serving (\n"
+                "    address VARCHAR(40) NOT NULL,\n"
+                "    risk_score DOUBLE PRECISION,\n"
+                "    hong_score DOUBLE PRECISION,\n"
+                "    hong_tier VARCHAR(8),\n"
+                "    extra_undocumented DOUBLE PRECISION\n"
+                ");\n"
+                "CREATE TABLE IF NOT EXISTS wallet_hop_serving (\n"
+                "    wallet_address VARCHAR(40) NOT NULL,\n"
+                "    seed_address VARCHAR(40) NOT NULL\n"
+                ");\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            findings = ci.check_serving_schema_drift(root)
+            messages = "\n".join(f.message for f in findings)
+            self.assertEqual(len(findings), 4)
+            self.assertTrue(all(f.check == "serving-schema" for f in findings))
+            self.assertIn("missing from doc DDL: avg_hold_time_prop", messages)
+            self.assertIn("missing from export_webapp.py: extra_undocumented", messages)
+            self.assertNotIn("hong_score", messages)
+            self.assertNotIn("hong_tier", messages)
+            self.assertIn("wallet_hop_serving column(s) in export_webapp.py missing from doc DDL: hop_level", messages)
+            self.assertIn("wallet_hop_serving column(s) in doc DDL missing from export_webapp.py: seed_address", messages)
+
     def test_main_returns_zero_when_clean(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._make_repo(Path(tmp))
