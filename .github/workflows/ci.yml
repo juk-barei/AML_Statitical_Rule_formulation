@@ -31,7 +31,7 @@ jobs:
       - name: Install Python and locked dependencies
         run: uv sync --frozen --group dev
 
-      - name: Check repo invariants (doc headers, doc paths, snapshot manifests)
+      - name: Check repo invariants (doc headers, doc paths, snapshot manifests, serving DDL)
         run: uv run python src/scripts/check_invariants.py
 
       - name: Test invariant checker
@@ -46,3 +46,21 @@ jobs:
 
       - name: Full pure-rule & unit test suite
         run: uv run pytest -q
+
+  typecheck:
+    name: Type Check (Advisory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python and dev dependencies (including mypy)
+        run: uv sync --frozen --group dev --extra dev
+
+      - name: Type-check src/scripts (non-blocking)
+        continue-on-error: true
+        run: uv run mypy src/scripts/

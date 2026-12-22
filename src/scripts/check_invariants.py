@@ -50,6 +50,16 @@ SKIP_EXACT: frozenset[str] = frozenset({
     ".user_config.toml",
 })
 
+SERVING_EXPORT_PATH = Path("src/scripts/etl/load/export_webapp.py")
+SERVING_DOC_PATH = Path("docs/dev/handoff_webapp.md")
+SERVING_TABLES: tuple[str, ...] = ("wallet_serving", "wallet_hop_serving")
+# Optional standalone-arm columns documented in handoff_webapp.md but not
+# emitted by export_webapp.py's combined Phase-1 serving DDL.
+OPTIONAL_SERVING_DOC_COLUMNS: dict[str, frozenset[str]] = {
+    "wallet_serving": frozenset({"hong_score", "hong_tier"}),
+}
+SQL_BLOCK_SKIP_PREFIXES: tuple[str, ...] = ("CONSTRAINT ", "PRIMARY ", "UNIQUE ", "FOREIGN ", "CHECK ")
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -312,12 +322,86 @@ def check_snapshot_manifests(
     return findings
 
 
+def _extract_create_table_columns(text: str, table_name: str) -> list[str] | None:
+    """Extract ordered column names from CREATE TABLE [IF NOT EXISTS] <table> (...)."""
+    pattern = re.compile(
+        rf"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{re.escape(table_name)}\s*\((.*?)\);",
+        re.IGNORECASE | re.DOTALL,
+    )
+    match = pattern.search(text)
+    if not match:
+        return None
+    columns: list[str] = []
+    for raw_line in match.group(1).splitlines():
+        line = raw_line.split("--", 1)[0].strip().rstrip(",")
+        if not line:
+            continue
+        if line.upper().startswith(SQL_BLOCK_SKIP_PREFIXES):
+            continue
+        col_name = line.split()[0].strip('"')
+        if col_name:
+            columns.append(col_name.lower())
+    return columns
+
+
+def check_serving_schema_drift(repo_root: Path) -> list[Finding]:
+    """Compare serving DDL in export_webapp.py against docs/dev/handoff_webapp.md."""
+    export_file = repo_root / SERVING_EXPORT_PATH
+    doc_file = repo_root / SERVING_DOC_PATH
+    if not export_file.is_file() or not doc_file.is_file():
+        return []
+
+    export_text = export_file.read_text(encoding="utf-8")
+    doc_text = doc_file.read_text(encoding="utf-8")
+    rel_doc = _rel(repo_root, doc_file)
+    findings: list[Finding] = []
+
+    for table_name in SERVING_TABLES:
+        code_cols = _extract_create_table_columns(export_text, table_name)
+        doc_cols = _extract_create_table_columns(doc_text, table_name)
+        if code_cols is None or doc_cols is None:
+            continue
+
+        code_set = set(code_cols)
+        doc_set = set(doc_cols)
+        optional = OPTIONAL_SERVING_DOC_COLUMNS.get(table_name, frozenset())
+
+        missing_in_doc = sorted(code_set - doc_set)
+        if missing_in_doc:
+            findings.append(
+                Finding(
+                    check="serving-schema",
+                    location=rel_doc,
+                    message=(
+                        f"{table_name} column(s) in export_webapp.py missing from doc DDL: "
+                        f"{', '.join(missing_in_doc)}"
+                    ),
+                )
+            )
+
+        extra_in_doc = sorted(doc_set - code_set - optional)
+        if extra_in_doc:
+            findings.append(
+                Finding(
+                    check="serving-schema",
+                    location=rel_doc,
+                    message=(
+                        f"{table_name} column(s) in doc DDL missing from export_webapp.py: "
+                        f"{', '.join(extra_in_doc)}"
+                    ),
+                )
+            )
+
+    return findings
+
+
 def run_all_checks(
     repo_root: Path,
     *,
     skip_headers: bool = False,
     skip_paths: bool = False,
     skip_manifests: bool = False,
+    skip_serving_schema: bool = False,
     verify_sha256: bool = False,
 ) -> list[Finding]:
     """Run all enabled invariant checks and return collected findings."""
@@ -328,12 +412,17 @@ def run_all_checks(
         findings.extend(check_doc_paths(repo_root))
     if not skip_manifests:
         findings.extend(check_snapshot_manifests(repo_root, verify_sha256=verify_sha256))
+    if not skip_serving_schema:
+        findings.extend(check_serving_schema_drift(repo_root))
     return findings
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Validate doc headers, backticked repo paths, and ETL snapshot manifests."
+        description=(
+            "Validate doc headers, backticked repo paths, ETL snapshot manifests, "
+            "and serving DDL parity."
+        )
     )
     parser.add_argument(
         "--repo-root",
@@ -357,6 +446,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Skip manifest.json checks under outputs/etl/load/.",
     )
     parser.add_argument(
+        "--skip-serving-schema",
+        action="store_true",
+        help="Skip wallet_serving / wallet_hop_serving DDL drift checks against handoff_webapp.md.",
+    )
+    parser.add_argument(
         "--verify-sha256",
         action="store_true",
         help="Stream-hash snapshot parquet files to verify sha256 digests recorded in manifest.json.",
@@ -378,6 +472,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"skip_headers={args.skip_headers}, "
             f"skip_paths={args.skip_paths}, "
             f"skip_manifests={args.skip_manifests}, "
+            f"skip_serving_schema={args.skip_serving_schema}, "
             f"verify_sha256={args.verify_sha256}"
         )
 
@@ -386,6 +481,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         skip_headers=args.skip_headers,
         skip_paths=args.skip_paths,
         skip_manifests=args.skip_manifests,
+        skip_serving_schema=args.skip_serving_schema,
         verify_sha256=args.verify_sha256,
     )
     if findings:
