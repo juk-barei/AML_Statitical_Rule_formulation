@@ -1,4 +1,4 @@
-<!-- Created: 2026-12-20 | Last updated: 2026-12-20 | Edit count: 1 -->
+<!-- Created: 2026-12-20 | Last updated: 2026-12-21 | Edit count: 2 -->
 # Next-Phase Audit & Action Plan
 
 Consolidated follow-up from two sources, **re-verified against live code on 2026-12-20**:
@@ -22,6 +22,7 @@ Do **not** re-open these as bugs unless a regression appears:
 | STL (`rule_based`) | Removed mislabeled `rule_h1_burst` and `.fillna(0.0)` on `log1p_cv_delta_t_all` | `src/scripts/statistical_learning/rule_based/model.py` |
 | STL (`preprocessing`) | `first_tx_ts` exported in L3 + DuckDB fallback `attach_first_tx_ts()`; collinear `b_2_4 * cv_all` removed | `05_wallet_features.sql:98`, `preprocessing.py:150-160,442-499` |
 | STL (`ml`) | `WeightedGBDT` upgraded to `max_depth=3`; GLM L2 penalty fixed to `l2_reg=1e-3` without `1/n_samples` shrinkage | `src/scripts/statistical_learning/ml/model.py:16,40-42,150-201` |
+| Workflow / CI | Serving DDL parity check (`wallet_serving` / `wallet_hop_serving`), advisory `mypy` CI job, and schema-bump/reason-code contract docs | `03d7dda`, `68eeec8`, `3945666` (`src/scripts/check_invariants.py`, `.github/workflows/ci.yml`, `docs/context/export_contract.md`, `docs/dev/handoff_webapp.md`) |
 
 ---
 
@@ -83,6 +84,11 @@ Split fixes into stage-scoped branches per [`github_convention.md`](../dev/githu
 - [ ] **Minor ETL lineage / modularity (`author/etl`, `FEAT-extract`)**
   - Split `src/scripts/etl/extract/main.py` (~2,053 lines) into focused modules (see `docs/dev/software_concepts/01-complexity-and-modules.md`).
   - Write explicit SQL row-count lineage to `_etl_runs` for `transformed` schema exports instead of assuming `"complete"` (`load/main.py:488-492`).
+
+- [ ] **Cross-repo serving sync & CI hardening (`author/general` + `fine`)**
+  - Sync `avg_hold_time_prop` into `fine`'s `apps/server/scripts/load-serving-bundle.ts` (present in `export_webapp.py` and `docs/dev/handoff_webapp.md`, absent from the older `webapp_serving_20261205T153950Z`-era loader) when cutting the next serving bundle, using the `expand → sync → verify` rule (`--verify-only` before `--replace`).
+  - Emit machine-readable reason/eligibility codes (`not_in_snapshot`, `insufficient_activity_0_1_tx`, `null_metric`, `h5_unavailable`, `unlabeled_provisional`) in serving/manifest outputs as `fine` UI copy is updated.
+  - Add a PostgreSQL 17 service-container job to `.github/workflows/ci.yml` once `psycopg`-backed SQL fixture tests are added under `src/scripts/`, and promote the advisory `mypy` job to a hard gate as typing findings clear.
 
 ---
 
