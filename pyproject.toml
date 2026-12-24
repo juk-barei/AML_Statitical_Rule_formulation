@@ -39,8 +39,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.0",
 ]
-notebooks = ["jupyterlab>=4.6.5"]
-jupyter-vim = ["jupyterlab-vim>=4.1.4"]
+notebooks = ["ipykernel>=7.4.0"]
 debug = [
     "einspect>=0.5.16",
     "varname>=1.0.0",
