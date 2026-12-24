@@ -20,19 +20,6 @@ dependencies = [
     "sqlalchemy>=2.1.8",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "hypothesis>=6.0.0",
-    "mypy>=2.4.1",
-    "pandas-stubs>=3.1.0.261029",
-]
-notebooks = ["jupyterlab>=4.6.5"]
-jupyter_vim = ["jupyterlab-vim>=4.1.4"]
-debug = [
-    "einspect>=0.5.16",
-    "varname>=1.0.0",
-]
-
 [project.scripts]
 extract = "src.scripts.etl.extract.main:main"
 load = "src.scripts.etl.load.main:main"
@@ -46,8 +33,17 @@ phase = 1
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.0.0",
+    "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
     "pytest>=9.2.0",
     "ruff>=0.17.0",
+]
+notebooks = ["jupyterlab>=4.6.5"]
+jupyter-vim = ["jupyterlab-vim>=4.1.4"]
+debug = [
+    "einspect>=0.5.16",
+    "varname>=1.0.0",
 ]
 [tool.pytest.ini_options]
     pythonpath = ["."]

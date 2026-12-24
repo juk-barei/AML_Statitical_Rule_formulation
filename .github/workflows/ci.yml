@@ -59,7 +59,7 @@ jobs:
           enable-cache: true
 
       - name: Install Python and dev dependencies (including mypy)
-        run: uv sync --frozen --group dev --extra dev
+        run: uv sync --frozen --group dev
 
       - name: Type-check src/scripts (non-blocking)
         continue-on-error: true
