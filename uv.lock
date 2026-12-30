@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -97,7 +97,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -967,7 +967,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "ptyprocess" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -1470,14 +1470,14 @@ wheels = [
 
 [[package]]
 name = "varname"
-version = "1.1.0"
+version = "1.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "executing" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/03/b0/a235a1e56e6a3f78075728dc230bb3cfab94d483227cf8be070f6b381672/varname-1.1.0.tar.gz", hash = "sha256:bc535d70183b04780cbf2855d645bffaa06333e14f9efc2995427302d1a17808", size = 179165, upload-time = "2026-12-01T20:22:30.424Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/10/75/2bfc889f595d8dc612ce89126bb88790aa296adde2c4803bf475165b8b45/varname-1.1.1.tar.gz", hash = "sha256:04d9b1917f139f6e0c3dd2be4c22dc4d5870a877466ec3435d8f260897f0ca29", size = 326652, upload-time = "2026-12-20T23:25:43.828Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/c8/623c936bd49e5aebec20e5ccac0c848ab523cd46d51ccec33291eec32442/varname-1.1.0-py3-none-any.whl", hash = "sha256:db2b9cee174899d9f1dc91ba6d993f91ad45dbe905056b4485393218d6623078", size = 26855, upload-time = "2026-12-01T20:22:29.443Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/d1/c8a4c1f75c4c5dfe6b9a9179da95abb2c6436afae1e75dc91e683d73934b/varname-1.1.1-py3-none-any.whl", hash = "sha256:436eb959a945202ba19f06d47706e47721947658508f9eebcb338733811b7b23", size = 27329, upload-time = "2026-12-20T23:25:42.671Z" },
 ]
 
 [[package]]
