@@ -1468,14 +1468,14 @@ wheels = [
 
 [[package]]
 name = "varname"
-version = "1.1.1"
+version = "1.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "executing" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/75/2bfc889f595d8dc612ce89126bb88790aa296adde2c4803bf475165b8b45/varname-1.1.1.tar.gz", hash = "sha256:04d9b1917f139f6e0c3dd2be4c22dc4d5870a877466ec3435d8f260897f0ca29", size = 326652, upload-time = "2026-12-20T23:25:43.828Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/e6/bd0c2244c1a4747e4d0dba7473a2d365585d16c7d58874abd29c15719497/varname-1.1.2.tar.gz", hash = "sha256:eed81ed3c74be25bfaf0dd244e6b80b99af9007727debe96bf0519c0b3901712", size = 326540, upload-time = "2026-12-28T01:12:01.07Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/d1/c8a4c1f75c4c5dfe6b9a9179da95abb2c6436afae1e75dc91e683d73934b/varname-1.1.1-py3-none-any.whl", hash = "sha256:436eb959a945202ba19f06d47706e47721947658508f9eebcb338733811b7b23", size = 27329, upload-time = "2026-12-20T23:25:42.671Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/c4/436453052f249dcb60f518545e5302f7cdbe037fd4f2fd89f31d3f8f717c/varname-1.1.2-py3-none-any.whl", hash = "sha256:42028acfbd8270817a2f22ed22def64221e60c157c8602e1692cf352558acd7a", size = 27423, upload-time = "2026-12-28T01:12:00.307Z" },
 ]
 
 [[package]]
